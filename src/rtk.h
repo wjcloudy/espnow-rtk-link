@@ -55,7 +55,7 @@ bool configureUart(Settings conf,bool save){
     if(!conf.valid())return false;
     if(applied && conf==local.config)return true;
     if(uartReady){uart_driver_delete(port);uartReady=false;}
-    discard();local.drops+=backlog;backlog=0;applied=false;
+    discard();uartDrops+=backlog;local.drops+=backlog;backlog=0;applied=false;
     if(conf.baud){
         uart_config_t cfg{};
         cfg.baud_rate=master?conf.baud:conf.roverBaud;cfg.data_bits=UART_DATA_8_BITS;cfg.parity=UART_PARITY_DISABLE;
@@ -63,7 +63,7 @@ bool configureUart(Settings conf,bool save){
         if(uart_param_config(port,&cfg)!=ESP_OK||
            uart_set_pin(port,master?UART_PIN_NO_CHANGE:gpsTx,gpsRx,
                         UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE)!=ESP_OK||
-           uart_driver_install(port,16384,4096,0,nullptr,0)!=ESP_OK){
+           uart_driver_install(port,master?16384:4096,4096,0,nullptr,0)!=ESP_OK){
             local.errors++;return false;
         }
         uartReady=true;
@@ -142,6 +142,7 @@ void receive(const Event& e){
         Stats in;memcpy(&in,e.tag,sizeof(in));
         if(!in.config.valid())return;
         if(remoteBoot!=h.id){discard();lastOut=0;remoteBoot=h.id;announce=millis();}
+        peerVerified=true;
         remoteAt=millis();other=in;peerPorts=h.seq;local.rssi=e.signal;
         if(!master){
             if(configureUart(in.config,true)&&waitingForConfig&&requested==local.config)waitingForConfig=false;
@@ -171,8 +172,8 @@ void refresh(){
      a.retries,a.acks,a.rtt,a.sims,b.sims,a.simLeft,a.errors+b.errors,ipTx.load(),ipRx.load(),ipDrops.load());
     size_t n=strlen(rtkJson)-1;
     snprintf(rtkJson+n,sizeof(rtkJson)-n,
-        ",\"io\":%u,\"tcp\":%d,\"netFrames\":%u,\"netDrop\":%u,\"uartFrames\":%u,\"hostBytes\":%u,\"gpsBytes\":%u}",
-        b.output,b.connected,b.tcpFrames,b.tcpLoss,b.serialFrames,b.host,b.gps);
+        ",\"io\":%u,\"tcp\":%d,\"netFrames\":%u,\"netDrop\":%u,\"uartFrames\":%u,\"uartQueue\":%u,\"uartDrop\":%u,\"hostBytes\":%u,\"gpsBytes\":%u}",
+        b.output,b.connected,b.tcpFrames,b.tcpLoss,b.serialFrames,b.queued,b.retries,b.host,b.gps);
     n=strlen(rtkJson)-1;
     snprintf(rtkJson+n,sizeof(rtkJson)-n,
         ",\"baseAP\":%u,\"roverAP\":%u,\"baseClients\":%u,\"roverClients\":%u,"
@@ -232,6 +233,9 @@ void tick(){
     }
     local.queued=count;
     if(!master){
+        // Report the UART backlog and losses in the rover's unused
+        // queue and retry fields without changing the peer packet size.
+        local.queued=backlog;local.retries=uartDrops;
         local.serialFrames=uartFrames;local.tcpFrames=netFrames;local.tcpLoss=netDrops;
         local.host=hostBytes;local.gps=gpsBytes;local.output=ioMode;local.connected=bool(subscriber);
     }
@@ -322,7 +326,7 @@ esp_err_t correctionPost(httpd_req_t* r){
         char host[32]={};
         if(getpeername(httpd_req_to_sockfd(r),(sockaddr*)&peerAddr,&peerLen)!=0||
            httpd_req_get_hdr_value_str(r,"Host",host,sizeof(host))!=ESP_OK||
-           (strcmp(host,master?"192.168.5.1":"192.168.4.1")&&strcmp(host,master?"192.168.5.1:80":"192.168.4.1:80")))
+           (strcmp(host,master?"192.168.5.1":"192.168.4.1")&&strcmp(host,master?"192.168.5.1:443":"192.168.4.1:443")))
             return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Open 192.168.4.1");
         const uint8_t* ip=nullptr;
         if(peerAddr.ss_family==AF_INET)ip=(const uint8_t*)&((sockaddr_in*)&peerAddr)->sin_addr;

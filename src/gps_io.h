@@ -5,7 +5,11 @@ WiFiServer streamServer(2101,1);
 WiFiClient subscriber;
 bool listening=false;
 QueueHandle_t outputCommands;
-Frame toGps[4]{};
+// Only the base queues outbound radio frames. The rover assembles in
+// fifo[0] and uses the next four slots to queue complete UART messages.
+static_assert(depth>=5);
+Frame* const toGps=fifo+1;
+uint32_t uartDrops=0;
 unsigned backlog=0,head=0;
 void setOutput(unsigned output){
     if(output>2||master)return;
@@ -20,7 +24,7 @@ void setOutput(unsigned output){
         uart_flush_input(port);
     }
     ioMode=output;usbBridge=output==2;
-    local.drops+=backlog;backlog=0;
+    uartDrops+=backlog;local.drops+=backlog;backlog=0;
 }
 void publish(const Frame& f){
     if(subscriber){
@@ -30,14 +34,14 @@ void publish(const Frame& f){
         else netFrames++;
     }
     if(!ioMode)return;
-    if(backlog==4){head=(head+1)%4;local.drops++;backlog--;}
+    if(backlog==4){head=(head+1)%4;uartDrops++;local.drops++;backlog--;}
     toGps[(head+backlog++)%4]=f;
 }
 void serviceGps(){
     unsigned output;
     if(xQueueReceive(outputCommands,&output,0))setOutput(output);
     if(!rtkLive||!uartReady||!ready()){
-        local.drops+=backlog;backlog=0;
+        uartDrops+=backlog;local.drops+=backlog;backlog=0;
     }
     if(usbBridge&&(!uartReady||(!hotspot&&!usbLan)||!encrypted||updating())){
         // Temporary injection must never enable a previously disabled GPS TX.
@@ -78,14 +82,14 @@ void serviceGps(){
     }
     if(!backlog)return;
     auto& f=toGps[head];
-    if(millis()-f.born>maxAge)local.drops++;
+    if(millis()-f.born>maxAge){uartDrops++;local.drops++;}
     else{
         // Host commands take precedence until a quiet gap. Queue each RTCM
         // message in one write, and discard stale data during long uploads.
         if((usbBridge&&(Serial.available()||millis()-lastHost<8))||
            space<f.len||4096-space>local.config.roverBaud/40)return;
         if(uart_write_bytes(port,f.data,f.len)==int(f.len))uartFrames++;
-        else local.drops++;
+        else {uartDrops++;local.drops++;}
     }
     head=(head+1)%4;backlog--;
 }

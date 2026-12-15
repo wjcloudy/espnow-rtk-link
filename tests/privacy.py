@@ -6,11 +6,12 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 forbidden = re.compile(
     r"(^|/)(dist|\.pio|build|\.env[^/]*)(/|$)|"
-    r"(^|/)(pair_config|update_key|rtk_page)\.h$|"
+    r"(^|/)(pair_config|management_key|update_key|rtk_page)\.h$|"
     r"\.(apk|aab|exe|bin|sig|pem|key|keystore|p12|der|jks|zip|elf|hex|uf2|csv|log|"
     r"gpx|kml|kmz|geojson|mbtiles|sqlite\d*|db|png|jpe?g|webp|tiff?)$", re.I)
 patterns = {
     "embedded image": rb"(?:iVBORw0KGgo|data:image/\w+;base64,)[a-zA-Z0-9+/]{32}",
+    "provisioned login": rb'(?:dashPassword\[\]="[a-zA-Z0-9_-]{20,}"|Basic [A-Za-z0-9+/]{32,}={0,2})',
     "key material": rb"-----BEGIN [A-Z ]*PRIVATE KEY-----",
     "personal access token": rb"(?:github_pat_|gh[pousr]_)[a-zA-Z0-9_]{30,}",
     "provisioned SSID": rb"RangePair-[a-fA-F0-9]{4}\b",

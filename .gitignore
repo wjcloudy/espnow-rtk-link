@@ -3,6 +3,7 @@
 __pycache__/
 src/pair_config.h
 src/update_key.h
+src/management_key.h
 src/rtk_page.h
 dist/
 *.pem

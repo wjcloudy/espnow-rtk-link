@@ -48,7 +48,7 @@ partial class Dashboard {
         L(q,"Remote checks",18,12,395,30,19,Style.ink,true);
         ipSummary=L(q,"",18,44,407,48,14,Style.dim);
         wifiCheck=B(q,"Direct Wi-Fi",18,99,197,()=>Probe("wifi"));
-        ipCheck=B(q,"Tunnel HTTP",226,99,199,()=>Probe("web"));
+        ipCheck=B(q,"Tunnel HTTPS",226,99,199,()=>Probe("web"));
         tcpTest=B(q,"TCP echo",18,141,197,()=>Probe("tcp"));
         udpTest=B(q,"UDP echo",226,141,199,()=>Probe("udp"));
         clientTest=B(q,"Check delivery to a Wi-Fi client",18,183,407,()=>Probe("client"));
@@ -62,15 +62,15 @@ partial class Dashboard {
         var f=Group(netPage,620,246,444,264);
         L(f,"Rover firmware",18,10,258,32,18,Style.ink,true);
         remoteInfo=L(f,"",18,43,403,27,14,Style.blue,true);
-        L(f,"The master copies its signed v6.6 image to the rover over the rover hotspot. Stop the tunnel and export unsaved walks first. Keep both boards powered.",18,73,406,64,13,Style.dim);
+        L(f,"The master copies its signed v6.7 image to the rover over the rover hotspot. Stop the tunnel and export unsaved walks first. Keep both boards powered.",18,73,406,64,13,Style.dim);
         uploadBar=new ProgressBar();uploadBar.SetBounds(18,147,407,9);f.Controls.Add(uploadBar);
         progressLabel=L(f,"",18,162,406,42,13,Style.dim);
-        remoteInstall=B(f,"Install v6.6 on rover…",18,211,407,Install,true);
+        remoteInstall=B(f,"Install v6.7 on rover…",18,211,407,Install,true);
         NetworkControls();
     }
     void NetworkControls(){
         if(netPage==null)return;
-        bool current=Num(lastStatus,"rev")>=606,enc=Field(lastStatus,"enc")=="on";
+        bool current=Num(lastStatus,"rev")>=607,enc=Field(lastStatus,"enc")=="on";
         bool idle=ready&&!testing&&!recording&&!probing&&DateTime.Now>=routePending;
         bool use=idle&&enc;
         bool direct=use&&current&&!routing&&!hasUplink&&ap=="1";
@@ -87,11 +87,11 @@ partial class Dashboard {
         networkTab.Text=routing?"Tunnel   ●   On":"Tunnel + OTA";
         routeMode.Text=!ready?"Disconnected":DateTime.Now<routePending?"Switching…":routing?"Active  /  ESP-NOW":"Off";
         routeMode.ForeColor=routing?Style.mint:Style.dim;
-        routeInfo.Text=!ready?"Connect the paired master by USB.":!current?"Install v6.6 on the master to run checks and update the rover.":!enc?"Enable ESP-NOW encryption on the Monitor page.":routing?"RangePair-Base   192.168.5.1    ↔    Rover   192.168.4.1":ap=="0"?"The rover needs USB Ethernet or its Wi-Fi hotspot to start the tunnel.":"Start the tunnel to route between both local networks. Direct Wi-Fi checks work with the tunnel off.";
+        routeInfo.Text=!ready?"Connect the paired master by USB.":!current?"Install v6.7 on the master to run checks and update the rover.":!enc?"Enable ESP-NOW encryption on the Monitor page.":routing?"RangePair-Base   192.168.5.1    ↔    Rover   192.168.4.1":ap=="0"?"The rover needs USB Ethernet or its Wi-Fi hotspot to start the tunnel.":"Start the tunnel to route between both local networks. Direct Wi-Fi checks work with the tunnel off.";
         apInfo.Text=!ready?"":("Rover hotspot   "+(ap=="1"?"On    /    "+clientCount+" connected":ap=="0"?"Off":"Waiting for reply")+"       Master uplink   "+(hasUplink?"Connected":"Off"));
         ipSummary.Text=!ready?"Use the USB master to check both paths.":probing?"Check running. Watch the network log.":routing?"TCP and UDP run for 5 seconds. The client check sends packets through the rover and back over Wi-Fi.":"Check the rover hotspot directly from the master. The PC needs only USB.";
-        remoteInfo.Text="Master  "+(!ready?"—":current?"6.6":"Earlier build")+"      /      Rover  "+(lastRover==""?"Check to identify":lastRover);
-        if(!probing&&!progressLabel.Text.StartsWith("Verified")&&!progressLabel.Text.StartsWith("Update unconfirmed"))progressLabel.Text=routing?"Stop the tunnel to enable firmware updates.":hasUplink?"Disconnect the Wi-Fi uplink to update the rover.":!direct?"Needs v6.6 master, encryption and an idle rover hotspot.":"Ready to check the signed image and connect.";
+        remoteInfo.Text="Master  "+(!ready?"—":current?"6.7":"Earlier build")+"      /      Rover  "+(lastRover==""?"Check to identify":lastRover);
+        if(!probing&&!progressLabel.Text.StartsWith("Verified")&&!progressLabel.Text.StartsWith("Update unconfirmed"))progressLabel.Text=routing?"Stop the tunnel to enable firmware updates.":hasUplink?"Disconnect the Wi-Fi uplink to update the rover.":!direct?"Needs v6.7 master, encryption and an idle rover hotspot.":"Ready to check the signed image and connect.";
         connect.Enabled=!installing;
     }
     void Journal(string s){
@@ -111,7 +111,7 @@ partial class Dashboard {
     }
     void Install(){
         if(!remoteInstall.Enabled)return;
-        if(MessageBox.Show(this,"Install the master's signed v6.6 firmware on the paired rover? This restarts the rover and clears any unsaved walk from its memory. Keep both boards powered until verification finishes.","Remote update",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK||!remoteInstall.Enabled)return;
+        if(MessageBox.Show(this,"Install the master's signed v6.7 firmware on the paired rover? This restarts the rover and clears any unsaved walk from its memory. Keep both boards powered until verification finishes.","Remote update",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK||!remoteInstall.Enabled)return;
         using(var file=Assembly.GetExecutingAssembly().GetManifestResourceStream("RangePair.manifest")){
             if(file==null||file.Length!=108){Journal("No signed image manifest. Update stopped.");return;}
             var bytes=new BinaryReader(file).ReadBytes(108);
@@ -146,12 +146,12 @@ partial class Dashboard {
             uploadBar.Value=Math.Min(100,(int)Num(s,"progress"));
             progressLabel.Text="Uploading   "+uploadBar.Value+"%";return;
         }
-        if(Field(s,"rev")!="")lastRover=Num(s,"rev")==600?"6.0":Num(s,"rev")==605?"6.5":Num(s,"rev")==606?"6.6":Field(s,"rev");
+        if(Field(s,"rev")!="")lastRover=Num(s,"rev")==600?"6.0":Num(s,"rev")==605?"6.5":Num(s,"rev")==606?"6.6":Num(s,"rev")==607?"6.7":Field(s,"rev");
         if(Field(s,"uploaded")!="")progressLabel.Text="Image verified. Waiting for the rover to restart…";
-        if(Field(s,"installed")=="606"){progressLabel.Text="Verified v6.6 after rover restart.";uploadBar.Value=100;}
+        if(Field(s,"installed")=="607"){progressLabel.Text="Verified v6.7 after rover restart.";uploadBar.Value=100;}
         if(Field(s,"failed")!="")lastFailure=Field(s,"failed").Replace('_',' ');
         if(Field(s,"http")=="200")
-            Journal("Rover HTTP 200   /   "+Field(s,"ms")+" ms   /   v"+lastRover+"   /   RX "+Field(s,"rx")+"   TX "+Field(s,"tx")+"   Drops "+Field(s,"drop"));
+            Journal("Rover HTTPS 200   /   "+Field(s,"ms")+" ms   /   v"+lastRover+"   /   RX "+Field(s,"rx")+"   TX "+Field(s,"tx")+"   Drops "+Field(s,"drop"));
         else if(Field(s,"echo")!="")
             Journal(Field(s,"echo")+"   "+Field(s,"kbps")+" kbps   /   "+Field(s,"bytes")+" bytes verified in "+Field(s,"ms")+" ms");
         else if(Field(s,"client")!="")Journal("Wi-Fi client   /   "+Field(s,"client")+" verified replies");

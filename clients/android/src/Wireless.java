@@ -21,7 +21,7 @@ final class Wireless {
             percent=0;note="Opening the rover hotspot…";
             try{
                 Network n=Link.wifi();
-                c=(HttpURLConnection)n.openConnection(new URL("http://192.168.4.1/update"));
+                c=DashboardTls.open(n,"update");
                 c.setInstanceFollowRedirects(false);c.setConnectTimeout(4500);c.setReadTimeout(45000);
                 c.setRequestMethod("POST");c.setDoOutput(true);c.setUseCaches(false);
                 c.setRequestProperty("X-RangePair","1");c.setRequestProperty("X-Target",""+target);
@@ -38,7 +38,7 @@ final class Wireless {
                     }
                 }
                 note="Verifying the signed image…";
-                if(c.getResponseCode()!=200)throw new IOException("Rover rejected update. Check v6, encryption and link.");
+                if(c.getResponseCode()!=200)throw new IOException("Rover rejected update. Check v6.7, encryption and link.");
                 note="Upload verified. Check radio progress and reconnect after reboot.";
             }catch(Exception ex){note="Update request failed. "+ex.getMessage();}
             finally{if(c!=null)c.disconnect();active.set(false);}
@@ -63,6 +63,7 @@ final class Wireless {
         return at==0?-1:(SystemClock.elapsedRealtime()-at)/1000;
     }
     private static String failure(Exception ex){
+        if(ex instanceof javax.net.ssl.SSLException)return "TLS failed. Check the pair and firmware version.";
         if(ex instanceof SocketTimeoutException)return "Timed out";
         if(ex instanceof ConnectException)return "Connection failed";
         if(ex instanceof NoRouteToHostException)return "No route";
@@ -87,11 +88,11 @@ final class Wireless {
                         state=new JSONObject(Link.http(net,"state",null));
                         if(!state.has("history")||!state.has("ch")||!state.has("boot"))
                             throw new IOException("Unexpected HTTP response");
-                        roverIP="HTTP OK · "+(SystemClock.elapsedRealtime()-start)+" ms"+(i==1?" on retry":"");
+                        roverIP="HTTPS OK · "+(SystemClock.elapsedRealtime()-start)+" ms"+(i==1?" on retry":"");
                         local=true;break;
                     }catch(IOException ex){
                         if(i==1)throw ex;
-                        roverIP="Retrying HTTP…";Thread.sleep(300);
+                        roverIP="Retrying HTTPS…";Thread.sleep(300);
                     }
                 }
                 if(state.optInt("tunnel",0)!=1){

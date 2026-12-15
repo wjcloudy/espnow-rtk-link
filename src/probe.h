@@ -2,11 +2,20 @@
 // ESP-NOW, including its lease and the fragments needed for TCP acknowledgments.
 std::atomic<bool> probing{false},directProbe{false};
 Manifest relaySpec{};
-enum Probe { WEB, DIRECT, ECHO_TCP, ECHO_UDP, COPY_ROVER, SCAN_ROVER, RTK_SOCKET, RTK_WEB, CLIENT };
+enum Probe { WEB, DIRECT, ECHO_TCP, ECHO_UDP, COPY_ROVER, SCAN_ROVER, RTK_SOCKET, RTK_WEB, CLIENT, AUTH_TEST };
 static const uint32_t remoteAddr=inet_addr("192.168.4.1");
 struct ProbeSocket{
     int fd=-1;
-    ~ProbeSocket(){if(fd>=0)close(fd);}
+    management::Client* tls=nullptr;
+    ~ProbeSocket(){if(tls&&mbedtls_ssl_get_peer_cert(&tls->ssl))mbedtls_ssl_close_notify(&tls->ssl);delete tls;if(fd>=0)close(fd);}
+    bool secure(){
+        if(!connectTo(443))return false;
+        tls=new(std::nothrow) management::Client;
+        return tls&&tls->connect(&fd);
+    }
+    int readSome(char* data,unsigned len){
+        return mbedtls_ssl_read(&tls->ssl,(uint8_t*)data,len);
+    }
     bool connectTo(int port,bool udp=false){
         fd=socket(AF_INET,udp?SOCK_DGRAM:SOCK_STREAM,0);
         if(fd<0)return false;
@@ -35,20 +44,23 @@ struct ProbeSocket{
     bool writeAll(const void* ptr,size_t size){
         auto p=(const uint8_t*)ptr;
         while(size){
-            int n=send(fd,p,size,0);if(n<=0)return false;
+            int n=tls?mbedtls_ssl_write(&tls->ssl,p,std::min(size,size_t(2048))):send(fd,p,size,0);if(n<=0)return false;
             size-=n;p+=n;
         }
         return true;
     }
     bool http(String& body,bool post=false,bool rtk=false,bool scan=false){
-        if(!connectTo(80))return false;
-        if(scan){
-            static const char msg[]="POST /rtk HTTP/1.1\r\nHost: 192.168.4.1\r\nX-RangePair: 1\r\nConnection: close\r\nContent-Length: 9\r\n\r\nwifi scan";
-            if(!writeAll(msg,sizeof(msg)-1))return false;
-        }else if(post){
-            char request[220];
-            snprintf(request,sizeof(request),"POST /update HTTP/1.1\r\nHost: 192.168.4.1\r\nX-RangePair: 1\r\nX-Target: 2\r\nConnection: close\r\nContent-Type: application/octet-stream\r\nContent-Length: %u\r\n\r\n",unsigned(sizeof(relaySpec)+relaySpec.size));
-            if(!writeAll(request,strlen(request))||!writeAll(&relaySpec,sizeof(relaySpec)))return false;
+        if(!secure())return false;
+        char request[320];
+        const char *method=(scan||post)?"POST":"GET";
+        const char *path=scan?"/rtk":post?"/update":rtk?"/rtk/state":"/state";
+        int used=snprintf(request,sizeof(request),"%s %s HTTP/1.1\r\nHost: 192.168.4.1\r\nAuthorization: %s\r\nX-RangePair: 1\r\nConnection: close\r\n%sContent-Length: %u\r\n\r\n",
+            method,path,dashAuth,post?"X-Target: 2\r\nX-Pair-Relay: 1\r\nContent-Type: application/octet-stream\r\n":"",
+            post?unsigned(sizeof(relaySpec)+relaySpec.size):scan?9u:0u);
+        if(used<=0||used>=sizeof(request)||!writeAll(request,used))return false;
+        if(scan&&!writeAll("wifi scan",9))return false;
+        if(post){
+            if(!writeAll(&relaySpec,sizeof(relaySpec)))return false;
             uint8_t buf[1460];
             uint32_t last=0;
             for(uint32_t i=0;i<relaySpec.size;){
@@ -57,13 +69,10 @@ struct ProbeSocket{
                 i+=n;
                 if(i-last>=32768||i==relaySpec.size){last=i;logfUSB("PROBE progress=%u\n",unsigned(i*100/relaySpec.size));}
             }
-        }else{
-            const char* get=rtk?"GET /rtk/state HTTP/1.1\r\nHost: 192.168.4.1\r\nConnection: close\r\n\r\n":"GET /state HTTP/1.1\r\nHost: 192.168.4.1\r\nConnection: close\r\n\r\n";
-            if(!writeAll(get,strlen(get)))return false;
         }
         char b[640];uint32_t until=millis()+11000;int start=-1,length=0;
         while(body.length()<6600&&!due(until)){
-            int n=recv(fd,b,sizeof(b),0);if(n<=0)break;
+            int n=readSome(b,sizeof(b));if(n<=0)break;
             body.concat(b,n);
             if(start<0&&(start=body.indexOf("\r\n\r\n"))>=0){
                 int cl=body.indexOf("Content-Length:");
@@ -82,6 +91,7 @@ struct ProbeSocket{
 uint32_t numberIn(const String& json,const char *key,uint32_t fallback=0){
     int at=json.indexOf(key);return at<0?fallback:strtoul(json.c_str()+at+strlen(key),nullptr,10);
 }
+bool remotePending=true;
 uint32_t remotePatch=0;
 bool probeWeb(uint32_t& boot,uint32_t& rev,bool forCopy){
     ProbeSocket sock;String body;
@@ -89,6 +99,7 @@ bool probeWeb(uint32_t& boot,uint32_t& rev,bool forCopy){
     if(!sock.http(body)||!body.startsWith("{\"fw\":6,")||body.indexOf("\"history\":[")<0){
         logfUSB("PROBE failed=rover_HTTP errno=%d bytes=%u\n",errno,body.length());return false;
     }
+    remotePending=numberIn(body,"\"bootPending\":",1)!=0;
     remotePatch=numberIn(body,"\"netver\":",1);
     boot=numberIn(body,"\"boot\":");rev=numberIn(body,"\"rev\":",600);
     logfUSB("PROBE http=200 ms=%lu rev=%lu netver=%d boot=%lu tunnel=%lu clients=%lu rx=%lu tx=%lu drop=%lu heap=%lu walk=%lu samples=%lu\n",
@@ -99,13 +110,13 @@ bool probeWeb(uint32_t& boot,uint32_t& rev,bool forCopy){
     return true;
 }
 bool joinRover(){
-    uint8_t ap[6];memcpy(ap,ROVER,6);ap[5]++;
+    // AP MAC allocation varies by chip. Verify the rover using its TLS pin.
     WiFi.setAutoReconnect(false);
-    WiFi.begin(SSID,PASS,CHANNEL,ap);
+    WiFi.begin(SSID,PASS,CHANNEL);
     uint32_t end=millis()+11500;
     while(!due(end)){
         if(WiFi.status()==WL_CONNECTED&&WiFi.localIP()[0]!=0&&WiFi.BSSID()&&
-           !memcmp(WiFi.BSSID(),ap,6)&&WiFi.channel()==CHANNEL&&WiFi.gatewayIP()==IPAddress(192,168,4,1)){
+           WiFi.SSID()==SSID&&WiFi.channel()==CHANNEL&&WiFi.gatewayIP()==IPAddress(192,168,4,1)){
             logfUSB("PROBE wifi=joined rssi=%d\n",WiFi.RSSI());return true;
         }
         delay(70);
@@ -117,6 +128,7 @@ bool joinRover(){
  // exact payload to the bound STA socket. No third Wi-Fi adapter is needed.
 bool downstreamCheck(){
     if(!joinRover()||!tunnelActive)return false;
+    {ProbeSocket server;if(!server.secure())return false;}
     ProbeSocket client;
     client.fd=socket(AF_INET,SOCK_DGRAM,0);if(client.fd<0)return false;
     sockaddr_in self{};self.sin_family=AF_INET;self.sin_addr.s_addr=uint32_t(WiFi.localIP());
@@ -137,6 +149,32 @@ bool downstreamCheck(){
     logfUSB("PROBE client=%u/5 path=ESP-NOW_to_rover_to_Wi-Fi\n",ok);
     return ok>0;
 }
+// Bench check against this pair only. No credentials are sent on failures.
+bool authTest(){
+    {ProbeSocket plain;if(plain.connectTo(80))return false;}
+    for(bool invalid:{false,true}){
+        ProbeSocket check;
+        if(!check.secure())return false;
+        const char *request=invalid?
+            "POST /update HTTP/1.1\r\nHost: 192.168.4.1\r\nAuthorization: Basic invalid\r\nConnection: close\r\nContent-Length: 0\r\n\r\n":
+            "GET /state HTTP/1.1\r\nHost: 192.168.4.1\r\nConnection: close\r\n\r\n";
+        if(!check.writeAll(request,strlen(request)))return false;
+        char line[128]{};
+        int n=check.readSome(line,sizeof(line)-1);
+        if(n<12||strncmp(line,"HTTP/1.1 401",12))return false;
+    }
+    {
+        ProbeSocket socket;
+        uint8_t wrong[32]{};
+        if(!socket.connectTo(443))return false;
+        socket.tls=new(std::nothrow) management::Client;
+        if(!socket.tls||socket.tls->connect(&socket.fd,wrong)||
+           !mbedtls_ssl_get_peer_cert(&socket.tls->ssl))return false;
+    }
+    logLineUSB("PROBE auth=plain_closed missing=401 wrong=401 wrong_pin=rejected");
+    uint32_t boot,rev;
+    return probeWeb(boot,rev,false);
+}
 bool runProbe(Probe op){
     if(op==RTK_WEB){
         ProbeSocket sock;String body;
@@ -145,6 +183,7 @@ bool runProbe(Probe op){
     }
     if(op==CLIENT)return downstreamCheck();
     if(directProbe&&!joinRover())return false;
+    if(op==AUTH_TEST)return authTest();
     if(op==SCAN_ROVER){
         ProbeSocket web;String body;
         return web.http(body,false,false,true)&&body=="Queued";
@@ -168,10 +207,15 @@ bool runProbe(Probe op){
             if(!sock.http(body,true)||body!="Verified"){logLineUSB("PROBE failed=upload_unconfirmed");return false;}
         }
         logLineUSB("PROBE uploaded=verified waiting=reboot");
-        WiFi.disconnect(false,false);delay(11500);
+        WiFi.disconnect(false,false);delay(250);
+        // Resume encrypted pings and peer telemetry during the boot check.
+        // Keep the command lock until the new slot is confirmed over HTTPS.
+        esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR);
+        esp_wifi_set_channel(CHANNEL,WIFI_SECOND_CHAN_NONE);
+        directProbe=false;delay(12500);directProbe=true;delay(300);
         if(!joinRover())return false;
         uint32_t b,v;
-        if(!probeWeb(b,v,false)||b==boot||v!=RELEASE_ID||remotePatch!=3){logLineUSB("PROBE failed=reboot_not_verified");return false;}
+        if(!probeWeb(b,v,false)||b==boot||v!=RELEASE_ID||remotePending||remotePatch!=3){logLineUSB("PROBE failed=reboot_not_verified");return false;}
         logfUSB("PROBE installed=%u\n",unsigned(v));return true;
     }
     bool udp=op==ECHO_UDP;ProbeSocket sock;
@@ -213,9 +257,9 @@ void probeCommand(const char* arg,const char* token){
     if(setupAP||stationBusy()||!master||!encrypted||trial||alternate||updating()||verifyAt||probing||directProbe||!arg){
         logLineUSB("PROBE failed=busy_or_encryption_off done=failed");return;
     }
-    int op=!strcmp(arg,"scan")?SCAN_ROVER:!strcmp(arg,"rtktcp")?RTK_SOCKET:!strcmp(arg,"rtk")?RTK_WEB:!strcmp(arg,"web")?WEB:!strcmp(arg,"wifi")?DIRECT:!strcmp(arg,"tcp")?ECHO_TCP:
+    int op=!strcmp(arg,"auth")?AUTH_TEST:!strcmp(arg,"scan")?SCAN_ROVER:!strcmp(arg,"rtktcp")?RTK_SOCKET:!strcmp(arg,"rtk")?RTK_WEB:!strcmp(arg,"web")?WEB:!strcmp(arg,"wifi")?DIRECT:!strcmp(arg,"tcp")?ECHO_TCP:
            !strcmp(arg,"udp")?ECHO_UDP:!strcmp(arg,"install")?COPY_ROVER:!strcmp(arg,"client")?CLIENT:-1;
-    bool direct=op==SCAN_ROVER||op==RTK_SOCKET||op==DIRECT||op==COPY_ROVER;
+    bool direct=op==AUTH_TEST||op==SCAN_ROVER||op==RTK_SOCKET||op==DIRECT||op==COPY_ROVER;
     if(op<0||(op==CLIENT&&uplink)||(direct&&(tunnelActive||uplink||requestTunnel))||(!direct&&!tunnelActive)){
         logLineUSB("PROBE failed=check_tunnel_or_uplink done=failed");return;
     }
@@ -230,7 +274,7 @@ void probeCommand(const char* arg,const char* token){
     }
     probing=true;directProbe=direct;
     logfUSB("PROBE start=%s\n",arg);
-    if(xTaskCreate(probeWorker,"rpcheck",10240,(void*)uintptr_t(op),2,nullptr)!=pdPASS){
+    if(xTaskCreate(probeWorker,"rpcheck",16384,(void*)uintptr_t(op),2,nullptr)!=pdPASS){
         probing=directProbe=false;logLineUSB("PROBE failed=memory done=failed");
     }
 }

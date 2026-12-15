@@ -50,7 +50,22 @@ def qr(s):
  return base64.b64encode(png).decode("ascii")
 
 values["@JOIN_QR@"] = qr("WIFI:T:WPA;S:"+values["@SSID@"]+";P:"+values["@PASSWORD@"]+";;")
-values["@OPEN_QR@"] = qr("http://192.168.4.1/")
+values["@OPEN_QR@"] = qr("https://192.168.4.1/")
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+tls = (src / "management_key.h").read_text()
+cert = x509.load_pem_x509_certificate(re.search(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", tls, re.S)[0].encode())
+digest = cert.fingerprint(hashes.SHA256())
+values.update({
+    "@DASH_AUTH@": re.search(r'dashAuth\[\]="([^"]+)"',tls)[1],
+    "@DASH_PASSWORD@": re.search(r'dashPassword\[\]="([^"]+)"',tls)[1],
+    "@DASH_PIN@": base64.b64encode(digest).decode(),
+    "@DASH_FINGERPRINT@": digest.hex(":").upper(),
+})
+image = (root / "dist/range.bin").read_bytes()
+if (values["@DASH_AUTH@"].encode() not in image or digest not in image or
+        cert.public_bytes(encoding=serialization.Encoding.PEM) not in image):
+    raise ValueError("Firmware was built with a different management identity")
 stage = root / "dist/clients"
 for f in (root / "clients").rglob("*"):
     if not f.is_file():

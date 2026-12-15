@@ -1,5 +1,5 @@
 #include "update_key.h"
-constexpr uint32_t RELEASE_ID=606;
+constexpr uint32_t RELEASE_ID=607;
 struct Manifest {
     uint8_t magic[4]; uint32_t version,size;
     uint8_t digest[32],r[32],s[32];
@@ -61,7 +61,10 @@ enum Phase {IDLE,UPLOAD,RELAY,WAIT_REBOOT,INSTALL,RESTARTING,COMPLETE,FAILED,REC
 std::atomic<int> phase{IDLE};
 std::atomic<unsigned> percent{0};
 std::atomic<bool> cancelUpdate{false};
-uint32_t otaId=0,offsetOTA=0,retryOTA=0,timeoutOTA=0,resetAt=0,verifyAt=0;
+uint32_t otaId=0,offsetOTA=0,retryOTA=0,timeoutOTA=0,resetAt=0;
+std::atomic<uint32_t> verifyAt{0};
+bool pendingBoot(){return verifyAt.load()!=0;}
+bool pairedUpload=false;
 unsigned otaTarget=0;
 bool handshake=false;
 bool updating(){int p=phase.load();return (p>=UPLOAD&&p<=RESTARTING)||p==RECEIVING;}
@@ -69,18 +72,31 @@ void updateError(){
     stage.clear();resetAt=0;phase=FAILED;
     message("Update stopped. Previous firmware retained.");logLineUSB("UPDATE stopped");
 }
+// A radio-installed image must hear its authenticated peer before commit.
+// Local-only updates made without a link keep their independent recovery path.
+bool requirePeer=false,peerVerified=false;
+uint32_t proofDeadline=0;
+bool selectImage(bool paired){
+    if(prefs.putUInt("verifySlot",paired?stage.dest->address:0)!=4)return false;
+    return esp_ota_set_boot_partition(stage.dest)==ESP_OK;
+}
 void initBootCheck(){
     esp_ota_img_states_t state;
     if(esp_ota_get_state_partition(esp_ota_get_running_partition(),&state)==ESP_OK&&state==ESP_OTA_IMG_PENDING_VERIFY){
+        requirePeer=prefs.getUInt("verifySlot",0)==esp_ota_get_running_partition()->address;
+        proofDeadline=millis()+40000;
         verifyAt=millis()+6500;
     }
 }
 void bootCheck(){
     if(verifyAt&&due(verifyAt)){
+        if(requirePeer&&!peerVerified&&!due(proofDeadline))return;
         esp_now_peer_info_t info{};
-        if(!esp_now_is_peer_exist(peer)||esp_now_get_peer(peer,&info)!=ESP_OK||info.encrypt!=encrypted||
+        if((requirePeer&&!peerVerified)||!esp_now_is_peer_exist(peer)||esp_now_get_peer(peer,&info)!=ESP_OK||info.encrypt!=encrypted||
+           (RANGE_USB_NCM&&!setupAP&&prefs.getBool("wired",true)&&!usbLan)||
            (!master&&(savedAP||usbLan)&&(!(hotspot||usbLan)||!server))||ESP.getFreeHeap()<26000||
            esp_ota_mark_app_valid_cancel_rollback()!=ESP_OK)esp_ota_mark_app_invalid_rollback_and_reboot();
+        if(prefs.isKey("verifySlot"))prefs.remove("verifySlot");
         verifyAt=0;
     }
     if(resetAt&&due(resetAt))ESP.restart();
@@ -102,6 +118,10 @@ esp_err_t otaPost(httpd_req_t *r){
     if(updating()||tunnelActive||verifyAt||switching||waiting||runUntil||apAt||book->running||
        ((target&1)&&(!encrypted||!lastOk||millis()-lastOk>5000)))
         return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Stop tests and tunnel. Master needs encrypted link.");
+    // A direct relay temporarily suspends heartbeats while transferring.
+    // Capture the requirement before reading a potentially long upload.
+    const bool fromRelay=httpd_req_get_hdr_value_str(r,"X-Pair-Relay",value,sizeof(value))==ESP_OK&&!strcmp(value,"1");
+    const bool expectPeer=(target&1)||fromRelay||(encrypted&&lastOk&&millis()-lastOk<5000);
     Manifest m{};
     if(r->content_len<sizeof(m)||!receiveHttp(r,&m,sizeof(m))||m.size!=r->content_len-sizeof(m)||!trusted(m))
         return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Invalid update signature");
@@ -116,7 +136,7 @@ esp_err_t otaPost(httpd_req_t *r){
         percent=stage.used*100/m.size;
     }
     if(!stage.verify()){updateError();return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Image verification failed");}
-    otaTarget=target;otaId=esp_random()|1;offsetOTA=0;handshake=false;
+    pairedUpload=expectPeer;otaTarget=target;otaId=esp_random()|1;offsetOTA=0;handshake=false;
     timeoutOTA=millis()+900000;retryOTA=millis()+350;percent=0;
     phase=(target&1)?RELAY:INSTALL;
     return httpd_resp_sendstr(r,"Verified");
@@ -125,11 +145,15 @@ esp_err_t otaPost(httpd_req_t *r){
 // already-written offset. No duplicate writes on a retry.
 void incomingOTA(const Event& e){
     const Header& h=e.h;
-    if(!master||!encrypted||tunnelActive||trial||alternate||verifyAt||!h.id||resetAt)return;
+    if(!master||!encrypted||tunnelActive||trial||alternate||(verifyAt&&h.kind!=FW_STATUS)||!h.id||resetAt)return;
     auto answer=[&](uint32_t n){sendFrame(frame(FW_REPLY,h.id,h.seq,n));};
     if(h.kind==FW_STATUS&&e.length==sizeof(Manifest)){
         Manifest m;memcpy(&m,e.tag,sizeof(m));
-        if(phase!=RECEIVING&&m.version==RELEASE_ID&&trusted(m)&&matchesImage(esp_ota_get_running_partition(),m))answer(m.size);
+        if(phase!=RECEIVING&&m.version==RELEASE_ID&&trusted(m)&&matchesImage(esp_ota_get_running_partition(),m)){
+            peerVerified=true;
+            bootCheck();
+            if(!verifyAt)answer(m.size);
+        }
         else answer(0);
         return;
     }
@@ -148,7 +172,7 @@ void incomingOTA(const Event& e){
         answer(stage.used);return;
     }
     if(h.kind==FW_COMMIT){
-        if(!stage.verify()||esp_ota_set_boot_partition(stage.dest)!=ESP_OK){
+        if(!stage.verify()||!selectImage(true)){
             updateError();answer(UINT32_MAX);return;
         }
         phase=RESTARTING;answer(stage.used);resetAt=millis()+600;
@@ -164,7 +188,7 @@ void otaTick(){
     }
     if(!due(retryOTA))return;
     if(p==INSTALL){
-        if(esp_ota_set_boot_partition(stage.dest)!=ESP_OK){updateError();return;}
+        if(!selectImage(pairedUpload)){updateError();return;}
         percent=100;phase=RESTARTING;resetAt=millis()+1700;return;
     }
     Kind op=p==WAIT_REBOOT?FW_STATUS:!handshake?FW_BEGIN:offsetOTA==stage.spec.size?FW_COMMIT:FW_WRITE;

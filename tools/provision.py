@@ -1,5 +1,6 @@
 """Create a unique local pairing. Never upload the generated files."""
 import argparse
+import management
 import re
 import secrets
 from pathlib import Path
@@ -34,7 +35,7 @@ if args.base == args.rover:
 if args.key.resolve().is_relative_to(root):
     parser.error("Choose a path outside the repository")
 pair, pub = src / "pair_config.h", src / "update_key.h"
-if any(f.exists() for f in (pair, pub, args.key)):
+if any(f.exists() for f in (pair, pub, args.key, management.header)):
     parser.error("Refusing to overwrite pairing or signing material")
 key = ec.generate_private_key(ec.SECP256R1())
 with args.key.open("xb") as f:
@@ -48,4 +49,5 @@ for name, size in (("PMK", 16), ("LMK", 16), ("authKey", 32)):
     data += const(name, secrets.token_bytes(size))
 data += f'constexpr char SSID[]="{ssid}", PASS[]="{secrets.token_hex(12)}";\n'
 pair.write_text(data, encoding="ascii")
-print("Pair created. Keep the PEM and both generated headers safe. See pair_config.h for Wi-Fi credentials.")
+management.generate()
+print("Pair created. Keep the PEM and all three generated headers safe. See pair_config.h for Wi-Fi credentials.")

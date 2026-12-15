@@ -45,38 +45,35 @@ void remote(const Header &h){
 }
 // USB-only check for a bench with no third Wi-Fi device. Never runs on boot.
 bool inspectPage(const char *path,const char *body=nullptr){
-    WiFiClient c;
-    c.setTimeout(1500);
-    if(!c.connect(IPAddress(192,168,4,1),80,1800)){logLineUSB("WEB TCP failed");return false;}
-    c.printf("%s %s HTTP/1.1\r\nHost: 192.168.4.1\r\nConnection: close\r\nX-RangePair: 1\r\nContent-Length: %d\r\n\r\n%s",
-             body?"POST":"GET",path,body?int(strlen(body)):0,body?body:"");
-    String top=c.readStringUntil('\n');top.trim();
-    int len=0;
-    while(c.connected()||c.available()){
-        String header=c.readStringUntil('\n');header.trim();
-        if(!header.length())break;
-        if(header.startsWith("Content-Length:"))len=header.substring(15).toInt();
+    ProbeSocket c;
+    if(!c.secure())return false;
+    char request[320];
+    int n=snprintf(request,sizeof(request),"%s %s HTTP/1.1\r\nHost: 192.168.4.1\r\nAuthorization: %s\r\nConnection: close\r\nX-RangePair: 1\r\nContent-Length: %d\r\n\r\n%s",
+             body?"POST":"GET",path,dashAuth,body?int(strlen(body)):0,body?body:"");
+    if(n<=0||n>=sizeof(request)||!c.writeAll(request,n))return false;
+    char buf[512];
+    String header;
+    unsigned total=0;
+    int split=-1,length=-1;
+    while((n=c.readSome(buf,sizeof(buf)))>0){
+        total+=n;
+        if(split<0){
+            header.concat(buf,n);
+            split=header.indexOf("\r\n\r\n");
+            if(split<0){if(header.length()>2048)return false;continue;}
+            if(!header.startsWith("HTTP/1.1 200 "))return false;
+            int at=header.indexOf("Content-Length:");
+            if(at>=0)length=atoi(header.c_str()+at+15);
+        }
+        if(length>=0&&total>=split+4+length)break;
     }
-    char buf[400];int n=0;
-    uint32_t stop=millis()+3500;
-    while(!due(stop)&&(c.connected()||c.available())&&(!len||n<len)){
-        int avail=c.available();
-        if(!avail){delay(1);continue;}
-        int k=c.read((uint8_t*)buf,std::min(avail,399));if(k<=0)break;
-        buf[k]=0;
-        if(!n && !strcmp(path,"/state"))logfUSB("WEB JSON %.350s\n",buf);
-        n+=k;
-    }
-    c.stop();logfUSB("WEB %s %s bytes=%d/%d\n",path,top.c_str(),n,len);
-    return top.indexOf("200")>=0&&n>0&&(!len||n==len);
+    logfUSB("WEB HTTPS %s bytes=%u\n",path,total);
+    return split>0&&total>unsigned(split+4);
 }
 void checkWeb(const char *arg){
     logLineUSB("WEB checking rover hotspot");
-    WiFi.setAutoReconnect(false);
-    WiFi.begin(SSID,PASS,CHANNEL);
-    uint32_t until=millis()+8500;
-    while(WiFi.status()!=WL_CONNECTED&&!due(until)){delay(20);tickLed();}
-    if(WiFi.status()==WL_CONNECTED){
+    uint32_t until;
+    if(joinRover()){
         logfUSB("WEB connected %s channel=%u\n",WiFi.localIP().toString().c_str(),WiFi.channel());
         inspectPage("/");
         if(arg&&!strcmp(arg,"lr"))inspectPage("/cmd","1 4 1 1000 0");

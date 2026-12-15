@@ -79,8 +79,8 @@ final class Link {
         synchronized(roverHttp){return request(net,path,body);}
     }
     private static String request(Network net,String path,String body)throws IOException{
-        HttpURLConnection c=(HttpURLConnection)net.openConnection(new URL("http://192.168.4.1/"+path));
-        c.setConnectTimeout(2000);c.setReadTimeout(3200);c.setInstanceFollowRedirects(false);
+        HttpURLConnection c=DashboardTls.open(net,path);
+        c.setConnectTimeout(4500);c.setReadTimeout(6500);c.setInstanceFollowRedirects(false);
         c.setUseCaches(false);
         try{
             if(body!=null){

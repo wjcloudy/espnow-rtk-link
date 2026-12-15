@@ -23,6 +23,7 @@
 SET_LOOP_TASK_STACK_SIZE(16384);
 bool verifyRollbackLater(){return true;}
 #include <mbedtls/md.h>
+#include "management.h"
 
 // One image for both devices. Only the two provisioned station MACs participate.
 namespace {
@@ -76,7 +77,7 @@ esp_err_t correctionGet(httpd_req_t*);
 esp_err_t correctionPost(httpd_req_t*);
 void acceptIP(const Event& e);
 esp_err_t otaPost(httpd_req_t*);
-int phaseCode();unsigned otaProgress();
+bool pendingBoot();int phaseCode();unsigned otaProgress();
 const char* encName(){return encrypted?"on":"off";}
 bool isSecurity(uint32_t n){return n==ENC_ON||n==ENC_OFF;}
 uint32_t linkMagic(){return MAGIC ^ (uint32_t(CHANNEL)<<24) ^ (encrypted?0u:0x00400000u);}
@@ -240,10 +241,10 @@ bool persistRadio(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=606 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=607 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,RANGE_LED,successes,attempts,
-        tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(RANGE_LED),ledcRead(RANGE_LED),millis()/1000,ESP.getFreeHeap(),boardTag,usbLan?"usb":"wifi");
+        tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(RANGE_LED),ledcRead(RANGE_LED),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
 }
 void heartbeat() {
     nextPing=millis()+intervalMs;
@@ -417,7 +418,7 @@ void help() {
     logLineUSB("wifi scan|pause|resume|forget | rtk | rtk set BASE_BAUD_OR_0 IP_KBPS [ROVER_BAUD] | rtk test COUNT | status | led (3s) | resetstats | hotspot on|off [save] | help");
     if (master) logLineUSB("mode 1m|6m|18m|lr500|lr250 | power low|normal|high|18\n"
         "low=2 normal=11 high=15 18=18 dBm caps. Check antenna gain and local limits.\n"
-        "probe web|wifi|client|tcp|udp|rtk|rtktcp|scan | tunnel on|off | brightness 0..100 (percent, saved) | interval 250..2000 (ms) | channel 1..11 confirm | encryption on|off confirm | lights (both) | test [seconds 1..60] [bytes 1..230] | save | defaults (RAM only)");
+        "probe auth|web|wifi|client|tcp|udp|rtk|rtktcp|scan | tunnel on|off | brightness 0..100 (percent, saved) | interval 250..2000 (ms) | channel 1..11 confirm | encryption on|off confirm | lights (both) | test [seconds 1..60] [bytes 1..230] | save | defaults (RAM only)");
     else logLineUSB("Radio follows the master. Send test and mode commands to the master.");
 }
 void command(char *line) {
@@ -510,7 +511,9 @@ void command(char *line) {
         }
         switchPair(n,!strcmp(arg2,"testrollback"));return;
     }
-    if(!strcmp(cmd,"webcheck")&&!uplink&&!setupAP){checkWeb(arg);return;}
+    if(!strcmp(cmd,"webcheck")&&!stationBusy()&&!uplink&&!setupAP&&!verifyAt){
+        directProbe=true;checkWeb(arg);directProbe=false;return;
+    }
     if(!strcmp(cmd,"mode")||!strcmp(cmd,"power")||!strcmp(cmd,"interval")||!strcmp(cmd,"defaults"))trial=false;
     if (!strcmp(cmd,"lights")) {
         pulse(3000);
@@ -567,13 +570,9 @@ bool startBaseSetup(){
     esp_wifi_set_protocol(WIFI_IF_AP,BGN);
     esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR);
     configure(mode,powerIdx);
-    httpd_config_t cfg=HTTPD_DEFAULT_CONFIG();
-    cfg.stack_size=14336;cfg.lru_purge_enable=true;cfg.max_open_sockets=4;
-    if(httpd_start(&server,&cfg)!=ESP_OK)return false;
     httpd_uri_t routes[]={{"/",HTTP_GET,correctionPage,nullptr},{"/rtk",HTTP_GET,correctionPage,nullptr},
         {"/rtk/state",HTTP_GET,correctionGet,nullptr},{"/rtk",HTTP_POST,correctionPost,nullptr}};
-    for(auto& route:routes)if(httpd_register_uri_handler(server,&route)!=ESP_OK)return false;
-    return true;
+    return management::start(&server,routes);
 }
 void serviceButton(){
     static BootHold hold;
@@ -639,7 +638,7 @@ void setup() {
     uint16_t ch=storage?prefs.getUShort("linkch",6):6;
     if(channelValid(ch&255))CHANNEL=ch&255;
     if(master&&channelValid(ch>>8)){alternate=ch>>8;recoverAt=millis()+2600;}
-    inbox=xQueueCreate(64,sizeof(Event));
+    inbox=xQueueCreate(master?64:32,sizeof(Event));
     done=xQueueCreate(1,sizeof(Sent));
     ESP_ERROR_CHECK(esp_wifi_set_protocol(WIFI_IF_STA,WIFI_PROTOCOL_11B|WIFI_PROTOCOL_11G|WIFI_PROTOCOL_11N|WIFI_PROTOCOL_LR));
     ESP_ERROR_CHECK(esp_wifi_set_channel(CHANNEL,WIFI_SECOND_CHAN_NONE));
@@ -675,7 +674,7 @@ void setup() {
     }
     wan::begin();rtkBegin();
     if(setupAP&&!startBaseSetup()){
-        if(server){httpd_stop(server);server=nullptr;}
+        if(server){httpd_ssl_stop(server);server=nullptr;}
         WiFi.enableAP(false);setupAP=false;logLineUSB("SETUP hotspot failed");
     }
     if(!master){

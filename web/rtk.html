@@ -110,7 +110,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="ports"><div><div class="portName"><span id="rRoverPin">RTCM out</span></div><em id="rOutput"></em><span id="rOutputBytes"></span>
 <div class="portName">Serial · 115200</div><em id="rUsb"></em></div>
 <div id="rRoverNet"><div class="portName">Wi-Fi · Rover</div><em>192.168.4.1</em><span id="rRoverCount"></span>
-<div class="portName">Network ports</div><em id="rRoverEcho"></em><span>80 · Dashboard</span><span id="rRtcmClient"></span></div></div></div>
+<div class="portName">Network ports</div><em id="rRoverEcho"></em><span>443 · HTTPS dashboard</span><span id="rRtcmClient"></span></div></div></div>
 </div>
 <div class="rnums">
 <div class="metric"><span class="metric-label">Last RTCM</span><span class="metric-value" id="rAge">—</span></div>
@@ -192,7 +192,7 @@ function diagram(s){
  set('Input',!joined?'Unknown':!s.sync?'Syncing…':s.baud?s.baud+' baud':'Off');
  set('InputBytes',joined&&s.baud?s.inBps+' B/s valid':'GNSS → base');
  set('Output',s.baud&&s.io?s.roverBaud+' baud':'Off');
- set('OutputBytes',s.baud&&s.io?s.uartFrames+' to GPS':'Rover → GNSS');
+ set('OutputBytes',s.baud&&s.io?s.uartFrames+' to UART':'Rover → GNSS');
  const rx=s.roverRx||16,tx=s.roverTx||17;
  set('BasePin',joined?'UART · RX'+(s.baseRx||16):'RTCM in');
  set('RoverPin','UART · TX'+tx);
@@ -328,7 +328,7 @@ function render(s){
  set('Radio',s.mode.toUpperCase()+' · CH '+s.ch+' · IP '+(s.tunnel?'on':'off'));
  set('Age',s.age<0?'—':(s.age/1000).toFixed(1)+' s');set('Type',s.type||'—');set('Sats',s.sats<0?'—':s.sats);set('Rate',s.outBps);
  set('Summary',(s.baud?s.baud+' → '+s.roverBaud+' baud':'Serial off')+' · '+label(s.io)+' · '+(s.limit?s.limit+' kbit/s IP limit':'IP uncapped'));
- rows('Stats',[['Base / rover frames',(s.paired?s.input:'—')+' / '+s.output],['UART frames',s.uartFrames],['Base queue',s.paired?s.queue+' / 8':'—'],['Invalid / dropped',s.bad+' / '+s.drop],['Radio retries',s.retries],['Last acknowledgement',s.acks?s.rtt+' ms':'—'],['USB → GPS bytes',s.hostBytes],['GPS → USB bytes',s.gpsBytes],['Setup errors',s.errors],['Test frames in / out',s.testIn+' / '+s.testOut]]);
+ rows('Stats',[['Base / rover frames',(s.paired?s.input:'—')+' / '+s.output],['UART frames queued to driver',s.uartFrames],['UART pending / dropped',(s.uartQueue||0)+' / '+(s.uartDrop||0)],['Base queue',s.paired?s.queue+' / 8':'—'],['Invalid / dropped',s.bad+' / '+s.drop],['Radio retries',s.retries],['Last acknowledgement',s.acks?s.rtt+' ms':'—'],['USB → GPS bytes',s.hostBytes],['GPS → USB bytes',s.gpsBytes],['Setup errors',s.errors],['Test frames in / out',s.testIn+' / '+s.testOut]]);
  rows('IP',[['RTCM client',s.tcp?'Connected':s.baud?'Listening':'Off'],['TCP frames / errors',s.netFrames+' / '+s.netDrop],['IP sent / received',s.ipTx+' / '+s.ipRx],['IP drops',s.ipDrop]]);
  if(want&&s.sync&&!s.pending&&s.baud===want[0]&&s.limit===want[1]&&s.roverBaud===want[2]){want=null;dirty=false;set('Saved','Confirmed on both boards.')}
  if(want&&Date.now()>until){want=null;set('Saved','No confirmation. Check the base and retry.')}

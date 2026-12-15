@@ -106,6 +106,12 @@ final class RomFlasher {
             port.progress("Preparing "+role+" app partition…",1);
             command(13,words(0,0),0,3000);
             command(11,words(0,4194304,65536,4096,256,65535),0,3000);
+            // Read-only ROM digest of the 4 MB WROOM partition map, before
+            // either app0 or the OTA-selection sectors can be erased.
+            byte[] table=command(19,words(0x8000,3072,0,0),0,10000);
+            if(table.length!=44||!new String(table,8,32,StandardCharsets.US_ASCII)
+                    .equalsIgnoreCase("a039c66cd3488176037b616b7595fe72"))
+                throw new IOException("Unexpected partition layout. Use wired PlatformIO provisioning.");
             int count=(image.length+BLOCK-1)/BLOCK;
             command(2,words(image.length,count,BLOCK,OFFSET),0,45000);
             byte[] data=new byte[BLOCK+16];int last=-1;

@@ -75,9 +75,6 @@ void addPoint(Sample s){
 }
 void responseHeaders(httpd_req_t *r,const char *type){
     httpd_resp_set_type(r,type);
-    httpd_resp_set_hdr(r,"Cache-Control","no-store");
-    httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
-    httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");
 }
 esp_err_t rootPage(httpd_req_t *r){
     responseHeaders(r,"text/html; charset=utf-8");
@@ -94,12 +91,12 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":606,\"netver\":3,\"ota\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":607,\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
       "\"testmode\":%d,\"test\":%lu,\"bytes\":%lu,\"sent\":%lu,\"rx\":%lu,\"elapsed\":%lu,"
       "\"logging\":%d,\"count\":%lu,\"mark\":%u,\"note\":\"%s\",\"history\":[",
-      phaseCode(),otaProgress(),int(tunnelActive),ipTx.load(),ipRx.load(),ipDrops.load(),v.local,v.ap,int(usbLan),v.ch,v.lamp,v.secure,v.testSecure,v.boot,v.n,v.time,v.age,v.confirmed,v.missed,v.down,v.up,v.us,v.interval,v.m,v.p,
+      phaseCode(),int(pendingBoot()),otaProgress(),int(tunnelActive),ipTx.load(),ipRx.load(),ipDrops.load(),v.local,v.ap,int(usbLan),v.ch,v.lamp,v.secure,v.testSecure,v.boot,v.n,v.time,v.age,v.confirmed,v.missed,v.down,v.up,v.us,v.interval,v.m,v.p,
       v.cap,v.clients,v.saved,v.busy,v.waiting,v.heap,v.testMode,v.lastTest,v.bytes,v.sent,v.rx,v.elapsed,
       logging,count,mark,v.note);
     for(unsigned i=0;i<v.cnt && n<int(5400-100);i++){
@@ -166,16 +163,11 @@ bool queueJob(const char* body){
     return xQueueSend(jobs,&j,0);
 }
 bool startHttp(){
-    httpd_config_t conf=HTTPD_DEFAULT_CONFIG();conf.max_uri_handlers=12;
-    conf.stack_size=14336;conf.lru_purge_enable=true;conf.max_open_sockets=4;
-    conf.recv_wait_timeout=3;conf.send_wait_timeout=3;
-    if(httpd_start(&server,&conf)!=ESP_OK)return false;
     httpd_uri_t routes[]={
         {"/rtk",HTTP_GET,correctionPage,nullptr},{"/rtk/state",HTTP_GET,correctionGet,nullptr},
         {"/rtk",HTTP_POST,correctionPost,nullptr},{"/update",HTTP_POST,otaPost,nullptr},{"/",HTTP_GET,rootPage,nullptr},{"/state",HTTP_GET,getState,nullptr},
         {"/walk.csv",HTTP_GET,download,nullptr},{"/cmd",HTTP_POST,controlWeb,nullptr}};
-    for(auto &route:routes)if(httpd_register_uri_handler(server,&route)!=ESP_OK)return false;
-    return true;
+    return management::start(&server,routes);
 }
 bool setHotspot(bool on,bool save){
     if(usbLan){message("USB Ethernet active. Use lan wifi on the console.");return false;}
@@ -183,11 +175,11 @@ bool setHotspot(bool on,bool save){
         if(on){
             if(!WiFi.softAP(SSID,PASS,CHANNEL,0,3,false,WIFI_AUTH_WPA2_PSK) ||
                esp_wifi_set_protocol(WIFI_IF_AP,BGN)!=ESP_OK || !startHttp()){
-                if(server){httpd_stop(server);server=nullptr;}
+                if(server){httpd_ssl_stop(server);server=nullptr;}
                 WiFi.enableAP(false);logLineUSB("ERROR hotspot startup");return false;
             }
         }else{
-            if(server){httpd_stop(server);server=nullptr;}
+            if(server){httpd_ssl_stop(server);server=nullptr;}
             if(!WiFi.enableAP(false)){startHttp();return false;}
         }
         hotspot=on;

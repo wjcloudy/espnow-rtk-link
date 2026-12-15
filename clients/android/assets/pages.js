@@ -72,6 +72,7 @@ window.Pages=(()=>{
  const flash=el('blink');
  add('light',card('lamp'),flash);
  add('connect',box('Dashboard connection',transport,el('cableNote'),make('p','','Connect one rover by USB or join @SSID@ over Wi-Fi.')),card('saveon'));
+ screens.connect.append(box('Secure dashboard',make('p','','The app verifies the board automatically. For browser access, check the certificate fingerprint before entering your dashboard password.'),make('details','tip','<summary>Show private web login</summary><p>https://192.168.4.1/</p><p>User · admin</p><p style="overflow-wrap:anywhere">Password · @DASH_PASSWORD@</p><p style="overflow-wrap:anywhere">SHA-256 · @DASH_FINGERPRINT@</p>')));
  add('firmware',card('usbFlash'),card('otaStart'));
  add('diagnose',card('details'),make('p','mint','<span id="revision"></span>'),group('Tools',['connect','light','firmware']));
  add('speed',el('speed'),make('p','explain','Measures raw ESP-NOW payload. Open Tunnel for TCP and UDP tests.'));

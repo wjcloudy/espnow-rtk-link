@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.6.0.0")]
-[assembly: AssemblyFileVersion("6.6.0.0")]
+[assembly: AssemblyVersion("6.7.0.0")]
+[assembly: AssemblyFileVersion("6.7.0.0")]
 sealed class ConsoleButton:Button {
     protected override void OnPaint(PaintEventArgs e){
         if(Enabled){base.OnPaint(e);return;}
@@ -134,7 +134,7 @@ partial class Dashboard:Form {
         return L(p,"—",13,26,235,46,29,c,true);
     }
     public Dashboard() {
-        Text="RangePair 6.6  /  ESP-NOW field console";
+        Text="RangePair 6.7  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -142,7 +142,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.6",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.7",135,17,38,24,12,Style.dim,true);
         usbState=L(this,"Disconnected",436,13,240,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
         scan=B(this,"Refresh",805,14,92,RefreshPorts);
@@ -578,8 +578,11 @@ partial class Dashboard:Form {
             Button reveal=null;
             reveal=B(dialog,"Show",375,134,94,()=>{key.UseSystemPasswordChar=!key.UseSystemPasswordChar;reveal.Text=key.UseSystemPasswordChar?"Show":"Hide";});
             L(dialog,"On your phone",19,176,150,26,14,Style.dim);
-            L(dialog,"http://192.168.4.1/",171,176,295,26,15,Style.ink,true);
-            L(dialog,"Stay connected when the phone reports no internet. Hold BOOT on the running rover for two seconds to switch and save locally.",19,211,452,51,14,Style.dim);
+            L(dialog,"https://192.168.4.1/",171,176,295,26,15,Style.ink,true);
+            L(dialog,"The app verifies the rover automatically.",19,213,300,35,14,Style.dim);
+            B(dialog,"Web login",323,211,146,()=>MessageBox.Show(dialog,
+                "Compare the browser certificate SHA-256 fingerprint before signing in.\n\n@DASH_FINGERPRINT@\n\nUsername   admin\nPassword   @DASH_PASSWORD@\n\nKeep these details private.",
+                "RangePair   /   HTTPS dashboard",MessageBoxButtons.OK,MessageBoxIcon.Information));
             var save=new CheckBox{Text="Remember after rover restart",Checked=true,ForeColor=Style.ink,Font=Style.Font(14)};
             save.SetBounds(21,268,445,32);dialog.Controls.Add(save);
             Action<bool> set=on=>{
