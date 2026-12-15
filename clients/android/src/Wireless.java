@@ -38,7 +38,7 @@ final class Wireless {
                         percent=(i+count)*100/image.length;note="Sending to rover · "+percent+"%";
                     }
                 }
-                note="Verifying the signed image…";
+                note="Verifying the firmware image…";
                 if(c.getResponseCode()!=200)throw new IOException("Rover rejected update. Check v6.8, encryption and link.");
                 note="Upload verified. Check radio progress and reconnect after reboot.";
             }catch(Exception ex){note="Update request failed. "+ex.getMessage();}

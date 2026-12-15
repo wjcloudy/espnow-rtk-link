@@ -92,7 +92,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":609,\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":610,\"board\":\"" RP_TARGET "\",\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
       "\"testmode\":%d,\"test\":%lu,\"bytes\":%lu,\"sent\":%lu,\"rx\":%lu,\"elapsed\":%lu,"
@@ -122,7 +122,11 @@ esp_err_t download(httpd_req_t *r){
     if(r){responseHeaders(r,"text/csv");
     httpd_resp_set_hdr(r,"Content-Disposition","attachment; filename=RangePair-walk.csv");}
     else logLineUSB("RP CSV");
-    auto emit=[&](const char *p,int len)->esp_err_t{if(r)return httpd_resp_send_chunk(r,p,len);Serial.write((const uint8_t*)p,len);return ESP_OK;};
+    auto emit=[&](const char *p,int len)->esp_err_t{if(r)return httpd_resp_send_chunk(r,p,len);Serial.write((const uint8_t*)p,len);
+#if RANGE_USB_NCM
+        if(UsbLan::terminal())UsbLan::serial.write((const uint8_t*)p,len);
+#endif
+        return ESP_OK;};
     char buf[1300];
     int n=snprintf(buf,sizeof(buf),"rover_ms,seq,mode,power,down_dBm,up_dBm,rtt_us,confirmed,missing_before,marker,channel,espnow_encrypted\n");
     esp_err_t err=ESP_OK;

@@ -15,27 +15,29 @@
 
 Open the [RangePair installer](https://wjcloudy.github.io/espnow-rtk-link/) on a computer with Chrome or Edge. Connect two matching boards over USB. Select the hardware profile, identify each role and save the private JSON backup. Each USB install erases the selected board after confirmation. Use the UART connector on dual-port boards. The USB Ethernet profiles require a compatible host. Confirm PSRAM and flash specifications from the module label.
 
-The browser generates a separate Wi-Fi password, dashboard login, certificate, radio keys and signing identity for each pair. Keep the backup offline. Only open it in an installer you trust. The blank firmware templates are unusable until the installer fills in the pair identity and rebuilds the image digest.
+The browser generates a separate Wi-Fi password, dashboard login, certificate and radio keys for each pair. Keep the backup offline. Only open it in an installer you trust. The blank firmware templates are unusable until the installer fills in the pair identity and rebuilds the image digest.
 
 ### Update an existing pair
 
-1. While online, open [Update a pair](https://wjcloudy.github.io/espnow-rtk-link/#update) in Chrome or Edge. Choose your private JSON backup. The installer reads the latest successful main build from GitHub Pages, checks its digest and signs the update locally. **Check for updates** refreshes the build.
-2. Keep the tab open, switch to the rover hotspot and choose **Open rover**. Check the certificate, then log in. The two tabs transfer an encrypted package. The signing key stays in the installer tab. This handoff requires the hosted installer and rover v6.9 or newer.
+1. While online, open [Update a pair](https://wjcloudy.github.io/espnow-rtk-link/#update) in Chrome or Edge. Choose your private JSON backup. The installer reads the latest successful main build from GitHub Pages, checks its digest and prepares a private package locally. **Check for updates** refreshes the build.
+2. Keep the tab open, switch to the rover hotspot and choose **Open rover**. Check the certificate, then log in. The two tabs transfer an encrypted package. This handoff requires the hosted installer and rover v6.9 or newer.
 3. In **Firmware**, choose **Rover only**, **Base over ESP-NOW** or **Both boards**. Save walks and stop tests and the tunnel. Confirm the selection and keep both powered. With both selected, the rover waits for the base to restart and verify its image before it installs locally. The boards must share a build profile. Installation always requires confirmation.
 
-If the browser blocks the handoff, or for a v6.8 rover, download the signed **.rpu** file while online. Choose the file in the rover dashboard or in Android under **Menu → Firmware**. The Android app also offers its bundled WROOM image. Keep the .rpu file private because it contains pair credentials.
+If the browser blocks the handoff, or for a v6.8 rover, download the **.rpu** file while online. Choose the file in the rover dashboard or in Android under **Menu → Firmware**. The Android app also offers its bundled WROOM image. Keep the .rpu file private because it contains pair credentials.
 
 ### Copy firmware between boards
 
-Windows **Tunnel + OTA → Rover firmware** offers a choice of ESP-NOW or hotspot. **ESP-NOW** uses the USB-connected base as the source, even when the rover hotspot is off. **Hotspot** uses a direct Wi-Fi connection from the base. This option requires the rover hotspot on and the base uplink off. The Windows build must contain the signature for the exact firmware running on the base. **GitHub updates** opens the online installer for a newer build.
+Windows **Tunnel + OTA → Rover firmware** offers a choice of ESP-NOW or hotspot. **ESP-NOW** uses the USB-connected base as the source, even when the rover hotspot is off. **Hotspot** uses a direct Wi-Fi connection from the base. This option requires the rover hotspot on and the base uplink off. The Windows build must contain the manifest for the exact firmware running on the base. **GitHub updates** opens the online installer for a newer build.
 
-For a v6.9 pair, the USB command `relay confirm <manifest-hex>` on either board sends its own signed running image to the other board over ESP-NOW. Supply the matching 108-byte .sig as 216 hexadecimal characters. Keep the encrypted link active and stop the tunnel, walks and tests first. Check the destination version and resumed pings after reboot.
+For v6.9 and later, the USB command `relay confirm <manifest-hex>` on either board sends its verified running image to the other board over ESP-NOW. Supply the matching 108-byte .sig as 216 hexadecimal characters. Keep the encrypted link active and stop the tunnel, walks and tests first. Check the destination version and resumed pings after reboot.
 
-### What the signing key protects
+### Pair authentication and older firmware
 
-Your private P-256 key signs a manifest containing the target, version, image length and SHA-256 digest. Each board uses the matching public key to verify updates. Changing the firmware invalidates the signature. Signing does not hide the contents or guarantee that the source code is safe. Only sign builds and use installers you trust. Losing the backup and all copies of the key requires provisioning the boards again for future new builds.
+Starting with v6.10, updates use HMAC-SHA256 with the existing pair secret. There is no separate firmware signing key to create or store. Both boards check the target, revision and firmware digest. Anyone with the pairing secret can prepare firmware, so protect the backup, trust the build source and keep customised images private.
 
-[CI packages](https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/installer.yml) contain all six profiles. Version tags also publish a ZIP on [Releases](https://github.com/wjcloudy/espnow-rtk-link/releases). Serve the extracted installer from localhost or HTTPS for offline use. Website assets and JavaScript dependencies are bundled locally. Public app previews use separate disposable credentials.
+A v6.9 or older installation that supports wireless updates still requires its original signature for the transition. Load its old JSON backup and select **Updating a board still on v6.9 or earlier** for that update only. For source builds, pass the original PEM with the optional --key argument. Older S3 Ethernet-only profiles need a wired reinstall when changing firmware profiles. Export walks and settings before erasing flash.
+
+[CI packages](https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/installer.yml) contain all four profiles. Version tags also publish a ZIP on [Releases](https://github.com/wjcloudy/espnow-rtk-link/releases). Serve the extracted installer from localhost or HTTPS for offline use. Website assets and JavaScript dependencies are bundled locally. Public app previews use separate disposable credentials.
 
 ## GPS receiver and pin assignments
 
@@ -81,18 +83,23 @@ To upgrade a pre-6.7 pair, restore its original pairing and signing material, ru
 | --- | --- | --- | --- | --- |
 | range (default) | ESP32-WROOM-32U DevKitC | 16 / 17 | 0 | Wi-Fi |
 | c3 | ESP32-C3-DevKitM-1 | 4 / 5 on UART1 | 9 | Wi-Fi |
-| s3 | ESP32-S3-DevKitC-1, 8 MB | 16 / 17 | 0 | Wi-Fi |
-| s3-usb | Same S3 | 16 / 17 | 0 | USB Ethernet |
-| s3-n16r8 | ESP32-S3, 16 MB QIO flash and 8 MB octal PSRAM | 16 / 17 | 0 | Wi-Fi |
-| s3-n16r8-usb | Same N16R8 | 16 / 17 | 0 | USB Ethernet |
+| s3 | ESP32-S3-DevKitC-1, 8 MB | 16 / 17 | 0 | Wi-Fi or USB Ethernet |
+| s3-n16r8 | ESP32-S3, 16 MB QIO flash and 8 MB octal PSRAM | 16 / 17 | 0 | Wi-Fi or USB Ethernet |
 
-For an N16R8 with two USB sockets, flash through the UART bridge and attach the host to the native USB OTG port for networking. Check the module marking, wiring and USB data cable. GPIO19/20 carry native USB. Use the separate UART bridge at 115200 for the console or temporary GPS injection. The USB targets default to CDC-NCM Ethernet on either end. The console commands **lan wifi** and **lan usb** save the local network selection and restart the board. Stop the tunnel first. BOOT reset selects Wi-Fi recovery. The external GPIO2 LED must leave boot straps at valid levels.
+### S3 USB modes and flashing
+
+Choose an image for the chip and flash layout. The 16 MB S3 build also enables octal PSRAM. Base and rover use the same image. Switching between Wi-Fi and Ethernet needs a restart, with no change of firmware.
+
+- The default is Wi-Fi plus native USB serial (CDC). Under **RTK link → Pins**, select the base or rover. Only boards that announce native USB support show the additional controls. Windows exposes them under **GPS receiver & pins**. Stop the tunnel and walks first. The console commands **lan usb** and **lan wifi** also save and restart the selected board.
+- Ethernet mode exposes USB networking (CDC-NCM) and USB serial (CDC-ACM) together on the native connector at GPIO19/20. The UART bridge remains available for service. Rover GPS injection uses the native serial interface on an S3. Leave injection mode before issuing console commands. If the host lacks an NCM driver, select Wi-Fi.
+- Prefer flashing through the separate **UART** port. Close the serial monitor and select the bridge COM port. If only the native **USB** port is available, hold BOOT, tap and release RESET or EN, release BOOT, then select the newly enumerated ROM download port. Flash the matching image, then tap RESET. The application COM port can have a different number from the download port. Do not select an Ethernet adapter as a serial device. See the [Espressif DevKitC guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
+- BOOT reset on a running board selects Wi-Fi recovery. Use a USB data cable, verify the board markings, and leave the boot straps at valid levels.
 
 A board uses one local interface at a time. The other end can use either transport. The base can still join upstream Wi-Fi. CDC-NCM requires host driver support. The rover serves DHCP and the dashboard at [192.168.4.1](https://192.168.4.1/). The base serves DHCP at 192.168.5.1. Use separate hosts to test the link. Start the tunnel and check TCP/UDP port 5090 on the opposite board. A host with another default gateway may need a route for the opposite /24 via its local board. USB connected indicates enumeration only. Verify the DHCP lease and bidirectional traffic separately. The native device implementation needs physical testing on each hardware and OS combination.
 
 ### S3 N16R8 memory profile
 
-The [N16R8 module](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf) has 16 MB of flash and 8 MB of octal PSRAM. Both N16R8 targets check PSRAM at startup. They move the correction queue, IP packet buffers, rover log and CSV snapshot to external memory. The ESP-IDF build still uses internal RAM for TLS. See [Espressif’s external RAM guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/external-ram.html).
+The [N16R8 module](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf) has 16 MB of flash and 8 MB of octal PSRAM. The N16R8 target checks PSRAM at startup. It moves the correction queue, IP packet buffers, rover log and CSV snapshot to external memory. The ESP-IDF build still uses internal RAM for TLS. See [Espressif’s external RAM guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/external-ram.html).
 
 | Capacity | Standard | N16R8 with PSRAM |
 |---|---:|---:|
@@ -125,7 +132,7 @@ Credentials travel over the local USB connection or pinned HTTPS in the app or b
 
 ## Reset and recovery
 
-Hold BOOT on a running board for 10 seconds and release after the LED starts flashing. Do this while idle. The action clears that board's application settings, restarts it and clears its in-memory logs. It keeps the installed firmware, paired identity, hotspot password and signing identity. Android maps and files are on the phone. To completely reset both ends, reset the base first and then the rover. A rover can receive current settings again from a running base.
+Hold BOOT on a running board for 10 seconds and release after the LED starts flashing. Do this while idle. The action clears that board's application settings, restarts it and clears its in-memory logs. It keeps the installed firmware, paired identity, hotspot password and dashboard login. Android maps and files are on the phone. To completely reset both ends, reset the base first and then the rover. A rover can receive current settings again from a running base.
 
 * Rover reset restores the normal hotspot and [dashboard](https://192.168.4.1/). In Wi-Fi mode a short 2–5 second hold and release toggles Wi-Fi while the tunnel is off. A 5–10 second hold cancels the short action.
 * Base reset opens **RangePair-Base** with the existing hotspot password and [base recovery](https://192.168.5.1/). Use the Wi-Fi controls, then choose **Finish setup and restart**, or hold BOOT for two seconds and release. Recovery mode persists until exited. Changing channel in recovery applies only to the base. Resetting both boards restores channel 6, encrypted radio, default ping and RTCM off. To enter and exit recovery without clearing settings use the base USB console commands **wifi setup** and **wifi finish** with the tunnel off.
@@ -165,7 +172,7 @@ The live diagram shows the two endpoints, ESP-NOW signal, the one-way correction
 
 ## CI and verification
 
-GitHub Actions runs native C++ tests with AddressSanitizer and UndefinedBehaviorSanitizer, checks the dashboard and Android scripts, then checks all six firmware profiles in independent jobs. Each job creates disposable test credentials. It checks signature verification, wrong target rejection and tampering. The firmware workflow publishes no images. A separate Windows runner builds the two preview apps using disposable credentials and verifies the APK signature. The disposable preview inputs are retained for one day for the Windows build. The APK and EXE previews remain available for 14 days. Run the host tests on Linux with the commands in .github/workflows/ci.yml. The simulated uplink test uses the production scheduler with fake time, station, storage and peer responses.
+GitHub Actions runs native C++ tests with AddressSanitizer and UndefinedBehaviorSanitizer, checks the dashboard and Android scripts, then checks all four firmware profiles in independent jobs. Each job creates disposable test credentials. It checks package authentication, wrong target rejection and tampering. The firmware workflow publishes no images. A separate Windows runner builds the two preview apps using disposable credentials and verifies the APK signature. The disposable preview inputs are retained for one day for the Windows build. The APK and EXE previews remain available for 14 days. Run the host tests on Linux with the commands in .github/workflows/ci.yml. The simulated uplink test uses the production scheduler with fake time, station, storage and peer responses.
 
 To regenerate the screenshots, install Playwright with Chromium and run `node tools/screenshots.cjs` from the repository root. Inspect both images before updating their SHA-256 entries in `tests/privacy.py`. The check rejects other binary files and unreviewed screenshots.
 
@@ -175,19 +182,19 @@ Use Python 3.10+, cryptography, PlatformIO and the pinned pioarduino platform. R
 
 ```text
 python -m pip install cryptography platformio reportlab
-python tools/provision.py --base 02:00:00:00:01:01 --rover 02:00:00:00:01:02 --key ../pair-signing.pem
+python tools/provision.py --base 02:00:00:00:01:01 --rover 02:00:00:00:01:02
 python tools/embed.py
 pio run
 pio run -t upload --upload-port BASE_PORT
 pio run -t upload --upload-port ROVER_PORT
-python tools/sign_update.py --key ../pair-signing.pem --image .pio/build/range/firmware.bin
+python tools/sign_update.py --image .pio/build/range/firmware.bin
 python tools/sign_update.py
 python tools/clients.py
 ```
 
-For other boards, specify the environment on both build and upload, for example `pio run -e s3-n16r8-usb` and `pio run -e s3-n16r8-usb -t upload --upload-port BASE_PORT`. Sign with `--target s3-n16r8-usb --image .pio/build/s3-n16r8-usb/firmware.bin` and the matching key. To verify, supply just the target. A target-specific signature prevents installing a different flash layout or USB variant. Use wired flashing for mixed-target pairs and for changing profiles. The bundled Android and Windows updater assets are for the original range target. Protect the private signing key and all pair-specific packages.
+For other boards, specify the environment on both build and upload, for example `pio run -e s3-n16r8` and `pio run -e s3-n16r8 -t upload --upload-port BASE_PORT`. Package it with python tools/sign_update.py --target s3-n16r8 --image .pio/build/s3-n16r8/firmware.bin. To verify, supply just the target. Use wired flashing for mixed-target pairs or changing profiles. The bundled Android and Windows updater assets are for the original range target.
 
-Keep the PEM and the generated src/pair_config.h, src/update_key.h and src/management_key.h private and backed up. For an existing pair restore its private headers and signing key instead of provisioning. The rover SSID and shared hotspot password are in pair_config.h. Signed releases and staged apps live in ignored dist/. Treat all firmware images and staged apps as confidential. Bump RELEASE_ID, reported revision and companion versions for a subsequent release. Rerun embed.py after changing the web UI.
+Keep the generated src/pair_config.h, src/update_key.h and src/management_key.h private and backed up. Restore them for an existing pair. The hotspot details are in pair_config.h. Updates and staged apps live in ignored dist/. Bump RELEASE_ID, reported revision and app versions for subsequent releases. Rerun embed.py after changing the web UI.
 
 On Windows run dist/clients/desktop/build.cmd with .NET Framework 4. For Android use the staged android/build.ps1 with -Sdk and -Keystore, a JDK on PATH, Android platform 35 and build tools 35.0.0. Supply RANGEPAIR_STORE_PASS through the local environment. Keep the same Android signing identity for updates. Local photo maps work offline. The default GPS plot has no preset location. Import a photo or MBTiles pack on the phone. To bundle an optional north-up, geographic PNG locally, pass `--overview FILE --bounds WEST SOUTH EAST NORTH` to tools/clients.py. Bounds are decimal degrees. Keep staged clients and logs private.
 

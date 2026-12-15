@@ -27,6 +27,15 @@ partial class Dashboard {
             var preview=L(f,"",22,196,600,28,16,Style.blue,true);
             string[] g=null;string key="",token="";DateTime sent=DateTime.MinValue,seen=sent;
             var result=L(f,"",22,488,600,75,14,Style.mint);
+            bool wired=false;
+            var native=B(f,"USB Ethernet",265,437,360,()=>{
+                if(g==null||token!=""||(DateTime.Now-seen).TotalSeconds>4)return;
+                var mode=wired?"Wi-Fi and serial":"USB Ethernet and serial";
+                if(MessageBox.Show(f,"Restart "+end.Text+" with "+mode+"? Save walks first. The local connection will drop.","Change USB mode",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)return;
+                token=g[0];sent=DateTime.Now;result.Text="Requesting USB change…";
+                Send("gp "+end.SelectedIndex+" "+token+" "+(wired?"0":"1")+" 65535 0 0 0");
+            });
+            native.Visible=false;
             L(f,"Pin assignments",22,275,400,38,20,Style.ink,true);
             var pins=new ComboBox[3];
             for(int i=0;i<3;i++){
@@ -56,12 +65,16 @@ partial class Dashboard {
             model.SelectedIndexChanged+=(o,e)=>load();
             action.SelectedIndexChanged+=(o,e)=>{if(action.SelectedIndex>=0)preview.Text=rows.First(r=>r[0]==model.Text&&r[1]==action.Text)[2];};
             load();
-            end.SelectedIndexChanged+=(o,e)=>{g=null;key="";result.Text="";save.Enabled=send.Enabled=false;Send("rtk");};
+            end.SelectedIndexChanged+=(o,e)=>{g=null;key="";native.Visible=false;result.Text="";save.Enabled=send.Enabled=false;Send("rtk");};
             receiverUpdate=s=>{
                 var match=Regex.Match(s,"\"gps"+end.SelectedIndex+"\":\\[([0-9,]+),\"([^\"]*)\"\\]");
                 if(!match.Success){info.Text="Update both boards to firmware 6.8.";save.Enabled=send.Enabled=false;return;}
                 var a=match.Groups[1].Value.Split(',');if(a.Length!=7)return;
                 g=a;seen=DateTime.Now;
+                string side=end.SelectedIndex==0?"base":"rover";
+                native.Visible=s.Contains("\""+side+"Native\":1");
+                wired=Regex.IsMatch(s,"\""+side+"Usb\":[12]");
+                native.Text=wired?"USB serial + Ethernet → Switch to Wi-Fi":"USB serial + Wi-Fi → Enable Ethernet";
                 var b=Regex.Match(s,"\""+(end.SelectedIndex==0?"baud":"roverBaud")+"\":(\\d+)").Groups[1].Value;
                 bool active=g[0]!="0"&&s.Contains("\"enc\":1")&&!s.Contains("\"io\":2");
                 info.Text=active?end.Text+"   /   RX "+g[3]+"   TX "+g[4]+"   LED "+g[5]:"Check encryption, board connection and USB injection.";
@@ -79,12 +92,13 @@ partial class Dashboard {
                 if(token!=""){
                     bool expired=(seen-sent).TotalSeconds>7;
                     if(token==g[1]){
-                        var msg=new[]{"Pending","Sent to UART. GPS acceptance unconfirmed.","Pins saved.","Board busy.","Check GPS baud and pin settings.","UART or storage error."};
+                        var msg=new[]{"Pending","Sent to UART. GPS acceptance unconfirmed.","Pins saved.","Board busy.","Check GPS baud and pin settings.","UART or storage error.","USB mode saved. Restarting."};
                         int n=int.Parse(g[6]);result.Text=(n<msg.Length?msg[n]:"Unknown result")+" "+match.Groups[2].Value;
                         if(n!=1||match.Groups[2].Length>0||expired)token="";
                     }else if(expired){result.Text="Unconfirmed. Check the receiver.";token="";}
                 }
                 end.Enabled=token=="";
+                native.Enabled=active&&end.Enabled&&!s.Contains("\"tunnel\":1");
                 send.Enabled=active&&end.Enabled;save.Enabled=send.Enabled&&b=="0";
             };
             try{Send("rtk");f.ShowDialog(this);}finally{receiverUpdate=null;}

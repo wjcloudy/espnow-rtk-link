@@ -17,8 +17,8 @@ void setOutput(unsigned output){
     }
     if(output==ioMode)return;
     if(output==2){
-        Serial.flush();
-        while(Serial.available())Serial.read();
+        dataPort().flush();
+        while(dataPort().available())dataPort().read();
         uart_flush_input(port);
     }
     ioMode=output;usbBridge=output==2;
@@ -66,14 +66,14 @@ void serviceGps(){
 
     if(usbBridge){
         uint8_t data[512];
-        int n=std::min(int(sizeof(data)),Serial.availableForWrite());
+        int n=std::min(int(sizeof(data)),dataPort().availableForWrite());
         if(n>0){
             int got=uart_read_bytes(port,data,n,0);
-            if(got>0)gpsBytes+=Serial.write(data,got);
+            if(got>0)gpsBytes+=dataPort().write(data,got);
         }
-        unsigned take=std::min(unsigned(sizeof(data)),std::min(unsigned(space),unsigned(Serial.available())));
+        unsigned take=std::min(unsigned(sizeof(data)),std::min(unsigned(space),unsigned(dataPort().available())));
         if(take){
-            size_t got=Serial.read(data,take);
+            size_t got=dataPort().readBytes(data,take);
             if(got&&uart_write_bytes(port,data,got)==int(got))hostBytes+=got;
             lastHost=millis();
         }
@@ -84,7 +84,7 @@ void serviceGps(){
     else{
         // Host commands take precedence until a quiet gap. Queue each RTCM
         // message in one write, and discard stale data during long uploads.
-        if((usbBridge&&(Serial.available()||millis()-lastHost<8))||
+        if((usbBridge&&(dataPort().available()||millis()-lastHost<8))||
            space<f.len||4096-space>local.config.roverBaud/40)return;
         if(uart_write_bytes(port,f.data,f.len)==int(f.len))uartFrames++;
         else {uartDrops++;local.drops++;}

@@ -1,5 +1,5 @@
 #include "update_key.h"
-constexpr uint32_t RELEASE_ID=609;
+constexpr uint32_t RELEASE_ID=610;
 struct Manifest {
     uint8_t magic[4]; uint32_t version,size;
     uint8_t digest[32],r[32],s[32];
@@ -7,6 +7,18 @@ struct Manifest {
 static_assert(sizeof(Manifest)==108);
 bool trusted(const Manifest& m){
     if(memcmp(m.magic,RP_MAGIC,4)||m.version<RELEASE_ID||m.size<1024||m.size>0x140000)return false;
+    // New packages authenticate with the existing pair secret. Keep the
+    // P-256 verifier for the transition from a signed-only installation.
+    if(!memcmp(m.s,"RP2",3)){
+        uint8_t tag[32],marker[32]={'R','P','2'};
+        const auto* md=mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+        uint8_t input[48]={'O','T','A',2};
+        memcpy(input+4,&m,44);
+        return !memcmp(m.s,marker,32)&&md&&
+            !mbedtls_md_hmac(md,authKey,sizeof(authKey),input,sizeof(input),tag)&&
+            !mbedtls_ct_memcmp(tag,m.r,sizeof(tag));
+    }
+    if(updateKey[0]!=4)return false;
     uint8_t hash[32];
     if(mbedtls_sha256((const unsigned char*)&m,44,hash,0))return false;
     mbedtls_ecp_group g;mbedtls_ecp_point pub;mbedtls_mpi r,s;
@@ -99,7 +111,7 @@ void bootCheck(){
         if(requirePeer&&!peerVerified&&!due(proofDeadline))return;
         esp_now_peer_info_t info{};
         if((requirePeer&&!peerVerified)||!esp_now_is_peer_exist(peer)||esp_now_get_peer(peer,&info)!=ESP_OK||info.encrypt!=encrypted||
-           (RANGE_USB_NCM&&!setupAP&&prefs.getBool("wired",true)&&!usbLan)||
+           (RANGE_USB_NCM&&!setupAP&&prefs.getBool("wired",false)&&!usbLan)||
            (!master&&(savedAP||usbLan)&&(!(hotspot||usbLan)||!server))||ESP.getFreeHeap()<26000||
            esp_ota_mark_app_valid_cancel_rollback()!=ESP_OK)esp_ota_mark_app_invalid_rollback_and_reboot();
         if(prefs.isKey("verifySlot"))prefs.remove("verifySlot");
@@ -121,7 +133,7 @@ esp_err_t otaPost(httpd_req_t *r){
        httpd_req_get_hdr_value_str(r,"X-Target",value,sizeof(value))!=ESP_OK||strlen(value)!=1||
        value[0]<'1'||value[0]>'3')return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Bad target");
     unsigned target=value[0]-'0';
-    if(updating()||tunnelActive||verifyAt||switching||waiting||runUntil||apAt||book->running||
+    if(lanRestart||updating()||tunnelActive||verifyAt||switching||waiting||runUntil||apAt||book->running||
        ((target&1)&&(!encrypted||!lastOk||millis()-lastOk>5000)))
         return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Stop tests and tunnel. Master needs encrypted link.");
     // A direct relay temporarily suspends heartbeats while transferring.
@@ -130,7 +142,7 @@ esp_err_t otaPost(httpd_req_t *r){
     const bool expectPeer=(target&1)||fromRelay||(encrypted&&lastOk&&millis()-lastOk<5000);
     Manifest m{};
     if(r->content_len<sizeof(m)||!receiveHttp(r,&m,sizeof(m))||m.size!=r->content_len-sizeof(m)||!trusted(m))
-        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Invalid update signature");
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Package authentication failed");
     if(!claimUpdate(UPLOAD))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Update in progress");
     percent=0;cancelUpdate=false;
     if(!stage.begin(m)){updateError();return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"OTA partition unavailable");}
@@ -152,7 +164,7 @@ esp_err_t otaPost(httpd_req_t *r){
 // The peer checks the signature and SHA-256 before selecting its new boot slot.
 bool startRadioCopy(const char *hex){
     Manifest m{};
-    if(!encrypted||tunnelActive||trial||alternate||verifyAt||resetAt||switching||runUntil||
+    if(lanRestart||!encrypted||tunnelActive||trial||alternate||verifyAt||resetAt||switching||runUntil||
        (!master&&(waiting||apAt||book->running))||strlen(hex)!=sizeof(m)*2||
        strspn(hex,"0123456789abcdef")!=sizeof(m)*2)return false;
     for(size_t i=0;i<sizeof(m);i++){
@@ -170,7 +182,7 @@ bool startRadioCopy(const char *hex){
 // already-written offset. No duplicate writes on a retry.
 void incomingOTA(const Event& e){
     const Header& h=e.h;
-    if(!encrypted||tunnelActive||trial||alternate||(verifyAt&&h.kind!=FW_STATUS)||!h.id||resetAt)return;
+    if(lanRestart||!encrypted||tunnelActive||trial||alternate||(verifyAt&&h.kind!=FW_STATUS)||!h.id||resetAt)return;
     auto answer=[&](uint32_t n){sendFrame(frame(FW_REPLY,h.id,h.seq,n));};
     if(h.kind==FW_STATUS&&e.length==sizeof(Manifest)){
         Manifest m;memcpy(&m,e.tag,sizeof(m));

@@ -25,7 +25,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'RangePair</div>'+links+'<div class="eyebrow">Firmware · 6.9</div></aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'RangePair</div>'+links+'<div class="eyebrow">Firmware · 6.10</div></aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -46,12 +46,12 @@ if(!rtk){
   <article><div class="row"><h2>Firmware update</h2><span class="chip" id="version">Reading rover…</span></div>
    <div class="steps">
     <div><div class="eyebrow">01 / Online</div><h3>Prepare the update</h3>
-     <p>Open the installer while connected to the internet. Load your private pair backup to sign the latest build on this device.</p>
+     <p>Open the installer while connected to the internet. Load your private pair backup to prepare the latest build on this device.</p>
      <a class="action" href="https://wjcloudy.github.io/espnow-rtk-link/#update" target="_blank" rel="noreferrer">Open GitHub installer ↗</a>
     </div>
     <div><div class="eyebrow">02 / Rover hotspot</div><h3>Receive the package</h3>
-     <p>Join the rover’s Wi-Fi and use <b>Open rover</b> in the installer, or select a signed .rpu file here.</p>
-     <label>Signed package<input type="file" id="file" accept=".rpu"></label>
+     <p>Join the rover’s Wi-Fi and use <b>Open rover</b> in the installer, or select a private .rpu file here.</p>
+     <label>Update package<input type="file" id="file" accept=".rpu"></label>
     </div>
    </div>
   </article>
@@ -59,7 +59,7 @@ if(!rtk){
    <div class="form"><label>Install on<select id="target"><option value="3">Both boards · base first</option><option value="1">Base over ESP-NOW</option><option value="2">Rover only</option></select></label>
    <button id="install" class="primary" disabled>Review update</button></div>
    <p>Save any walks, stop tests and the tunnel, and keep both boards powered. For both boards, the base must restart and verify its image before the rover restarts.</p>
-   <output id="report" role="status">Waiting for a signed package.</output><progress id="progress" max="100" hidden></progress>
+   <output id="report" role="status">Waiting for an update package.</output><progress id="progress" max="100" hidden></progress>
   </article>
  </section>`);
  const net=card('saveon');
@@ -78,12 +78,12 @@ if(!rtk){
  }
  async function select(f){
   file=null;controls(last);
-  if(!f)return msg('Waiting for a signed package.');
+  if(!f)return msg('Waiting for an update package.');
   if(f.size<1132||f.size>0x140000+108)return msg('Select a RangePair .rpu package.',true);
   const h=new DataView(await f.slice(0,12).arrayBuffer()),v=h.getUint32(4,true);
   if(h.getUint32(8,true)+108!==f.size||!v||v<last?.rev)return msg('Invalid package or older firmware.',true);
   file={body:f,v};controls(last);
-  msg(version(v)+' · '+(f.size/1048576).toFixed(2)+' MB · Ready for review. The board verifies the signature before installation.');
+  msg(version(v)+' · '+(f.size/1048576).toFixed(2)+' MB · Ready for review. The board verifies the package before installation.');
  }
  el('file').onchange=()=>select(el('file').files[0]);
  // Only accept an encrypted package from the installer tab that opened this page.
@@ -103,7 +103,7 @@ if(!rtk){
     const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,data);
     await select(new Blob([raw],{type:'application/octet-stream'}));
     if(file)source.postMessage({type:'range-loaded'},origin);
-   }catch{msg('Handoff failed. Check the pair backup, or use the signed .rpu download.',true)}
+   }catch{msg('Handoff failed. Check the pair backup, or use the private .rpu download.',true)}
    finally{receiving=false;controls(last);window.opener=null}
   };
   window.addEventListener('message',receive);
@@ -117,11 +117,11 @@ if(!rtk){
   if(v<last.rev)return msg('This package is older than the rover firmware.',true);
   if(!confirm('Install '+version(v)+' on '+el('target').selectedOptions[0].textContent+'? Unsaved walks will be lost. Keep both boards powered.'))return;
   const boot=last.boot;
-  uploading=true;controls(last);msg('Uploading and verifying the signed image…');
+  uploading=true;controls(last);msg('Uploading and verifying the firmware image…');
   try{
    const res=await fetch('/update',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-RangePair':'1','X-Target':String(dest)},body,redirect:'error'});
    if(!res.ok)throw Error(await res.text());
-   watch={v,dest,boot,start:Date.now()};file=null;el('file').value='';msg('Signature verified. Waiting for the selected boards…');
+   watch={v,dest,boot,start:Date.now()};file=null;el('file').value='';msg('Package verified. Waiting for the selected boards…');
   }catch(e){msg('Upload unconfirmed. '+e.message,true)}finally{uploading=false;controls(last)}
  };
  window.showOta=s=>{

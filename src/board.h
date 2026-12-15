@@ -38,15 +38,9 @@ constexpr uart_port_t gpsPort=UART_NUM_1;
 constexpr int bootPin=0;
 int gpsRx=16,gpsTx=17;
 constexpr uart_port_t gpsPort=UART_NUM_2;
-#if RANGE_N16R8 && RANGE_USB_NCM
-#define RP_TARGET "s3-n16r8-usb"
-#define RP_MAGIC "R16U"
-#elif RANGE_N16R8
+#if RANGE_N16R8
 #define RP_TARGET "s3-n16r8"
 #define RP_MAGIC "R16W"
-#elif RANGE_USB_NCM
-#define RP_TARGET "s3-usb"
-#define RP_MAGIC "RPN3"
 #elif CONFIG_IDF_TARGET_ESP32S3
 #define RP_TARGET "s3"
 #define RP_MAGIC "RPS3"

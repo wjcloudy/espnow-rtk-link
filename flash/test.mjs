@@ -1,7 +1,7 @@
 import {createPair,assemble} from './core.js';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {X509Certificate,createPublicKey,verify} from 'node:crypto';
+import {X509Certificate,createHmac} from 'node:crypto';
 const folder=process.argv[2]||'site';
 for(const file of fs.readdirSync(folder).filter(f=>f.endsWith('.json')&&f!=='index.json')){
  const meta=JSON.parse(fs.readFileSync(folder+'/'+file));
@@ -10,9 +10,13 @@ for(const file of fs.readdirSync(folder).filter(f=>f.endsWith('.json')&&f!=='ind
  assert(cert.checkIP('192.168.4.1')&&cert.checkIP('192.168.5.1')&&cert.verify(cert.publicKey));
  const raw=fs.readFileSync(folder+'/'+meta.target+'.template.bin');
  const {factory,update}=await assemble(pair,meta,raw);
- assert(verify('sha256',update.slice(0,44),{key:createPublicKey(pair.signing),dsaEncoding:'ieee-p1363'},update.slice(44,108)));
+ assert(!pair.signing);
+ const mac=createHmac('sha256',Buffer.from(pair.authKey,'hex')).update(Buffer.from([79,84,65,2])).update(update.slice(0,44)).digest();
+ assert(mac.equals(update.slice(44,76)));
+ assert.equal(Buffer.from(update.slice(76,79)).toString(),'RP2');
+ await assert.rejects(assemble(pair,meta,raw,true));
  assert.deepEqual(factory.slice(65536),update.slice(108));
  await assert.rejects(assemble({...pair,ROVER:pair.MASTER},meta,raw));
  raw[65580]^=1;await assert.rejects(assemble(pair,meta,raw));
- console.log(meta.target,'identity, certificate, update signature, digest and rejection tests passed');
+ console.log(meta.target,'identity, certificate, pair authentication, digest and rejection tests passed');
 }

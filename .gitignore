@@ -12,6 +12,9 @@ flash/site/
 *.key
 *.bin
 *.sig
+*.rpu
+RangePair-private*.json
+*pair-backup*.json
 *.p12
 *.apk
 *.exe

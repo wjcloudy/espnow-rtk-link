@@ -19,6 +19,7 @@ const role=i=>i?'rover':'base';
 function draw(){
  const target=$('target').value;
  $('target').disabled=busy||!!pair;
+ $('compat').hidden=!pair?.signing;$('legacy').disabled=busy;
  $('restore').disabled=$('refresh').disabled=busy;
  $('create').disabled=busy||!!pair||!boards.every(Boolean)||boards[0]===boards[1]||meta?.target!==target;
  $('backup').disabled=!pair||busy;
@@ -40,7 +41,7 @@ async function run(fn){
 function download(name,data){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
-const backup=()=>download('RangePair-private-'+pair.target+'.json',JSON.stringify(pair,null,2));
+const backup=()=>download('RangePair-private-'+pair.target+'.json',JSON.stringify({...pair,wiredUpgrade:undefined},null,2));
 async function get(name){
  const r=await fetch(name,{cache:'no-store',credentials:'omit',redirect:'error'});
  if(!r.ok)throw Error('Firmware not available. Check the connection and profile.');
@@ -53,8 +54,11 @@ async function refresh(){
  const m=await (await get(t+'.json')).json();
  if(m.target!==t||!Number.isInteger(m.version))throw Error('Profile mismatch.');
  meta=m;$('revision').textContent='Latest · v'+Math.floor(m.version/100)+'.'+m.version%100+' · '+t;
+ if(pair?.wiredUpgrade){
+  tell('Use USB setup to reinstall both boards. After upgrading, save a new backup.');return;
+ }
  if(pair){
-  tell('Checking the package and signing it on this device…');
+  tell('Checking the package on this device…');
   const {update}=await build();
   const secret=Uint8Array.from(pair.authKey.match(/../g),x=>parseInt(x,16));
   const mac=await crypto.subtle.importKey('raw',secret,{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -64,22 +68,32 @@ async function refresh(){
   const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,update);
   envelope={type:'range-package',iv,data};prepared=update;
   $('transferHint').textContent='Join '+pair.SSID+' and keep this tab open. Open the rover, verify its certificate and log in. Select the destination there and confirm.';
-  tell('Backup verified. Signed update ready. Switch to the rover hotspot.');
+  tell('Backup verified. Update ready. Switch to the rover hotspot.');
   return;
  }
- tell(navigator.serial?'Ready. Board identification does not erase flash.':'USB flashing needs desktop Chrome or Edge over HTTPS. You can still prepare a signed update.');
+ tell(navigator.serial?'Ready. Board identification does not erase flash.':'USB flashing needs desktop Chrome or Edge over HTTPS. You can still prepare a pair update.');
 }
 async function build(){
  const raw=await (await get(meta.target+'.template.bin')).arrayBuffer();
- return assemble(pair,meta,raw);
+ return assemble(pair,meta,raw,$('legacy').checked);
 }
+$('legacy').onchange=()=>run(refresh);
 $('refresh').onclick=()=>run(refresh);
 $('target').onchange=()=>run(async()=>{boards=['',''];await refresh()});
 $('restore').onchange=()=>run(async()=>{
  pair=prepared=envelope=rover=null;boards=['',''];clearTimeout(timeout);
  $('transferHint').textContent='Select a valid pair backup first.';
  const file=$('restore').files[0];if(!file||file.size>30000)throw Error('Select a pair backup JSON.');
- let p;try{p=checkPair(JSON.parse(await file.text()))}catch{throw Error('Invalid backup. Choose the original pair JSON.')}
+ $('legacy').checked=false;
+ let p;try{
+  p=JSON.parse(await file.text());
+  if(p.target==='s3-usb'||p.target==='s3-n16r8-usb'){
+   p.target=p.target.slice(0,-4);
+   if(!confirm('This old Ethernet profile needs a USB reinstall on both boards to switch layouts. Reinstalling erases settings and walks. Continue preparing the pair?'))return;
+   p.wiredUpgrade=true;
+  }
+  checkPair(p);
+ }catch{throw Error('Invalid backup. Choose the original pair JSON.')}
  pair=p;boards=[p.MASTER,p.ROVER];$('target').value=p.target;$('saved').checked=false;
  await refresh();
 });
@@ -89,13 +103,13 @@ $('create').onclick=()=>run(async()=>{
 $('backup').onclick=backup;$('saved').onchange=draw;
 $('ota').onclick=()=>run(async()=>{
  if(prepared)download('RangePair-'+meta.target+'-'+meta.version+'.rpu',prepared);
- tell('Signed locally. Connect to the rover and open Firmware to choose the destination.');
+ tell('Prepared locally. Connect to the rover and open Firmware to choose the destination.');
 });
 $('openRover').onclick=()=>{
  if(!envelope)return;
  clearTimeout(timeout);
  rover=window.open(roverOrigin+'/#update','_blank');
- if(!rover)return tell('Pop-up blocked. Allow it or download the signed file.',true);
+ if(!rover)return tell('Pop-up blocked. Allow it or download the update file.',true);
  tell('Waiting for the rover dashboard. Check the certificate and sign in.');
  timeout=setTimeout(()=>{rover=null;tell('Handoff not confirmed. Try again or download the .rpu file.',true)},120000);
 };

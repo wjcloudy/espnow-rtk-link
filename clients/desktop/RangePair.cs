@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.9.0.0")]
-[assembly: AssemblyFileVersion("6.9.0.0")]
+[assembly: AssemblyVersion("6.10.0.0")]
+[assembly: AssemblyFileVersion("6.10.0.0")]
 sealed class ConsoleButton:Button {
     protected override void OnPaint(PaintEventArgs e){
         if(Enabled){base.OnPaint(e);return;}
@@ -138,7 +138,7 @@ partial class Dashboard:Form {
         return number;
     }
     public Dashboard() {
-        Text="RangePair 6.9  /  ESP-NOW field console";
+        Text="RangePair 6.10  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -146,7 +146,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.9",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.10",135,17,38,24,12,Style.dim,true);
         usbState=L(this,"Disconnected",436,13,240,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
         scan=B(this,"Refresh",805,14,92,RefreshPorts);
@@ -270,7 +270,7 @@ partial class Dashboard:Form {
     }
     void Send(string cmd) {
         if(!usb.IsOpen)return;
-        try{usb.Write(cmd+"\n");Log(cmd.StartsWith("relay confirm ")?"> send signed firmware":cmd.StartsWith("probe install ")?"> probe install [signed]":(cmd.StartsWith("uplink ")||cmd.StartsWith("wifi join "))?"> uplink [private]":"> "+cmd);}
+        try{usb.Write(cmd+"\n");Log(cmd.StartsWith("relay confirm ")?"> send pair firmware":cmd.StartsWith("probe install ")?"> probe install [signed]":(cmd.StartsWith("uplink ")||cmd.StartsWith("wifi join "))?"> uplink [private]":"> "+cmd);}
         catch(Exception e){Disconnect();Note(e.Message,true);}
     }
     void TickUsb() {

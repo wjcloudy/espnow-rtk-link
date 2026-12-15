@@ -35,9 +35,23 @@ bool setupAP=false, usbLan=false;
 std::atomic<int> setupJob{0};
 #include "button.h"
 template<typename... Args> void logfUSB(const char* format,Args... args){
-    if(!usbBridge)Serial.printf(format,args...);
+    if(usbBridge)return;
+    Serial.printf(format,args...);
+#if RANGE_USB_NCM
+    if(UsbLan::terminal())UsbLan::serial.printf(format,args...);
+#endif
 }
-void logLineUSB(const char* text){if(!usbBridge)Serial.println(text);}
+void logLineUSB(const char* text){logfUSB("%s\r\n",text);}
+Stream& dataPort(){
+#if RANGE_USB_NCM
+    // GPS injection uses CDC on S3. Keep binary traffic off the debug UART.
+    return UsbLan::serial;
+#else
+    return Serial;
+#endif
+}
+uint32_t lanRestart=0;
+bool saveLan(bool wired);
 volatile uint8_t CHANNEL=6;
 constexpr uint32_t MAGIC = 0x31505245;
 constexpr unsigned MAX_DATA = 230;
@@ -243,7 +257,7 @@ bool persistRadio(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=609 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=610 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -424,15 +438,26 @@ void help() {
         "probe auth|web|wifi|client|tcp|udp|rtk|rtktcp|scan | tunnel on|off | brightness 0..100 (percent, saved) | interval 250..2000 (ms) | channel 1..11 confirm | encryption on|off confirm | lights (both) | test [seconds 1..60] [bytes 1..230] | save | defaults (RAM only)");
     else logLineUSB("Radio follows the master. Send test and mode commands to the master.");
 }
+bool saveLan(bool wired){
+#if RANGE_USB_NCM
+    if(lanRestart||setupAP||usbBridge||updating()||pendingBoot()||probing||stationBusy()||
+       tunnelActive||switching||runUntil||(!master&&(book->running||waiting||apAt)))return false;
+    if(!master&&!wired&&prefs.putBool("ap",true)!=1)return false;
+    if(prefs.putBool("wired",wired)!=1)return false;
+    lanRestart=millis()+1800;
+    return true;
+#else
+    return false;
+#endif
+}
 void command(char *line) {
 #if RANGE_USB_NCM
     if(!strcmp(line,"lan wifi")||!strcmp(line,"lan usb")){
         bool wired=!strcmp(line,"lan usb");
-        if(updating()||probing||stationBusy()||tunnelActive||switching||runUntil||
-           (!master&&!wired&&!prefs.putBool("ap",true))||!prefs.putBool("wired",wired)){
+        if(!saveLan(wired)){
             logLineUSB("ERROR stop active operations or check storage");return;
         }
-        logLineUSB("LAN saved, restarting");delay(120);ESP.restart();return;
+        logLineUSB("LAN saved, restarting");return;
     }
 #endif
     if(master&&(!strcmp(line,"wifi setup")||!strcmp(line,"wifi finish"))){
@@ -610,11 +635,12 @@ void serviceButton(){
         (!uplink&&channelValid(job)&&prefs.putUShort("linkch",job)==2);
     if(ok){delay(450);ESP.restart();}
 }
-void console() {
-    static char line[240];
-    static unsigned used=0;
-    while(Serial.available()) {
-        int c=Serial.read();
+struct ConsoleInput {char line[240]{};unsigned used=0;};
+void console(Stream& input,ConsoleInput& state) {
+    auto& line=state.line;
+    auto& used=state.used;
+    while(input.available()&&!usbBridge) {
+        int c=input.read();
         if (c=='\n' || c=='\r') {
             if (used && used<sizeof(line)) {line[used]=0;command(line);}
             wan::wipe(line,sizeof(line));used=0;
@@ -683,10 +709,13 @@ void setup() {
     pinMode(bootPin,INPUT_PULLUP);
     if(!checkButtonTiming()){logLineUSB("BOOT timing self-test failed");abort();}
     setupAP=master&&storage&&prefs.getBool("setup",false);
-    if(!setupAP && RANGE_USB_NCM && (!storage || prefs.getBool("wired",true))){
+#if RANGE_USB_NCM
+    UsbLan::prepare();
+    if(!setupAP && storage && prefs.getBool("wired",false)){
         usbLan=UsbLan::begin(master,mac);
         if(!usbLan)logLineUSB("ERROR USB Ethernet failed, using Wi-Fi");
-    }
+    }else if(!UsbLan::serialOnly(master))logLineUSB("ERROR native USB serial startup");
+#endif
     wan::begin();rtkBegin();
     if(setupAP&&!startBaseSetup()){
         if(server){httpd_ssl_stop(server);server=nullptr;}
@@ -704,7 +733,7 @@ void setup() {
         savedAP=storage?prefs.getBool("ap",true):true;
         if(usbLan){
             if(!startHttp())logLineUSB("ERROR USB dashboard startup");
-        }else if(savedAP||(RANGE_USB_NCM&&prefs.getBool("wired",true)))setHotspot(true,false);
+        }else if(savedAP||(RANGE_USB_NCM&&prefs.getBool("wired",false)))setHotspot(true,false);
     }
     initBootCheck();status();help();
     for(int i=0;i<(master?1:2);i++) {
@@ -719,7 +748,15 @@ void loop() {
         esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR);WiFi.setSleep(false);configure(mode,powerIdx);
     }
     serviceButton();
-    if(!usbBridge)console();
+    if(lanRestart&&due(lanRestart)&&!updating()&&!probing)ESP.restart();
+    if(!usbBridge){
+        static ConsoleInput uart;
+        console(Serial,uart);
+#if RANGE_USB_NCM
+        static ConsoleInput native;
+        console(UsbLan::serial,native);
+#endif
+    }
     bootCheck();otaTick();wan::tick();rtkTick();
     if(!directProbe)tunnelTick();
     if (master) {

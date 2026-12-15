@@ -169,15 +169,16 @@ public class Main extends Activity {
                     byte[] pkg=out.toByteArray();
                     java.nio.ByteBuffer h=java.nio.ByteBuffer.wrap(pkg).order(java.nio.ByteOrder.LITTLE_ENDIAN);
                     int v=h.getInt(4);
-                    if(pkg.length<1132||h.getInt(0)!=0x314f5052||v<608||h.getInt(8)!=pkg.length-108)throw new IOException();
+                    String magic=new String(pkg,0,4,StandardCharsets.US_ASCII);
+                    if(pkg.length<1132||!magic.matches("RPO1|RPS3|R16W|RPC3")||v<608||h.getInt(8)!=pkg.length-108)throw new IOException();
                     runOnUiThread(()->{
                         if(isFinishing()||isDestroyed()||usb.busy()||Wireless.active.get()||Survey.current!=null)return;
-                        new AlertDialog.Builder(this).setTitle("Review signed package")
-                        .setMessage("Send v"+(v/100)+"."+(v%100)+" to "+(target==1?"the base over ESP-NOW":target==2?"the rover":"both boards")+"? The rover verifies the signature before installation. Keep both boards powered.")
+                        new AlertDialog.Builder(this).setTitle("Review update package")
+                        .setMessage("Send v"+(v/100)+"."+(v%100)+" to "+(target==1?"the base over ESP-NOW":target==2?"the rover":"both boards")+"? The rover verifies the package before installation. Keep both boards powered.")
                         .setNegativeButton("Cancel",null)
                         .setPositiveButton("Send",(d,x)->Wireless.upload(this,target,pkg)).show();
                     });
-                }catch(Exception ex){notice("Select a signed WROOM .rpu file for this pair.");}
+                }catch(Exception ex){notice("Select a compatible .rpu file for this pair.");}
             }).start();
         }
         if(what==PhotoMaps.PICK)new Thread(()->photos.read(uri)).start();
@@ -210,7 +211,7 @@ public class Main extends Activity {
         @JavascriptInterface public void wireless(int target){
             if(usb.busy()||target<1||target>3||Survey.current!=null)return;
             runOnUiThread(()->new AlertDialog.Builder(Main.this).setTitle("Wireless firmware update")
-                .setMessage("Install signed v6.9 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
+                .setMessage("Install v6.10 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target,null)).show());
         }

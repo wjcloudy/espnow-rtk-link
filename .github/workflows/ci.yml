@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [range, c3, s3, s3-usb, s3-n16r8, s3-n16r8-usb]
+        board: [range, c3, s3, s3-n16r8]
     env:
       TARGET: ${{ matrix.board }}
     steps:
@@ -50,19 +50,19 @@ jobs:
         run: python -m pip install platformio==6.1.19 cryptography reportlab
       - name: Generate temporary test identities and embed dashboard
         run: |
-          python tools/provision.py --base 02:00:00:00:51:01 --rover 02:00:00:00:51:02 --key "$RUNNER_TEMP/demo.pem"
+          python tools/provision.py --base 02:00:00:00:51:01 --rover 02:00:00:00:51:02
           python tools/embed.py
       - name: Compile firmware
         run: pio run -e "$TARGET"
-      - name: Verify signed image and reject incorrect builds
+      - name: Verify paired image and reject incorrect builds
         run: |
           image=".pio/build/$TARGET/firmware.bin"
-          python tools/sign_update.py --target "$TARGET" --image "$image" --key "$RUNNER_TEMP/demo.pem"
+          python tools/sign_update.py --target "$TARGET" --image "$image"
           python tools/sign_update.py --target "$TARGET"
-          for other in range c3 s3 s3-usb s3-n16r8 s3-n16r8-usb; do
+          for other in range c3 s3 s3-n16r8; do
             if [ "$other" != "$TARGET" ]; then
-              if python tools/sign_update.py --target "$other" --image "$image" --key "$RUNNER_TEMP/demo.pem" 2> "$RUNNER_TEMP/reject"; then
-                echo "::error::Signed $TARGET as $other"
+              if python tools/sign_update.py --target "$other" --image "$image" 2> "$RUNNER_TEMP/reject"; then
+                echo "::error::Packaged $TARGET as $other"
                 exit 1
               fi
               grep -q 'does not match --target' "$RUNNER_TEMP/reject"

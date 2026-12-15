@@ -8,9 +8,10 @@ root = Path(__file__).resolve().parents[1]
 forbidden = re.compile(
     r"(^|/)(dist|\.pio|build|\.env[^/]*)(/|$)|"
     r"(^|/)(pair_config|management_key|update_key|rtk_page)\.h$|"
-    r"\.(apk|aab|exe|bin|sig|pem|key|keystore|p12|der|jks|zip|elf|hex|uf2|csv|log|"
+    r"\.(apk|aab|exe|bin|rpu|sig|pem|key|keystore|p12|der|jks|zip|elf|hex|uf2|csv|log|"
     r"gpx|kml|kmz|geojson|mbtiles|sqlite\d*|db|png|jpe?g|webp|tiff?)$", re.I)
 patterns = {
+    "pair backup": rb'"(?:authKey|dashAuth|dashKey|signing)"\s*:\s*"(?:[A-Fa-f0-9]{64}|Basic [A-Za-z0-9+/]{30,}|-----BEGIN )',
     "embedded image": rb"(?:iVBORw0KGgo|data:image/\w+;base64,)[a-zA-Z0-9+/]{32}",
     "provisioned login": rb'(?:dashPassword\[\]="[a-zA-Z0-9_-]{20,}"|Basic [A-Za-z0-9+/]{32,}={0,2})',
     "key material": rb"-----BEGIN [A-Z ]*PRIVATE KEY-----",
@@ -37,7 +38,8 @@ for name in filter(None, paths):
             if label == "station address" and m.group().startswith(b"02:00:00:00:"):
                 continue
             errors.append(f"{name}: {label}")
-if b"const overview=null;" not in (root / "clients/android/assets/map.js").read_bytes():
+map_source = (root / "clients/android/assets/map.js").read_bytes()
+if b"center=[0,0]" not in map_source or b"const overview=null;" not in map_source:
     errors.append("Keep personal overview bounds outside source")
 if errors:
     raise SystemExit("\n".join(errors))

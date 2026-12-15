@@ -11,6 +11,7 @@ struct GpsRequest {
     uint32_t target,token,baud,command,rx,tx,led;
     bool valid() const {
         if(target>1||!token||rx>48||tx>48||led>48)return false;
+        if(command==65535)return baud<=1&&!rx&&!tx&&!led;
         if(!command)return !baud;
         return Settings::supported(baud)&&command<=std::size(gpsCommands);
     }
@@ -65,6 +66,8 @@ void readReply(const uint8_t* buf,int len){
 }
 uint8_t applyGps(const GpsRequest& q){
     if(usbBridge||updating()||switching||runUntil||!encrypted||pendingBoot()||listenUntil||directProbe)return 3;
+    // Reserved control opcode uses the same per-board replay token as pin changes.
+    if(q.command==65535)return saveLan(q.baud!=0)?6:3;
     if(!q.command){
         PinMap p{uint8_t(q.rx),uint8_t(q.tx),uint8_t(q.led)};
         if(!p.valid()||uartReady||waitingForConfig)return 4;

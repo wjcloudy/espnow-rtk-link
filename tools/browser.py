@@ -40,7 +40,7 @@ elif args.pack:
     offset=app.index(marker)
     assert not any(app[offset+32:offset+32+sum(fields.values())])
     assert b'RANGEPAIR_BOARD='+target.encode()+b'\0' in app
-    magic={'range':'RPO1','c3':'RPC3','s3':'RPS3','s3-usb':'RPN3','s3-n16r8':'R16W','s3-n16r8-usb':'R16U'}[target]
+    magic={'range':'RPO1','c3':'RPC3','s3':'RPS3','s3-n16r8':'R16W'}[target]
     rev=int(re.search(r"RELEASE_ID\s*=\s*(\d+)",(src/'air_update.h').read_text())[1])
     meta=dict(target=target,magic=magic,version=rev,offset=offset,fields=fields,sha256=hashlib.sha256(factory).hexdigest())
     (out/(target+'.json')).write_text(json.dumps(meta,indent=2)+'\n')

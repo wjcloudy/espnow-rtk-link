@@ -26,10 +26,10 @@ jobs:
         run: |
           python -m pip install platformio==6.1.19 cryptography reportlab
           python tests/privacy.py
-          python tools/provision.py --base 02:00:00:00:51:01 --rover 02:00:00:00:51:02 --key "$RUNNER_TEMP/demo.pem"
+          python tools/provision.py --base 02:00:00:00:51:01 --rover 02:00:00:00:51:02
           python tools/embed.py
           pio run -e range
-          python tools/sign_update.py --key "$RUNNER_TEMP/demo.pem" --image .pio/build/range/firmware.bin
+          python tools/sign_update.py --image .pio/build/range/firmware.bin
           python tools/clients.py
       - uses: actions/upload-artifact@v4
         with:

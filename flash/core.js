@@ -11,7 +11,7 @@ const sign={name:'ECDSA',hash:'SHA-256'};
 const keys=()=>crypto.subtle.generateKey(ec,true,['sign','verify']);
 const pem=async k=>'-----BEGIN '+'PRIVATE KEY-----\n'+b64(await crypto.subtle.exportKey('pkcs8',k)).match(/.{1,64}/g).join('\n')+'\n-----END PRIVATE KEY-----\n';
 export const sha=async a=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',a)));
-export const profiles={range:'ESP32',c3:'ESP32-C3',s3:'ESP32-S3','s3-usb':'ESP32-S3','s3-n16r8':'ESP32-S3','s3-n16r8-usb':'ESP32-S3'};
+export const profiles={range:'ESP32',c3:'ESP32-C3',s3:'ESP32-S3','s3-n16r8':'ESP32-S3'};
 export function checkPair(p){
  if(!Object.hasOwn(profiles,p.target)||p.MASTER===p.ROVER)throw Error('Check profile and distinct boards');
  for(const m of [p.MASTER,p.ROVER])if(!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(m)||!unhex(m).some(Boolean)||(unhex(m)[0]&1))throw Error('Invalid station address');
@@ -19,7 +19,7 @@ export function checkPair(p){
  return p;
 }
 export async function createPair(target,MASTER,ROVER){
- const tls=await keys(),ota=await keys();
+ const tls=await keys();
  const cert=await x509.X509CertificateGenerator.createSelfSigned({
   serialNumber:'01'+hex(random(15)),name:'CN=RangePair local dashboard',keys:tls,
   notBefore:new Date(Date.now()-86400000),notAfter:new Date(Date.now()+315360000000),
@@ -31,17 +31,15 @@ export async function createPair(target,MASTER,ROVER){
   PASS:hex(random(12)),PMK:hex(random(16)),LMK:hex(random(16)),authKey:hex(random(32)),
   dashPin:await sha(cert.rawData),dashCert:cert.toString('pem').replace(/\r/g,'')+'\n',
   dashKey:await pem(tls.privateKey),dashAuth:'Basic '+btoa('admin:'+password),
-  updateKey:hex(new Uint8Array(await crypto.subtle.exportKey('raw',ota.publicKey))),signing:await pem(ota.privateKey)});
+  updateKey:'00'.repeat(65)});
 }
-export async function assemble(pair,meta,original){
+export async function assemble(pair,meta,original,legacy=false){
  checkPair(pair);
  if(pair.target!==meta.target||await sha(original)!==meta.sha256)throw Error('Incorrect or damaged firmware template.');
  const factory=new Uint8Array(original).slice(),app=factory.subarray(65536);
  if(app[0]!==233||app[23]!==1||await sha(app.subarray(0,-32))!==hex(app.subarray(-32)))throw Error('Invalid ESP application digest.');
  if(new TextDecoder().decode(app.slice(meta.offset,meta.offset+27))!=='RangePairProvisioningAreaV1')throw Error('Missing provisioning slot.');
  if(await sha(der(pair.dashCert))!==pair.dashPin)throw Error('Incorrect dashboard fingerprint.');
- const privateKey=await crypto.subtle.importKey('pkcs8',der(pair.signing),ec,false,['sign']);
- const pub=await crypto.subtle.importKey('raw',unhex(pair.updateKey),ec,false,['verify']);
  const proof=bytes('RangePair key check');
  const tlsPub=await new x509.X509Certificate(pair.dashCert).publicKey.export(ec,['verify']);
  const tlsKey=await crypto.subtle.importKey('pkcs8',der(pair.dashKey),ec,false,['sign']);
@@ -68,8 +66,18 @@ export async function assemble(pair,meta,original){
  const update=new Uint8Array(108+app.length),header=new DataView(update.buffer);
  update.set(bytes(meta.magic));header.setUint32(4,meta.version,true);header.setUint32(8,app.length,true);
  update.set(unhex(await sha(app)),12);
- const sig=await crypto.subtle.sign(sign,privateKey,update.subarray(0,44));
- if(!await crypto.subtle.verify(sign,pub,sig,update.subarray(0,44)))throw Error('Signing identity mismatch.');
- update.set(new Uint8Array(sig),44);update.set(app,108);
+ if(legacy){
+  const privateKey=await crypto.subtle.importKey('pkcs8',der(pair.signing),ec,false,['sign']);
+  const pub=await crypto.subtle.importKey('raw',unhex(pair.updateKey),ec,false,['verify']);
+  const sig=await crypto.subtle.sign(sign,privateKey,update.subarray(0,44));
+  if(!await crypto.subtle.verify(sign,pub,sig,update.subarray(0,44)))throw Error('Legacy key mismatch.');
+  update.set(new Uint8Array(sig),44);
+ }else{
+  const key=await crypto.subtle.importKey('raw',unhex(pair.authKey),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const data=new Uint8Array([79,84,65,2,...update.subarray(0,44)]);
+  update.set(new Uint8Array(await crypto.subtle.sign('HMAC',key,data)),44);
+  update.set(bytes('RP2'),76);
+ }
+ update.set(app,108);
  return {factory,update};
 }

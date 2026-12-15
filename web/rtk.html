@@ -108,6 +108,13 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="gpgrid"><label>GPS input · RX<select id="rPinRx"></select></label><label>GPS output · TX<select id="rPinTx"></select></label></div>
 <label>Status LED<select id="rPinLed"></select></label><p id="rConflict"></p>
 <button id="rSavePins" class="gpwide primary" disabled>Save pins on this board</button>
+<div id="rNative" hidden style="border-top:1px solid var(--line);padding-top:18px;margin-top:20px">
+<h2>Native USB · ESP32-S3</h2>
+<p id="rUsbState"></p>
+<p>USB serial stays available on the native connector. Ethernet replaces this board’s local Wi-Fi hotspot. Use the other connector marked UART for flashing.</p>
+<button id="rChangeUsb" disabled>Change USB mode</button>
+<p>Stop the tunnel, tests and walks first. The selected board will restart. To return to Wi-Fi over a serial console, enter <code>lan wifi</code>.</p>
+</div>
 </div><output id="rResult" role="status"></output></article>
 <div id="rNormal">
 <article class="dash-box compact">
@@ -117,7 +124,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="board" id="rBase">
 <div class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Base</b><span id="rBaseSignal"></span></div>
 <div class="ports"><div><div class="portName"><span id="rBasePin">RTCM in</span></div><em id="rInput"></em><span id="rInputBytes"></span>
-<div class="portName">Serial · 115200</div><em>Control console</em></div>
+<div class="portName" id="rBaseSerial">Serial · 115200</div><em>Control console</em></div>
 <div id="rBaseNet"><div class="portName">Wi-Fi · Base</div><em>192.168.5.1</em><span id="rBaseCount"></span><div class="portName">TCP / UDP</div><em id="rBaseEcho"></em></div></div>
 <div class="uplinkPort" id="rWanPort"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8Q12 -1 22 8M5 12Q12 5 19 12M8 16Q12 12 16 16M12 20h.1"/></svg><div><b id="rWanTitle">Wi-Fi uplink</b><span id="rWanPath">Checking base…</span></div></div></div>
 <div class="wires">
@@ -128,7 +135,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="board" id="rRover">
 <div class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Rover</b><span id="rRoverSignal"></span></div>
 <div class="ports"><div><div class="portName"><span id="rRoverPin">RTCM out</span></div><em id="rOutput"></em><span id="rOutputBytes"></span>
-<div class="portName">Serial · 115200</div><em id="rUsb"></em></div>
+<div class="portName" id="rRoverSerial">Serial · 115200</div><em id="rUsb"></em></div>
 <div id="rRoverNet"><div class="portName">Wi-Fi · Rover</div><em>192.168.4.1</em><span id="rRoverCount"></span>
 <div class="portName">Network ports</div><em id="rRoverEcho"></em><span>443 · HTTPS dashboard</span><span id="rRtcmClient"></span></div></div></div>
 </div>
@@ -182,7 +189,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <article class="dash-box compact">
 <h2>Rover output</h2>
 <label>Destination<select id="rIo"><option value="1">GPS serial + TCP</option><option value="0">TCP only</option><option value="2">USB ↔ GPS + RTCM + TCP</option></select></label>
-<p>Wire rover TX to GPS RX. For USB injection, also wire GPS TX to rover RX. The serial bridge runs at 115200. Keep GPS replies below that rate. Injection takes over the USB console until you switch back or restart.</p>
+<p>Wire rover TX to GPS RX. For USB injection, also wire GPS TX to rover RX. On the S3 use the native USB serial connector. Other boards use the UART bridge at 115200. Keep GPS replies below that rate. Injection takes over the USB console until you switch back or restart.</p>
 <button id="rApply" disabled>Apply output</button><output id="rApplied"></output>
 </article></div></div></div></div>
 <!-- END PANEL -->
@@ -224,6 +231,8 @@ function diagram(s){
  set('RouteText',ip?s.ipTx+' ↑ '+s.ipRx+' ↓':s.tunnel?'Checking':'Off');
  function ap(role,known,active,n,tunnel){
   const usb=role==='Base'?s.baseUsb:s.roverUsb;
+  const native=role==='Base'?s.baseNative:s.roverNative;
+  set(role+'Serial',native?'USB serial · CDC':'Serial · 115200');
   document.getElementById('r'+role+'Net').querySelector('.portName').textContent=
    (known?(usb?'USB Ethernet':'Wi-Fi'):'LAN')+' · '+role;
   on(role+'Net',known&&(usb?usb===2:active));
@@ -406,6 +415,11 @@ function buildChoices(){
 function updateGps(){
  const side=selected(),s=latest,g=s?.['gps'+side];
  const live=!!(g?.[0]&&s.enc&&(s.paired||side===1)&&!s.setup);
+ const native=side?s?.roverNative:s?.baseNative, wired=side?s?.roverUsb:s?.baseUsb;
+ get('Native').hidden=!native;
+ set('UsbState',sideName()+' · '+(wired?'Serial + Ethernet':'Serial + Wi-Fi'));
+ set('ChangeUsb',wired?'Switch to Wi-Fi and restart':'Enable USB Ethernet and restart');
+ get('ChangeUsb').disabled=!native||!live||!!pending||!!s?.tunnel||s?.io===2;
  const speed=side?s?.roverBaud:s?.baud;
  const key=g?.[0]?[side,g[2],g[3],g[4],g[5],speed].join('/'):'';
  if(key&&key!==device){
@@ -422,7 +436,7 @@ function updateGps(){
  if(pending){
   const dest=s?.['gps'+pending.side];
   if(dest?.[1]===pending.token){
-   set('Result',pending.name+' · '+(['Waiting','Sent to UART. Receiver acceptance is unconfirmed.','Pins saved.','Board busy. Stop USB injection or wait a few seconds.','Check pin assignments, baud rate and RTK settings.','Serial or storage error.'][dest[6]]||'Unknown result')+(dest[7]?' Reply: '+dest[7]:''));
+   set('Result',pending.name+' · '+(['Waiting','Sent to UART. Receiver acceptance is unconfirmed.','Pins saved.','Board busy. Stop USB injection or wait a few seconds.','Check pin assignments, baud rate and RTK settings.','Serial or storage error.','USB mode saved. Reconnecting after restart.'][dest[6]]||'Unknown result')+(dest[7]?' Reply: '+dest[7]:''));
    if(dest[6]!==1||dest[7]||Date.now()>pending.end)pending=null;
   }else if(Date.now()>pending.end){set('Result','No confirmation. Check the receiver before trying again.');pending=null}
  }
@@ -444,6 +458,15 @@ async function submitGps(pins){
  set('Result','Waiting for '+sideName().toLowerCase()+'…');updateGps();
  try{await request(['gp',i,g[0],baud,op,...values].join(' '))}catch(e){pending=null;set('Result','Request failed. Check connection and settings.')}
 }
+get('ChangeUsb').onclick=async()=>{
+ const i=selected(),g=latest?.['gps'+i],wired=i?latest?.roverUsb:latest?.baseUsb;
+ if(!g?.[0]||pending||get('ChangeUsb').disabled)return;
+ const action=wired?'Wi-Fi and USB serial':'USB Ethernet and serial';
+ if(!confirm('Switch '+sideName().toLowerCase()+' to '+action+' and restart? Save any walks first. The connection will drop.'))return;
+ pending={side:i,name:sideName(),token:g[0],end:Date.now()+9000};
+ set('Result','Requesting USB change…');updateGps();
+ try{await request(['gp',i,g[0],wired?0:1,65535,0,0,0].join(' '))}catch(e){pending=null;set('Result','Check USB mode after reconnecting.')}
+};
 get('Side').onchange=()=>{device='';if(!pending)set('Result','');updateGps()};
 get('Model').onchange=buildChoices;
 for(const k of ['PinRx','PinTx','PinLed','Recipe'])get(k).onchange=updateGps;

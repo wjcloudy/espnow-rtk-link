@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       matrix:
-        board: [range, c3, s3, s3-usb, s3-n16r8, s3-n16r8-usb]
+        board: [range, c3, s3, s3-n16r8]
     env:
       TARGET: ${{ matrix.board }}
     steps:
@@ -58,13 +58,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Bundle and test all six profiles
+      - name: Bundle and test all four profiles
         working-directory: flash
         run: |
           npm ci --ignore-scripts
           npm run build
           cp index.html site/
-          test "$(find site -name '*.json' | wc -l)" -eq 6
+          test "$(find site -name '*.json' | wc -l)" -eq 4
           node test.mjs
           cd site
           sha256sum *.bin *.json *.js index.html > SHA256SUMS
@@ -110,4 +110,4 @@ jobs:
         run: |
           cd site
           zip -q ../RangePair-installer.zip *
-          gh release create "$GITHUB_REF_NAME" ../RangePair-installer.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --title "RangePair $GITHUB_REF_NAME" --notes "Serve the extracted installer from localhost or HTTPS. Use the pair backup to prepare a signed update. Never flash blank templates directly."
+          gh release create "$GITHUB_REF_NAME" ../RangePair-installer.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --title "RangePair $GITHUB_REF_NAME" --notes "Serve the extracted installer from localhost or HTTPS. Use the pair backup to prepare a pair update. Never flash blank templates directly."

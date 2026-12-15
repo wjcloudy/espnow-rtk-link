@@ -46,7 +46,7 @@ SemaphoreHandle_t rtkLock;
 // Reuse the previously unused RT_INFO sequence field. Old peers send zero.
 uint32_t peerPorts=0;
 uint32_t ports(){
-    return (buffers::radioSlots()<<24)|(gpsRx<<8)|(gpsTx<<16)|(usbLan?(UsbLan::mounted()?2:1):0);
+    return (buffers::radioSlots()<<24)|(RANGE_USB_NCM?0x80:0)|(gpsRx<<8)|(gpsTx<<16)|(usbLan?(UsbLan::mounted()?2:1):0);
 }
 char rtkJson[3500]="{}";
 bool linked(){return encrypted&&remoteBoot&&millis()-remoteAt<4200;}
@@ -200,8 +200,8 @@ void refresh(){
     uint32_t base=master?ports():remote,rover=master?remote:ports();
     n=strlen(rtkJson)-1;
     snprintf(rtkJson+n,sizeof(rtkJson)-n,
-        ",\"radioSlots\":%u,\"baseUsb\":%u,\"roverUsb\":%u,\"baseRx\":%u,\"roverRx\":%u,\"roverTx\":%u}",
-        (base>>24)?(base>>24):8u,base&255,rover&255,(base>>8)&255,(rover>>8)&255,(rover>>16)&255);
+        ",\"radioSlots\":%u,\"baseUsb\":%u,\"roverUsb\":%u,\"baseRx\":%u,\"roverRx\":%u,\"roverTx\":%u,\"baseNative\":%u,\"roverNative\":%u}",
+        (base>>24)?(base>>24):8u,base&3,rover&3,(base>>8)&255,(rover>>8)&255,(rover>>16)&255,(base>>7)&1,(rover>>7)&1);
     appendGps(rtkJson,sizeof(rtkJson));
     stationJson(rtkJson,sizeof(rtkJson));
     xSemaphoreGive(rtkLock);

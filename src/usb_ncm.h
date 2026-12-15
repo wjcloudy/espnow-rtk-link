@@ -1,6 +1,7 @@
 #pragma once
 #if RANGE_USB_NCM
 #include <USB.h>
+#include <USBCDC.h>
 #include <esp32-hal-tinyusb.h>
 #include <tusb.h>
 #include <device/usbd_pvt.h>
@@ -14,6 +15,19 @@ extern "C" {
 
 // One local Ethernet segment per board. Only the remote /24 uses the radio.
 namespace UsbLan {
+// CDC and NCM share the OTG connector. The UART0 bridge stays independent.
+static USBCDC serial;
+inline bool terminal(){return bool(serial);}
+void prepare(){
+    serial.setRxBufferSize(4096);
+    serial.setTxTimeoutMs(10);
+    serial.enableReboot(false);
+    serial.begin(115200);
+}
+bool serialOnly(bool base){
+    USB.productName(base?"RangePair Base Serial":"RangePair Rover Serial");
+    return USB.begin();
+}
 constexpr uint16_t frameSize=1514;
 struct Frame {uint16_t len;uint8_t bytes[frameSize];};
 static netif lan{};
@@ -71,7 +85,7 @@ bool begin(bool base,const uint8_t* sta){
     memcpy(device,sta,6);device[0]|=2;device[5]^=0x80;
     snprintf(host,sizeof(host),"%02X%02X%02X%02X%02X%02X",
         device[0],sta[1],sta[2],sta[3],sta[4],sta[5]^0x40);
-    USB.productName(base?"RangePair Base Ethernet":"RangePair Rover Ethernet");
+    USB.productName(base?"RangePair Base Serial + Ethernet":"RangePair Rover Serial + Ethernet");
     USB.serialNumber(host);
     if(tinyusb_enable_interface(USB_INTERFACE_CUSTOM,TUD_CDC_NCM_DESC_LEN,descriptor)!=ESP_OK)return false;
     frames=xQueueCreate(4,sizeof(Frame));

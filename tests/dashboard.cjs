@@ -23,8 +23,10 @@ const nodes = new Map([...page.matchAll(/id="(r\w+)"/g)].map(([,id])=>{
 const document = {getElementById(id){assert(nodes.has(id),id);return nodes.get(id)}}
 const source = page.slice(page.indexOf('const get=id=>'),page.indexOf('const utf8='))
 const diagram = vm.runInNewContext(source+'\ndiagram',{document})
-const snapshot = {paired:1,enc:1,mode:'lr250',baseUsb:2,roverUsb:1,baseRx:4,roverTx:5,baud:9600}
+const snapshot = {paired:1,enc:1,mode:'lr250',baseNative:1,baseUsb:2,roverUsb:1,baseRx:4,roverTx:5,baud:9600}
 diagram(snapshot)
+assert.equal(nodes.get('rBaseSerial').textContent,'USB serial · CDC')
+assert.equal(nodes.get('rRoverSerial').textContent,'Serial · 115200')
 assert.equal(nodes.get('rBasePin').textContent,'UART · RX4')
 assert.equal(nodes.get('rRoverPin').textContent,'UART · TX5')
 assert.equal(nodes.get('rBaseNet').title.textContent,'USB Ethernet · Base')
