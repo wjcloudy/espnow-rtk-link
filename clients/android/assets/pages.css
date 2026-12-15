@@ -1,0 +1,96 @@
+/* Android page layout */
+:root{--bg:#0a121d;--card:#131f2f;--line:#273748;--dim:#a2b5cc;--mint:#63e6bf;--bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+body{max-width:680px;padding:0 16px calc(var(--bottom) + 14px);font-family:system-ui,sans-serif;color:#f2f6fb}
+main{display:block}
+body>header{display:flex;align-items:center;gap:8px;height:57px;border-bottom:1px solid var(--line);margin:0 -16px;padding:0 16px;background:var(--bg)}
+header strong{gap:7px;font-size:19px;margin-right:auto;font-weight:690;letter-spacing:-.6px}
+header strong svg{width:25px;height:25px}
+header .appVersion{display:inline;font-size:11px;font-weight:520;color:var(--dim);margin:0;letter-spacing:0}
+header #link,.deviceBadge{white-space:nowrap;font-size:12px;line-height:16px;letter-spacing:0}
+header #link{padding:6px 0;background:none}
+header #link:before{width:6px;height:6px;margin-right:5px}
+.deviceBadge{height:40px;min-height:40px;background:transparent;padding:0;color:var(--sky)}
+.deviceBadge span{padding:4px 8px;background:#142b40;border-radius:7px}
+.deviceBadge.connected span{color:#bcdbff}
+#warning{margin:10px 0 0;padding:8px 11px;font-size:13px}
+#warning.compact{display:none}
+#note{margin:15px 0 0;padding:0 1px;min-height:0;overflow-wrap:anywhere}
+footer{padding:14px 0 0;font-size:11px;color:#8296ac}
+.pageTitle{display:flex;align-items:center;gap:10px;min-height:62px}
+h1{font-size:25px;font-weight:680;line-height:1.15;letter-spacing:-.75px;margin:0}
+h2{font-size:17px;letter-spacing:-.35px}
+.pageTitle h1{flex-shrink:0}
+#fix{margin-left:auto;max-width:56%;font-size:12px}
+#pageBack,.item,nav button,.lockHint{display:flex;align-items:center;background:transparent;padding:0}
+#pageBack{justify-content:center;width:40px;margin:0 -3px 0 -9px}
+.item svg,nav svg,#pageBack svg,.lockHint svg{fill:none;stroke:currentColor;width:22px;height:22px;stroke-width:1.85;stroke-linejoin:round;stroke-linecap:round;flex-shrink:0}
+nav{position:fixed;top:auto;bottom:0;left:0;right:0;z-index:8;max-width:680px;height:var(--bottom);padding:5px 4px calc(5px + env(safe-area-inset-bottom,0px));background:#101c2a;border-top:1px solid #28394d;border-bottom:0;box-shadow:0 -6px 22px #05090e35;gap:2px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+nav button{position:relative;flex-direction:column;justify-content:center;gap:4px;color:#9bb0c6;font-size:12px;font-weight:550;height:100%;border-radius:12px}
+nav [aria-current]{color:var(--mint);background:#16312f}
+nav .running:after{content:"";position:absolute;top:7px;left:calc(50% + 12px);height:6px;width:6px;background:var(--mint);border:2px solid #101c2a;border-radius:50%}
+button{min-height:45px;line-height:1.22;touch-action:manipulation;font-weight:620}
+button:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+button:disabled{opacity:.46}
+article,.quickLinks,.group>div{border-radius:15px;border:1px solid #243548;background:var(--card);margin:0 0 13px}
+article{padding:16px}
+article>p:last-child{margin-bottom:0}
+article p,details p,.explain{font-size:14px;line-height:1.46}
+details summary{padding:11px 0;color:var(--sky);font-size:14px;cursor:pointer}
+.group h3{font-size:12px;text-transform:uppercase;color:var(--dim);letter-spacing:1.3px;font-weight:620;margin:0 0 8px 2px}
+.group+.group{margin-top:20px}
+.item{width:100%;gap:13px;min-height:51px;text-align:left;font-size:15px;font-weight:540;padding:6px 14px;border-radius:0}
+.item+.item{border-top:1px solid var(--line)}
+.item svg{width:20px;height:20px;color:var(--mint)}
+.item svg:last-child{color:#8ca4ba;width:16px}
+.item small{margin-left:auto}
+#live>.row{flex-wrap:wrap;gap:4px}
+#settings{font-weight:500;font-size:12px}
+#live .hero{margin-top:12px}
+#live .metric{padding:12px 14px}
+#live .metric b{font-size:31px;letter-spacing:-1px}
+#plot{height:clamp(110px,20vh,215px)}
+#live .legend{gap:9px;font-size:12px;flex-wrap:wrap}
+#live .sub{font-size:12px}
+#airMode{font-size:13px;padding:3px 10px;background:#22364b;border-radius:6px}
+#airCounts{color:var(--sky);font-size:13px}
+#airCounts:empty,#echoNote:empty{display:none}
+.networkGuide{margin:0 3px 13px;font-size:13px}
+.networkGuide b{font-weight:600;color:#d5e6f6}
+#endpoints>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:2px 7px;align-items:center;padding:12px 0 4px}
+#endpoints>div+div{margin-top:8px;border-top:1px solid var(--line)}
+#endpoints small{font-variant-numeric:tabular-nums;font-size:12px}
+#endpoints span{grid-area:1/2/3/3;justify-self:end;text-align:right;font-size:13px}
+#endpoints strong{font-size:14px}
+#echoNote{margin-top:14px}
+.lockHint{justify-content:space-between;background:#3a2f24;color:#ffd29c;border-radius:10px;margin:0 0 12px;width:100%;padding:8px 12px;text-align:left;font-weight:520;font-size:13px}
+.lockHint svg{width:16px}
+#transport{color:var(--mint);font-size:14px}
+#blink{margin-bottom:14px}
+#gps{padding-top:0}
+#gps .bar{margin-top:0}
+#mapActions{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:7px;margin-top:12px}
+#mapActions button{padding:8px 5px}
+#mapFrame{height:clamp(235px,calc(100dvh - 470px),660px);min-height:235px}
+#gps.only{padding-top:15px}
+#gps.only #mapFrame{height:calc(100dvh - 225px)}
+#mapmessage{font-size:12px}
+#sourceControls select,#trackControls select,#layerControls select{width:100%;max-width:100%;min-width:0;font-size:15px}
+#trackControls label{display:block;margin-top:12px}
+#sourceControls button{font-size:13px}
+#stationPanel{scroll-margin-bottom:calc(var(--bottom) + 12px)}
+#alignPanel{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 30px)}
+#results{font-size:12px}
+#results th,#results td{padding:7px 2px}
+@media(max-width:375px){
+ body{padding-left:12px;padding-right:12px}body>header{margin:0 -12px;padding:0 12px;gap:5px}
+ header strong{font-size:17px;gap:4px}header strong svg{width:20px}header strong{gap:3px}header .appVersion{font-size:10px}
+ .deviceBadge span{padding:4px 5px}
+ header #link,.deviceBadge{font-size:11px}
+ .pageTitle{min-height:55px}h1{font-size:22px}article{padding:12px}
+ #live .legend{font-size:11px;gap:6px}#live .metric b{font-size:27px}
+ #endpoints small{font-size:11px}#endpoints span{font-size:12px}
+ .item{min-height:48px}
+}
+@media(max-height:560px){:root{--bottom:54px}nav button{font-size:11px;gap:1px}nav svg{width:18px;height:18px}}
+
+#awake{display:flex;justify-content:space-between;align-items:center}#awake small{font-weight:700}

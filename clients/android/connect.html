@@ -1,0 +1,17 @@
+<div class="row"><small id="transport">Checking connection…</small><button id="connectUSB" class="mapact">Connect USB</button></div>
+<p id="cableNote" hidden></p>
+<script>
+(function(){
+const el=id=>document.getElementById(id),b=el("connectUSB");
+b.onclick=()=>Phone.serialConnect();
+function show(){
+ if(!Phone.transport)return;
+ const t=JSON.parse(Phone.transport());
+ b.disabled=!!t.busy;b.textContent=t.usb?'Disconnect USB':'Connect USB';
+ el('transport').textContent=t.usb?'USB · Rover':Phone.state()?'Wi-Fi · Rover':'Rover disconnected';
+ el('cableNote').hidden=!t.note||t.note.startsWith('Connect the rover')||t.note.startsWith('USB dashboard')||t.note==='Wi-Fi selected.';
+ el('cableNote').textContent=t.note||''
+}
+setInterval(show,700)
+})();
+</script>

@@ -1,0 +1,62 @@
+<article><div class="row"><h2>Connection check</h2><small id="probeAge"></small></div>
+<div aria-live="polite" id="endpoints">
+<div><strong>Rover</strong><small>192.168.4.1:80</small><span id="roverIP">Local dashboard · HTTP</span></div>
+<div><strong>Master</strong><small>192.168.5.1:5090</small><span id="masterIP">Remote echo · TCP</span></div>
+</div>
+<button id="checkIPs" class="wide" disabled>Check both IPs</button></article>
+<article><div class="row"><h2>Throughput</h2><small>5 s · 480 B</small></div>
+<div class="flex"><button id="tcpProbe" disabled>TCP echo</button><button id="udpProbe" disabled>UDP echo</button></div>
+<p class="mint" id="echoNote"></p></article>
+<article><h2>Wireless firmware update</h2>
+<p>Connect to the rover hotspot. Wireless updates require v6 or later on both boards. Keep both powered during updates.</p>
+<div class="form"><label>Update target<select id="updateTarget"><option value="1">Master</option><option value="2">Rover</option><option value="3">Both</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.6</button></div>
+<progress id="radioPct" value="0" max="100" style="width:100%;accent-color:var(--mint)" hidden></progress>
+<p id="otaNote"></p>
+<script>
+(function(){
+ const el=k=>document.getElementById(k);
+ el('otaStart').onclick=()=>Phone.wireless(+el('updateTarget').value);
+ el('checkIPs').onclick=()=>Phone.checkIPs();
+ el('tcpProbe').onclick=()=>Phone.echo(false);
+ el('udpProbe').onclick=()=>Phone.echo(true);
+ setInterval(()=>{
+   if(!Phone.wirelessStatus)return;
+   const task=JSON.parse(Phone.wirelessStatus()),r=last||{},u=JSON.parse(Phone.transport());
+   const can=online&&r.fw===6&&!u.busy&&!task.busy;
+   const active=[1,2,3,4,5,8].includes(r.ota);
+   el('checkIPs').disabled=!Phone.checkIPs||u.busy||task.busy||active;
+   el('probeAge').textContent=task.probeAge>=0?(task.probeAge<60?task.probeAge+' s ago':Math.floor(task.probeAge/60)+' min ago'):'';
+   el('roverIP').textContent=task.roverIP||'Local dashboard · HTTP';
+   el('masterIP').textContent=task.masterIP||'Remote echo · TCP';
+   for(const id of ['roverIP','masterIP']){
+      const n=el(id),v=n.textContent;
+      n.className=/ OK/.test(v)?'mint':/failed|unavailable|Timed out|Join |HTTP [45]|Invalid|mismatch|No |unexpected/i.test(v)?'amber':'';
+   }
+   el('tcpProbe').disabled=el('udpProbe').disabled=!can||!r.tunnel;
+   el('echoNote').textContent=/echo|TCP|UDP/.test(task.note)?task.note:'';
+   const needsMaster=+el('updateTarget').value!==2;
+   const reason=!online?'Connect to the rover hotspot.':r.fw!==6?'Install v6 on each board by USB first.':
+     r.tunnel||r.busy||r.pending||r.logging||window.gpsBusy?'Stop tunnel, walks and tests before updating.':
+     needsMaster&&(!r.enc||r.age>5000)?'Master update requires a recent encrypted reply.':'';
+   el('otaStart').disabled=!can||active||!!reason;
+   const labels=['Ready','Uploading','Relaying to master','Waiting for master to reboot','Installing rover','Rover restarting','Master verified after reboot','Transfer failed. Check the link and retry.'];
+   el('radioPct').hidden=!active&&!task.busy;
+   el('radioPct').value=active?r.pct:task.pct;
+   el('otaNote').textContent=active?(labels[r.ota]+' · '+r.pct+'%'):reason||((r.ota===6||r.ota===7)&&!task.busy?labels[r.ota]:el('echoNote').textContent?'':task.note||'Ready');
+ },500)
+})();
+</script></article>
+<article><div class="row"><h2>USB firmware update</h2><small class="mint">ESP32 v6.6</small></div>
+<p>Connect the master or rover to this phone with a USB data cable. Update one board at a time. No Wi-Fi or internet needed.</p>
+<button id="usbFlash" class="primary wide">Identify and flash board</button>
+<progress id="usbPct" value="0" max="100" style="width:100%;margin-top:12px;accent-color:var(--mint)" hidden></progress>
+<p id="usbState" role="status">The app checks the board address before asking you to flash.</p>
+<script>
+function usbProgress(message,pct,busy){
+ const bar=document.getElementById('usbPct');
+ bar.value=pct;bar.hidden=!pct&&!busy;
+ document.getElementById('usbFlash').disabled=busy;
+ document.getElementById('usbState').textContent=message
+}
+document.getElementById('usbFlash').onclick=()=>Phone.flashUsb()
+</script></article>

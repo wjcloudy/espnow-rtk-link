@@ -1,0 +1,35 @@
+"""Repository hygiene check. Never print matching lines or secret values."""
+import re
+import subprocess
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+forbidden = re.compile(
+    r"(^|/)(dist|\.pio|build|\.env[^/]*)(/|$)|"
+    r"(^|/)(pair_config|update_key|rtk_page)\.h$|"
+    r"\.(apk|aab|exe|bin|sig|pem|key|keystore|p12|der|jks|zip|elf|hex|uf2|csv|log|"
+    r"gpx|kml|kmz|geojson|mbtiles|sqlite\d*|db|png|jpe?g|webp|tiff?)$", re.I)
+patterns = {
+    "embedded image": rb"(?:iVBORw0KGgo|data:image/\w+;base64,)[a-zA-Z0-9+/]{32}",
+    "key material": rb"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    "personal access token": rb"(?:github_pat_|gh[pousr]_)[a-zA-Z0-9_]{30,}",
+    "provisioned SSID": rb"RangePair-[a-fA-F0-9]{4}\b",
+    "coordinate pair": rb"(?<!\w)[+-]?\d{0,2}\.\d{3,}\s*,\s*[+-]?\d{0,3}\.\d{3,}\b",
+    "station address": rb"(?i)(?<![0-9a-f])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f])",
+}
+errors = []
+paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
+for name in filter(None, paths):
+    data = (root / name).read_bytes()
+    if forbidden.search(name) or b"\x00" in data:
+        errors.append(f"{name}: binary, personal or generated file")
+    for label, regex in patterns.items():
+        for m in re.finditer(regex, data):
+            if label == "station address" and m.group().startswith(b"02:00:00:00:"):
+                continue
+            errors.append(f"{name}: {label}")
+if b"const overview=null;" not in (root / "clients/android/assets/map.js").read_bytes():
+    errors.append("Keep personal overview bounds outside source")
+if errors:
+    raise SystemExit("\n".join(errors))
+print("Source hygiene checks passed")

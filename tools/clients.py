@@ -1,0 +1,78 @@
+"""Stage pair-specific companions under ignored dist/clients after signing."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import re
+import subprocess
+import sys
+
+root = Path(__file__).resolve().parents[1]
+src = root / "src"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--overview", type=Path, help="Optional local north-up PNG in geographic coordinates")
+parser.add_argument("--bounds", nargs=4, type=float, metavar=("WEST","SOUTH","EAST","NORTH"))
+args = parser.parse_args()
+if bool(args.overview) != bool(args.bounds):
+    parser.error("Use --overview and --bounds together")
+if args.bounds:
+    west,south,east,north = args.bounds
+    if not (-180 <= west < east <= 180 and -85 <= south < north <= 85):
+        parser.error("Invalid map bounds")
+subprocess.run([sys.executable, str(root/"tools/sign_update.py")], check=True)
+config = (src / "pair_config.h").read_text()
+
+
+def string(name):
+    return re.search(name+r'\[\]\s*=\s*"([^"]+)"', config)[1]
+
+
+values = {"@SSID@": string("SSID"), "@PASSWORD@": string("PASS")}
+for name in ("MASTER", "ROVER"):
+    parts = re.search(name+r"\[\]\s*=\s*\{(.*?)\}", config)[1].split(",")
+    mac = ":".join(f"{int(x, 0):02X}" for x in parts)
+    values[f"@{name}@"] = mac
+    values[f"@{name}_HEX@"] = mac.replace(":", "")
+
+from reportlab.graphics.barcode.qrencoder import QRCode,QRErrorCorrectLevel
+import base64,struct,zlib
+def qr(s):
+ x=QRCode(5,QRErrorCorrectLevel.M)
+ x.addData(s)
+ x.make()
+ assert len(x.modules)==37
+ # Encode a fresh QR matrix as a lossless monochrome PNG.
+ def chunk(tag,data):
+  return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data))
+ n=45*4
+ bits=b''.join((b'\x00'+b''.join((b'\x00' if cell else b'\xff')*4 for cell in [0]*4+row+[0]*4))*4 for row in [[0]*37]*4+x.modules+[[0]*37]*4)
+ png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',n,n,8,0,0,0,0))+chunk(b'IDAT',zlib.compress(bits,9))+chunk(b'IEND',b'')
+ return base64.b64encode(png).decode("ascii")
+
+values["@JOIN_QR@"] = qr("WIFI:T:WPA;S:"+values["@SSID@"]+";P:"+values["@PASSWORD@"]+";;")
+values["@OPEN_QR@"] = qr("http://192.168.4.1/")
+stage = root / "dist/clients"
+for f in (root / "clients").rglob("*"):
+    if not f.is_file():
+        continue
+    out = stage / f.relative_to(root / "clients")
+    out.parent.mkdir(exist_ok=True, parents=True)
+    if f.suffix.lower() not in {".js",".css",".java",".html",".cs",".xml",".ps1",".cmd"}:
+        continue
+    s = f.read_text("utf8")
+    if f.name == "map.js" and args.bounds:
+        s = s.replace("const overview=null;", "const overview="+json.dumps(args.bounds)+";")
+    for k, v in values.items():
+        s = s.replace(k, v)
+    out.write_text(s, encoding="utf-8-sig" if f.suffix == ".ps1" else "utf8")
+(stage / "src").mkdir(exist_ok=True)
+shutil.copy(src/"dashboard.h", stage/"src")
+shutil.copy(root/"web/rtk.html", stage/"android")
+for ext in ("bin", "sig", "sha256"):
+    shutil.copy(root / f"dist/range.{ext}", stage / "android/assets")
+overview = stage / "android/assets/overview.png"
+if args.overview:
+    shutil.copy(args.overview, overview)
+elif overview.is_file():
+    overview.unlink()
+print("Staged private companion sources in dist/clients")

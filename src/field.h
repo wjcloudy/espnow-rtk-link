@@ -1,0 +1,255 @@
+// Included inside the firmware namespace. The HTTP task exchanges snapshots
+// and bounded requests with the Arduino loop. It never changes the radio directly.
+constexpr uint8_t BGN=WIFI_PROTOCOL_11B|WIFI_PROTOCOL_11G|WIFI_PROTOCOL_11N;
+bool hotspot=false, savedAP=true;
+httpd_handle_t server=nullptr;
+struct Job {int op,a,b,c,d;};
+QueueHandle_t jobs;
+struct Sample {
+    uint32_t stamp,n,us,gap;
+    int8_t down,up;
+    uint8_t rate,pwr;
+    uint16_t mark;
+    uint8_t channel;
+    bool secure;
+};
+constexpr uint32_t MAX_SAMPLES=1024;
+struct Log {
+    Sample rows[MAX_SAMPLES];
+    uint32_t total=0,started=0;
+    uint16_t mark=0;
+    bool running=false;
+};
+Log *book;
+SemaphoreHandle_t lockData;
+struct View {
+    uint32_t boot,n,time,age,confirmed,missed,timeout,uptime,heap,lastTest,bytes,sent,rx,elapsed;
+    int down,up,us,interval,m,p,cap,clients,testMode,ch,lamp;
+    bool saved,busy,waiting,secure,testSecure,local,ap;
+    char note[84];
+    Sample trail[45];
+    unsigned cnt;
+};
+View *live;
+uint32_t lastRx=0,lastOk=0,lost=0,runUntil=0,lastWeb=0,lastId=0,lastSeq=0;
+uint8_t testMode=0;
+bool testEncrypted=true;
+uint32_t resultId=0,testBytes=0,testSent=0,testRx=0,testUs=0;
+int down=0,up=0,rtt=0;
+bool waiting=false;
+char note[84]="Ready";
+Header pending{};
+uint32_t retryAt=0,expiresAt=0,apAt=0;
+bool apWanted=false,apStore=false;
+
+uint32_t apFlags(){
+    return (hotspot?1:0)|(savedAP?2:0)|((hotspot?WiFi.softAPgetStationNum():0)<<2);
+}
+void message(const char *s){snprintf(note,sizeof(note),"%s",s);}
+void refreshView() {
+    if (millis()-lastWeb<100) return;
+    lastWeb=millis();
+    View v{};
+    v.local=localLamp;v.ap=hotspot;v.ch=CHANNEL;v.lamp=brightness;v.boot=bootId;v.n=lastSeq;v.time=millis();
+    v.age=lastOk?millis()-lastOk:UINT32_MAX;
+    v.confirmed=successes;v.missed=lost+attempts-successes;
+    v.down=down;v.up=up;v.us=rtt;v.interval=intervalMs;v.m=mode;v.p=powerIdx;
+    v.cap=cap;v.clients=WiFi.softAPgetStationNum();v.saved=savedAP;
+    v.busy=runUntil&&!due(runUntil);v.waiting=waiting||switching;v.secure=encrypted;v.testSecure=testEncrypted;v.heap=ESP.getFreeHeap();
+    v.testMode=testMode;v.lastTest=resultId;v.bytes=testBytes;v.sent=testSent;v.rx=testRx;v.elapsed=testUs;
+    memcpy(v.note,note,sizeof(note));
+    xSemaphoreTake(lockData,portMAX_DELAY);
+    unsigned cnt=live->cnt;
+    memcpy(live,&v,offsetof(View,trail));live->cnt=cnt;
+    xSemaphoreGive(lockData);
+}
+void addPoint(Sample s){
+    xSemaphoreTake(lockData,portMAX_DELAY);
+    if(live->cnt==45){memmove(live->trail,live->trail+1,sizeof(Sample)*44);live->cnt--;}
+    live->trail[live->cnt++]=s;
+    if(book->running){
+        s.mark=book->mark;
+        book->rows[book->total++%MAX_SAMPLES]=s;
+    }
+    xSemaphoreGive(lockData);
+}
+void responseHeaders(httpd_req_t *r,const char *type){
+    httpd_resp_set_type(r,type);
+    httpd_resp_set_hdr(r,"Cache-Control","no-store");
+    httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
+    httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");
+}
+esp_err_t rootPage(httpd_req_t *r){
+    responseHeaders(r,"text/html; charset=utf-8");
+    return httpd_resp_send(r,page,sizeof(page)-1);
+}
+esp_err_t getState(httpd_req_t *r){
+    View v;
+    xSemaphoreTake(lockData,portMAX_DELAY);
+    v=*live;
+    uint32_t count=book->total;
+    bool logging=book->running;
+    unsigned mark=book->mark;
+    xSemaphoreGive(lockData);
+    char *json=(char*)malloc(5400);
+    if(!json)return ESP_FAIL;
+    int n=snprintf(json,5400,
+      "{\"fw\":6,\"rev\":606,\"netver\":3,\"ota\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
+      "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
+      "\"testmode\":%d,\"test\":%lu,\"bytes\":%lu,\"sent\":%lu,\"rx\":%lu,\"elapsed\":%lu,"
+      "\"logging\":%d,\"count\":%lu,\"mark\":%u,\"note\":\"%s\",\"history\":[",
+      phaseCode(),otaProgress(),int(tunnelActive),ipTx.load(),ipRx.load(),ipDrops.load(),v.local,v.ap,int(usbLan),v.ch,v.lamp,v.secure,v.testSecure,v.boot,v.n,v.time,v.age,v.confirmed,v.missed,v.down,v.up,v.us,v.interval,v.m,v.p,
+      v.cap,v.clients,v.saved,v.busy,v.waiting,v.heap,v.testMode,v.lastTest,v.bytes,v.sent,v.rx,v.elapsed,
+      logging,count,mark,v.note);
+    for(unsigned i=0;i<v.cnt && n<int(5400-100);i++){
+        auto &s=v.trail[i];
+        n+=snprintf(json+n,5400-n,"%s[%d,%d,%lu,%lu,%lu,%lu,%u,%u,%u,%d]",i?",":"",s.down,s.up,s.us,s.gap,s.n,s.stamp,s.rate,s.pwr,s.channel,int(s.secure));
+    }
+    strcpy(json+n,"]}");
+    esp_err_t err=ESP_OK;
+    if(r){responseHeaders(r,"application/json");err=httpd_resp_send(r,json,n+2);}
+    else logfUSB("RP %s\n",json);
+    free(json);return err;
+}
+esp_err_t download(httpd_req_t *r){
+    // Freeze a consistent snapshot before starting a potentially slow download.
+    xSemaphoreTake(lockData,portMAX_DELAY);
+    uint32_t total=book->total, count=std::min(total,MAX_SAMPLES);
+    Sample *copy=(Sample*)malloc(sizeof(Sample)*count);
+    if(copy)for(uint32_t i=0;i<count;i++)copy[i]=book->rows[(total-count+i)%MAX_SAMPLES];
+    xSemaphoreGive(lockData);
+    if(!r&&count&&!copy){logLineUSB("RP ERROR");return ESP_FAIL;}
+    if(!copy&&count)return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"Try again");
+    if(r){responseHeaders(r,"text/csv");
+    httpd_resp_set_hdr(r,"Content-Disposition","attachment; filename=RangePair-walk.csv");}
+    else logLineUSB("RP CSV");
+    auto emit=[&](const char *p,int len)->esp_err_t{if(r)return httpd_resp_send_chunk(r,p,len);Serial.write((const uint8_t*)p,len);return ESP_OK;};
+    char buf[1300];
+    int n=snprintf(buf,sizeof(buf),"rover_ms,seq,mode,power,down_dBm,up_dBm,rtt_us,confirmed,missing_before,marker,channel,espnow_encrypted\n");
+    esp_err_t err=ESP_OK;
+    for(uint32_t i=0;i<count;i++){
+        Sample &s=copy[i];
+        if(n>1100){err=emit(buf,n);n=0;if(err)break;}
+        n+=snprintf(buf+n,sizeof(buf)-n,"%lu,%lu,%s,%s,%d,%d,%lu,%d,%lu,%u,%u,%d\n",s.stamp,s.n,
+             modes[s.rate].name,powers[s.pwr].name,s.down,s.up,s.us,s.us!=0,s.gap,s.mark,s.channel,int(s.secure));
+    }
+    free(copy);
+    if(!err&&n)err=emit(buf,n);
+    if(!r){logLineUSB("RP END");return err;}
+    return err?err:httpd_resp_send_chunk(r,nullptr,0);
+}
+bool queueJob(const char* body);
+esp_err_t controlWeb(httpd_req_t *r){
+    char value[8],body[64]={};
+    if(httpd_req_get_hdr_value_str(r,"X-RangePair",value,sizeof(value))!=ESP_OK ||
+       strcmp(value,"1") || r->content_len==0 || r->content_len>=sizeof(body))
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Invalid request");
+    size_t pos=0;
+    while(pos<r->content_len){
+        int n=httpd_req_recv(r,body+pos,r->content_len-pos);
+        if(n<=0)return ESP_FAIL;
+        pos+=n;
+    }
+    if(!queueJob(body))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Check settings or wait");
+    return httpd_resp_sendstr(r,"Queued");
+}
+bool queueJob(const char* body){
+    Job j{};
+    if(sscanf(body,"%d %d %d %d %d",&j.op,&j.a,&j.b,&j.c,&j.d)!=5 ||
+       j.op<1||j.op>13||(j.op==13&&(j.a<0||j.a>1||j.b||j.c||j.d))||(j.op==12&&(j.a<0||j.a>1000||j.b||j.c||j.d))||(j.op==11&&(j.a<0||j.a>1000||j.b||j.c||j.d))||(j.op==10&&((j.a!=0&&j.a!=1)||j.b!=1||j.c||j.d))||(j.op==9&&(j.a<1||j.a>11||j.b!=1))||
+       (j.op==1 && (j.a<0||j.a>=5||j.b<0||j.b>=4||j.c<250||j.c>2000||(j.d!=0&&j.d!=1)))||
+       (j.op==2 && (j.a<1||j.a>60||j.b<1||j.b>230))||
+       (j.op==7 && ((j.a!=0&&j.a!=1)||(j.b!=0&&j.b!=1))))
+        return false;
+    if(updating()||(tunnelActive&&j.op!=13&&j.op!=6&&j.op!=11&&j.op!=12))return false;
+    return xQueueSend(jobs,&j,0);
+}
+bool startHttp(){
+    httpd_config_t conf=HTTPD_DEFAULT_CONFIG();conf.max_uri_handlers=12;
+    conf.stack_size=14336;conf.lru_purge_enable=true;conf.max_open_sockets=4;
+    conf.recv_wait_timeout=3;conf.send_wait_timeout=3;
+    if(httpd_start(&server,&conf)!=ESP_OK)return false;
+    httpd_uri_t routes[]={
+        {"/rtk",HTTP_GET,correctionPage,nullptr},{"/rtk/state",HTTP_GET,correctionGet,nullptr},
+        {"/rtk",HTTP_POST,correctionPost,nullptr},{"/update",HTTP_POST,otaPost,nullptr},{"/",HTTP_GET,rootPage,nullptr},{"/state",HTTP_GET,getState,nullptr},
+        {"/walk.csv",HTTP_GET,download,nullptr},{"/cmd",HTTP_POST,controlWeb,nullptr}};
+    for(auto &route:routes)if(httpd_register_uri_handler(server,&route)!=ESP_OK)return false;
+    return true;
+}
+bool setHotspot(bool on,bool save){
+    if(usbLan){message("USB Ethernet active. Use lan wifi on the console.");return false;}
+    if(on!=hotspot){
+        if(on){
+            if(!WiFi.softAP(SSID,PASS,CHANNEL,0,3,false,WIFI_AUTH_WPA2_PSK) ||
+               esp_wifi_set_protocol(WIFI_IF_AP,BGN)!=ESP_OK || !startHttp()){
+                if(server){httpd_stop(server);server=nullptr;}
+                WiFi.enableAP(false);logLineUSB("ERROR hotspot startup");return false;
+            }
+        }else{
+            if(server){httpd_stop(server);server=nullptr;}
+            if(!WiFi.enableAP(false)){startHttp();return false;}
+        }
+        hotspot=on;
+        ESP_ERROR_CHECK(esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR));
+        ESP_ERROR_CHECK(esp_wifi_set_channel(CHANNEL,WIFI_SECOND_CHAN_NONE));
+        if(!configure(mode,powerIdx))return false;
+        WiFi.setSleep(false);
+    }
+    if(save){
+        if(prefs.putBool("ap",on)!=1){message("Hotspot save failed");return false;}
+        savedAP=on;
+    }
+    logfUSB("HOTSPOT active=%d saved=%d ip=%s\n",hotspot,savedAP,WiFi.softAPIP().toString().c_str());
+    message(save?"Hotspot preference saved":"Hotspot updated");return true;
+}
+void scheduleAP(bool on,bool save,unsigned delayMs=150){
+    apWanted=on;apStore=save;apAt=millis()+delayMs;
+}
+
+
+Sample point{};
+bool openPoint=false;
+void finishPoint(){
+    if(openPoint){addPoint(point);openPoint=false;}
+}
+void roverService(){
+    if(openPoint&&millis()-point.stamp>450)finishPoint();
+    if(runUntil && due(runUntil)){runUntil=0;message("Test timed out. Check the radio link.");}
+    if(apAt && due(apAt) && !runUntil){apAt=0;setHotspot(apWanted,apStore);}
+    Job j;
+    if(xQueueReceive(jobs,&j,0)){
+        if(j.op==13)setTunnelRequest(j.a);
+        else if(j.op==12){
+            if(saveBrightness(j.a)&&(localLamp||prefs.putBool("lampLocal",true)==1)){
+                localLamp=true;message("Rover LED saved independently");
+            }else message("LED save failed");
+        }else if(j.op==10&&(book->running||apAt||bool(j.a)==encrypted||!lastOk||millis()-lastOk>5000))
+            message("Check link, finish walk and select the other encryption mode.");
+        else if(j.op==9&&(book->running||apAt||j.a==CHANNEL))message("Finish your walk and choose a different channel.");
+        else if(j.op==7)scheduleAP(j.a,j.b,800);
+        else if(j.op>=3&&j.op<=5){
+            xSemaphoreTake(lockData,portMAX_DELAY);
+            if(j.op==3){book->running=true;book->total=book->mark=0;book->started=millis();message("Recording on the rover");}
+            if(j.op==4){book->running=false;message("Walk stopped. Download your CSV before rebooting.");}
+            if(j.op==5&&book->running){book->mark++;message("Waypoint added");}
+            xSemaphoreGive(lockData);
+        }else if(j.op==6){pulse(3000);message("Rover LED on for 3 seconds");}
+        else if(waiting||runUntil)message("Busy. Wait for the current action.");
+        else{
+            pending=frame(j.op==11?LED_REQ:j.op==1?REMOTE_SET:j.op==2?REMOTE_TEST:(j.op==9||j.op==10)?CH_REQ:REMOTE_STOP,esp_random()|1);
+            if(j.op==1){pending.mode=j.a;pending.power=j.b;pending.count=j.c|(j.d<<16);}
+            else if(j.op==11){pending.seq=j.a;pending.count=lastId;}
+            else if(j.op==9)pending.seq=j.a;
+            else if(j.op==10){pending.seq=j.a?ENC_ON:ENC_OFF;pending.count=lastId;}
+            else if(j.op==2){pending.count=j.a;pending.seq=j.b;}
+            waiting=true;retryAt=millis();expiresAt=millis()+3500;
+            message("Requesting master");
+        }
+    }
+    if(waiting && due(expiresAt)){waiting=false;message("No master response. Move closer and retry.");}
+    if(waiting&&due(retryAt)){
+        sendFrame(pending);retryAt=millis()+420;
+    }
+    refreshView();
+}

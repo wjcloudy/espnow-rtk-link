@@ -1,0 +1,737 @@
+#include <Arduino.h>
+#include <driver/uart.h>
+#include <driver/gpio.h>
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+#include <Preferences.h>
+#include <esp_http_server.h>
+#include "dashboard.h"
+#include <esp_ota_ops.h>
+#include <mbedtls/sha256.h>
+#include <mbedtls/ecdsa.h>
+#include <atomic>
+#include <WiFiUdp.h>
+#include <lwip/netif.h>
+#include <lwip/sockets.h>
+#include <lwip/udp.h>
+#include <esp_random.h>
+#include <lwip/tcpip.h>
+#include <lwip/lwip_napt.h>
+#include "board.h"
+#include "usb_ncm.h"
+SET_LOOP_TASK_STACK_SIZE(16384);
+bool verifyRollbackLater(){return true;}
+#include <mbedtls/md.h>
+
+// One image for both devices. Only the two provisioned station MACs participate.
+namespace {
+#include "pair_config.h"
+bool usbBridge=false;
+bool setupAP=false, usbLan=false;
+std::atomic<int> setupJob{0};
+#include "button.h"
+template<typename... Args> void logfUSB(const char* format,Args... args){
+    if(!usbBridge)Serial.printf(format,args...);
+}
+void logLineUSB(const char* text){if(!usbBridge)Serial.println(text);}
+volatile uint8_t CHANNEL=6;
+constexpr uint32_t MAGIC = 0x31505245;
+constexpr unsigned MAX_DATA = 230;
+struct Mode { const char *name; wifi_phy_mode_t phy; wifi_phy_rate_t rate; };
+constexpr Mode modes[] = {
+    {"1m", WIFI_PHY_MODE_11B, WIFI_PHY_RATE_1M_L},
+    {"6m", WIFI_PHY_MODE_11G, WIFI_PHY_RATE_6M},
+    {"18m", WIFI_PHY_MODE_11G, WIFI_PHY_RATE_18M},
+    {"lr500", WIFI_PHY_MODE_LR, WIFI_PHY_RATE_LORA_500K},
+    {"lr250", WIFI_PHY_MODE_LR, WIFI_PHY_RATE_LORA_250K}
+};
+struct Power { const char *name; int8_t dbm; };
+constexpr Power powers[] = {{"low",2}, {"normal",11}, {"high",15}, {"18",18}};
+enum Kind : uint8_t { PING=1, PONG, CONFIRM, START, READY, DATA, FINISH, REPORT, LIGHT, LIT, AP_SET, AP_REPLY, REMOTE_SET, REMOTE_TEST, REMOTE_STOP, ACCEPT, CH_REQ,CH_ARM,CH_ARMED,CH_GO,CH_GOING,CH_PROBE,CH_FOUND,CH_SAVE,CH_SAVED,CH_WHERE,CH_HERE,LED_REQ,LED_SET,FW_BEGIN,FW_WRITE,FW_COMMIT,FW_REPLY,FW_ABORT,FW_STATUS,IP_REQUEST,IP_READY,IP_WANT,RP_IP_FRAGMENT,RT_CORRECTION,RT_SIM,RT_INFO,RT_SET,RT_ACK,WAN_REQUEST,WAN_REPORT };
+struct Header {
+    uint32_t magic, id, seq, count;
+    uint8_t kind, mode, power;
+    int8_t rssi;
+};
+struct Packet {Header h; uint8_t bytes[MAX_DATA];};
+static_assert(sizeof(Header)==20 && offsetof(Packet,bytes)+MAX_DATA<=250);
+struct Event {Header h; int8_t signal; uint8_t length; uint8_t tag[230];};
+constexpr uint8_t ENC_OFF=128, ENC_ON=129;
+volatile bool encrypted=true;
+bool switching=false;
+volatile bool tunnelActive=false;
+extern std::atomic<unsigned> ipRx,ipTx,ipDrops;
+bool updating(); void setTunnelRequest(bool);
+void stationEvent(const Event&);
+bool stationBusy();
+bool stationQueue(const char*);
+void stationJson(char*,size_t);
+bool broadScan();
+void correctionEvent(const Event&);
+bool ipAllowed();
+bool correctionsEnabled();
+esp_err_t correctionPage(httpd_req_t*);
+esp_err_t correctionGet(httpd_req_t*);
+esp_err_t correctionPost(httpd_req_t*);
+void acceptIP(const Event& e);
+esp_err_t otaPost(httpd_req_t*);
+int phaseCode();unsigned otaProgress();
+const char* encName(){return encrypted?"on":"off";}
+bool isSecurity(uint32_t n){return n==ENC_ON||n==ENC_OFF;}
+uint32_t linkMagic(){return MAGIC ^ (uint32_t(CHANNEL)<<24) ^ (encrypted?0u:0x00400000u);}
+bool signedChange(const Header& h){return h.kind>=FW_BEGIN||h.kind==LED_REQ||h.kind==LED_SET||(h.kind>=CH_REQ && h.kind<=CH_HERE && isSecurity(h.seq));}
+// Separate pair key for encryption-change requests and acknowledgements.
+// Keep the normal speed-test packet size and rate path unchanged.
+bool controlTag(const Header& h,uint8_t* tag,const uint8_t* extra=nullptr,unsigned n=0){
+    const auto& key=authKey;
+    const auto *hash=mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+    uint8_t result[32];
+    if(n>214)return false;
+    uint8_t buffer[234];memcpy(buffer,&h,sizeof(h));
+    if(n)memcpy(buffer+sizeof(h),extra,n);
+    if(!hash||mbedtls_md_hmac(hash,key,sizeof(key),buffer,sizeof(h)+n,result)!=0)return false;
+    memcpy(tag,result,16);return true;
+}
+struct Sent {bool ack; int rate;};
+QueueHandle_t inbox, done;
+bool master;
+const uint8_t *peer;
+const char *role;
+uint8_t mode=0, powerIdx=1;
+int8_t cap=0;
+uint32_t bootId, seq=0, successes=0, attempts=0, nextPing=0, ledUntil=0;
+bool ledOn=false;
+uint16_t intervalMs=1000;
+constexpr unsigned PWM_HZ=5000, PWM_BITS=10;
+bool localLamp=false;
+uint16_t brightness=50; // per mille
+unsigned ledDuty(){return min(1023u,(brightness*1024u+500u)/1000u);}
+int lastRate=-1;
+const char *rateName(int actual) {
+    for (const Mode &m : modes) if (int(m.rate)==actual) return m.name;
+    return "other";
+}
+Preferences prefs;
+bool valid(uint8_t m, uint8_t p) {return m<std::size(modes) && p<std::size(powers);}
+bool due(uint32_t at) {return int32_t(millis()-at)>=0;}
+void pulse(unsigned ms=120) {
+    if(!brightness)return;
+    if (ledOn && int32_t(ledUntil-millis())>int32_t(ms)) return;
+    ledUntil=millis()+ms;
+    ledcWrite(RANGE_LED,ledDuty());
+    ledOn=true;
+}
+bool saveBrightness(uint32_t value){
+    if(value>1000)return false;
+    if(value!=brightness&&prefs.putUShort("lamp",value)!=2)return false;
+    brightness=value;
+    if(ledOn)ledcWrite(RANGE_LED,ledDuty());
+    if(!brightness)ledOn=false;
+    pulse(450);return true;
+}
+void tickLed() {
+    UsbLan::tick();
+    if (ledOn && due(ledUntil)) {ledcWrite(RANGE_LED,0); ledOn=false;}
+}
+void received(const esp_now_recv_info_t *info, const uint8_t *buf, int len) {
+    if (len<20 || len>250 || memcmp(info->src_addr,peer,6) ||
+        memcmp(info->des_addr,master?MASTER:ROVER,6)) return;
+    Event e{};
+    memcpy(&e.h,buf,sizeof(Header));
+    if (e.h.magic!=linkMagic() || !valid(e.h.mode,e.h.power)) return;
+    e.signal=info->rx_ctrl->rssi;
+    e.length=len-sizeof(Header);
+    if(signedChange(e.h)){
+        if(e.length<16)return;
+        memcpy(e.tag,buf+sizeof(Header),e.length);
+    }
+    xQueueSend(inbox,&e,0);
+}
+bool nextEvent(Event& e,TickType_t ticks){
+    if(!xQueueReceive(inbox,&e,ticks)||e.h.magic!=linkMagic())return false;
+    if(!signedChange(e.h))return true;
+    uint8_t expected[16],diff=0;
+    if(e.length<16)return false;
+    e.length-=16;
+    if(!controlTag(e.h,expected,e.tag+16,e.length))return false;
+    for(size_t i=0;i<sizeof(expected);i++)diff|=expected[i]^e.tag[i];
+    if(diff)return false;
+    if(e.length)memmove(e.tag,e.tag+16,e.length);
+    if(e.h.kind>=WAN_REQUEST){
+        stationEvent(e);memset(e.tag,0,sizeof(e.tag));return false;
+    }
+    if(e.h.kind>=RT_CORRECTION){correctionEvent(e);return false;}
+    if(e.h.kind==RP_IP_FRAGMENT){acceptIP(e);return false;}
+    return true;
+}
+void sent(const esp_now_send_info_t *info, esp_now_send_status_t result) {
+    Sent s{result==ESP_NOW_SEND_SUCCESS,info?int(info->rate):-1};
+    xQueueSend(done,&s,0);
+}
+bool configure(uint8_t m, uint8_t p) {
+    if (!valid(m,p)) return false;
+    esp_now_rate_config_t cfg{};
+    cfg.phymode=modes[m].phy;
+    cfg.rate=modes[m].rate;
+    esp_err_t err=esp_now_set_peer_rate_config(peer,&cfg);
+    if (!err) err=esp_wifi_set_max_tx_power(powers[p].dbm*4);
+    if (!err) err=esp_wifi_get_max_tx_power(&cap);
+    if (err) {
+        logfUSB("Radio setup failed: %s\n",esp_err_to_name(err));
+        return false;
+    }
+    mode=m; powerIdx=p;
+    return true;
+}
+Header frame(Kind kind,uint32_t id,uint32_t n=0,uint32_t count=0,int8_t rssi=0) {
+    return {linkMagic(),id,n,count,kind,mode,powerIdx,rssi};
+}
+// Wait for one MAC completion at a time. All radio work and I/O runs outside Wi-Fi callbacks.
+bool sendFrame(Header h, unsigned length=0,const void* extra=nullptr) {
+    if(broadScan())return false;
+    static Packet packet{};
+    packet.h=h;
+    if(signedChange(h)){
+        if(length>214||(length&&!extra))return false;
+        if(length)memcpy(packet.bytes+16,extra,length);
+        if(!controlTag(h,packet.bytes,packet.bytes+16,length))return false;
+        length+=16;
+    }else if (length) {
+        for(unsigned i=0;i<length;i++) packet.bytes[i]=uint8_t(i+h.seq);
+    }
+    esp_err_t err=esp_now_send(peer,reinterpret_cast<uint8_t*>(&packet),sizeof(h)+length);
+    if (err) {delay(2); return false;}
+    Sent s{};
+    if (!xQueueReceive(done,&s,pdMS_TO_TICKS(1000))) {
+        logLineUSB("Radio callback timeout, restarting");
+        Serial.flush();
+        ESP.restart();
+        return false;
+    }
+    lastRate=s.rate;
+    return s.ack;
+}
+bool exchange(Header request,Kind reply,Event &out,unsigned ms=180) {
+    uint32_t until=millis()+ms;
+    sendFrame(request);
+    while (!due(until)) {
+        tickLed();
+        if (nextEvent(out,pdMS_TO_TICKS(5)) &&
+            out.h.kind==reply && out.h.id==request.id && out.h.seq==request.seq &&
+            out.h.mode==mode && out.h.power==powerIdx) return true;
+    }
+    return false;
+}
+#include "field.h"
+bool trial=false,storeTrial=false;
+uint8_t prevMode,prevPower;
+uint16_t prevInterval;
+unsigned misses=0;
+bool persistRadio(){
+    return prefs.putUShort("radio",(mode<<8)|powerIdx)==2 && prefs.putUShort("interval",intervalMs)==2;
+}
+#include "channel.h"
+#include "air_update.h"
+#include "air_network.h"
+#include "probe.h"
+#include "rtk.h"
+#include "uplink.h"
+int phaseCode(){return phase.load();}
+unsigned otaProgress(){return percent.load();}
+void status() {
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=606 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u %s lan=%s\n",
+        role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
+        CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,RANGE_LED,successes,attempts,
+        tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(RANGE_LED),ledcRead(RANGE_LED),millis()/1000,ESP.getFreeHeap(),boardTag,usbLan?"usb":"wifi");
+}
+void heartbeat() {
+    nextPing=millis()+intervalMs;
+    attempts++;
+    Event e{};
+    uint32_t start=micros();
+    if (exchange(frame(PING,bootId,++seq,intervalMs),PONG,e)) {
+        uint32_t elapsed=micros()-start;
+        successes++;
+        pulse();
+        int tx=lastRate;
+        bool confirm=sendFrame(frame(CONFIRM,bootId,seq,elapsed,e.signal));
+        logfUSB("PING %lu OK %s %s down=%ddBm up=%ddBm rtt=%.2fms confirm=%u ok=%lu/%lu last_tx=%s rover_cap=%.2fdBm ap=%u ap_saved=%u clients=%u rover_ledpermil=%d enc=%s ch=%u tunnel=%u iptx=%u iprx=%u ipdrop=%u probe=%u\n",
+            seq,modes[mode].name,powers[powerIdx].name,e.h.rssi,e.signal,elapsed/1000.,confirm,successes,attempts,rateName(tx),(e.h.count&255)*0.25,(e.h.count>>8)&1,(e.h.count>>9)&1,(e.h.count>>10)&63,int(e.h.count>>16)-1,encName(),CHANNEL,tunnelActive,ipTx.load(),ipRx.load(),ipDrops.load(),int(probing.load()));
+        // Only send a separate setting when the rover reports a different duty.
+        if((e.h.count>>16)&&((e.h.count>>16)-1)!=brightness)
+            sendFrame(frame(LED_SET,bootId,seq,brightness));
+        if(trial){
+            trial=false;
+            if(storeTrial)logLineUSB(persistRadio()?"Saved on master":"ERROR save failed");
+            status();
+        }
+    } else {
+        logfUSB("PING %lu MISS %s %s ok=%lu/%lu enc=%s\n",seq,modes[mode].name,powers[powerIdx].name,successes,attempts,encName());
+        if(trial&&++misses>=4){
+            trial=false;configure(prevMode,prevPower);intervalMs=prevInterval;
+            logLineUSB("ERROR phone settings rolled back after 4 misses");status();
+        }
+    }
+}
+
+void receiveRover(const Event &e) {
+    static uint32_t session=0,last=0,unique=0,pingId=0,pingSeq=0,deadline=0;
+    static unsigned size=0;
+    const auto &h=e.h;
+    if(h.kind==IP_READY||h.kind==IP_WANT){tunnelControl(h);return;}
+    if(updating())return;
+    if(tunnelActive&&(h.kind==CH_ARM||h.kind==START||h.kind==AP_SET))return;
+    if(roverChannel(h)||sw.id)return;
+    if(h.kind==ACCEPT){
+        if(waiting&&h.id==pending.id){
+            waiting=false;
+            if(h.count==0)message("Master rejected the request");
+            else if(pending.kind==LED_REQ){
+                if(localLamp&&prefs.putBool("lampLocal",false)!=1){message("LED follow setting failed");return;}
+                localLamp=false;message(saveBrightness(pending.seq)?"LED brightness saved on both boards":"LED save failed");
+            }
+            else if(pending.kind==REMOTE_SET)message("Master accepted. Checking the new link...");
+            else message("Master accepted the request");
+        }
+        return;
+    }
+    if(h.kind==LED_SET){
+        if(localLamp)return;
+        if(h.id==lastId&&h.seq==lastSeq&&h.count<=1000){
+            bool ok=saveBrightness(h.count);
+            if(pending.kind==LED_REQ&&pending.seq==h.count){pending={};waiting=false;}
+            message(ok?"LED brightness saved on both boards":"Rover LED save failed");
+        }
+        return;
+    }
+    if(h.kind==AP_SET){
+        sendFrame(frame(AP_REPLY,h.id,h.seq));
+        scheduleAP(h.count&1,h.count&2);return;
+    }
+    if (h.kind==PING || h.kind==START || h.kind==LIGHT) {
+        if ((mode!=h.mode || powerIdx!=h.power) && !configure(h.mode,h.power)) return;
+    } else if (mode!=h.mode || powerIdx!=h.power) return;
+    switch(h.kind) {
+    case LIGHT:
+        pulse(3000);
+        delay(2);  // Read the duty after the next LEDC timer rollover.
+        sendFrame(frame(LIT,h.id,h.seq,ledcRead(RANGE_LED)));
+        break;
+    case PING: {
+        finishPoint();
+        uint32_t gap=0;
+        if(lastId!=h.id){attempts=successes=lost=0;lastSeq=0;lastId=h.id;}
+        if(lastSeq && h.seq>lastSeq)gap=h.seq-lastSeq-1;
+        lost+=gap;lastSeq=h.seq;
+        if(h.count>=250&&h.count<=2000)intervalMs=h.count;
+        lastRx=millis();
+        point={lastRx,h.seq,0,gap,e.signal,0,mode,powerIdx,0,CHANNEL,encrypted};openPoint=true;
+        if(runUntil){runUntil=0;message("Test interrupted. Check the master.");}
+        attempts++;
+        pingId=h.id; pingSeq=h.seq; deadline=millis()+450;
+        sendFrame(frame(PONG,h.id,h.seq,(uint8_t)cap|(apFlags()<<8)|(localLamp?0u:((uint32_t(brightness)+1)<<16)),e.signal));
+        logfUSB("RX %lu %s %s down=%ddBm last_tx=%s\n",h.seq,modes[mode].name,powers[powerIdx].name,e.signal,rateName(lastRate));
+        break;
+    }
+    case CONFIRM:
+        if (h.id==pingId && h.seq==pingSeq && !due(deadline)) {
+            deadline=millis(); pulse(); successes++;
+            lastOk=millis();down=point.down;up=h.rssi;rtt=h.count;
+            point.up=h.rssi;point.us=h.count;finishPoint();
+            if(pending.kind==REMOTE_SET&&!waiting){
+                if(h.mode==pending.mode&&h.power==pending.power&&intervalMs==(pending.count&65535))
+                    message("Radio link confirmed");
+                else message("Requested settings not active. Check the current rate.");
+                pending.kind=0;
+            }
+            logfUSB("CONFIRMED %lu LED IO%d\n",h.seq,RANGE_LED);
+        }
+        break;
+    case START:
+        if (!h.id || h.count<1 || h.count>MAX_DATA) return;
+        session=h.id; last=unique=0; size=h.count;
+        runUntil=millis()+65000;
+        if(waiting&&pending.kind==REMOTE_TEST)waiting=false;
+        message("Measuring payload delivery");
+        sendFrame(frame(READY,session));
+        break;
+    case DATA:
+        // Single in-flight sender. Discard any repeat of an already counted sequence.
+        if (h.id==session && h.seq>last && e.length==size) {
+            last=h.seq;
+            unique++;
+        }
+        break;
+    case FINISH:
+        if (h.id==session && session && h.seq>=last) {
+            sendFrame(frame(REPORT,session,h.seq,unique,e.signal));
+            runUntil=0;testEncrypted=encrypted;testMode=mode;resultId=h.id;testUs=h.count;testBytes=size;testSent=h.seq;testRx=unique;
+            message("Transfer finished");
+            logfUSB("TEST received=%lu/%lu payload=%uB\n",unique,h.seq,size);
+        }
+        break;
+    default: break;
+    }
+}
+void benchmark(unsigned seconds,unsigned size) {
+    if(correctionsEnabled()){logLineUSB("ERROR disable RTCM for raw benchmarks or use probe tcp/udp");return;}
+    uint32_t id=esp_random()|1;
+    Event e{};
+    auto control=[&](Header h,Kind reply) {
+        for(int i=0;i<5;i++) if (exchange(h,reply,e,300)) return true;
+        return false;
+    };
+    if (!control(frame(START,id,0,size),READY)) {
+        logLineUSB("ERROR no test handshake. Heartbeats will resume.");
+        return;
+    }
+    logfUSB("START %s %s %us %uB (send x to stop)\n",modes[mode].name,powers[powerIdx].name,seconds,size);
+    Serial.flush();
+    uint32_t n=0,acks=0,begin=micros(),elapsed=0;
+    bool stopped=false;
+    do {
+        if (Serial.available() && tolower(Serial.read())=='x') {stopped=true; break;}
+        Event cmd{};
+        if(nextEvent(cmd,0)&&cmd.h.kind==REMOTE_STOP){
+            sendFrame(frame(ACCEPT,cmd.h.id,0,1));stopped=true;break;
+        }
+        if (sendFrame(frame(DATA,id,++n),size)) acks++;
+        tickLed();
+        elapsed=micros()-begin;
+    } while (elapsed<seconds*1000000UL);
+    int tx=lastRate;
+    if (!control(frame(FINISH,id,n,elapsed),REPORT) || e.h.count>n || !n) {
+        logfUSB("ERROR no valid receiver report. sent=%lu mac_ack=%lu\n",n,acks);
+    } else {
+        uint32_t rx=e.h.count;
+        logfUSB("RESULT mode=%s power=%s cap=%.2fdBm payload=%uB time=%.3fs sent=%lu mac_ack=%lu received=%lu loss=%.2f%% goodput=%.2fkbps fps=%.1f last_tx=%s code=0x%02x enc=%s%s\n",
+            modes[mode].name,powers[powerIdx].name,cap*0.25,size,elapsed/1e6,n,acks,rx,
+            (n-rx)*100./n,rx*8000.*size/elapsed,rx*1e6/elapsed,rateName(tx),tx,encName(),stopped?" stopped":"");
+    }
+    nextPing=millis()+150;
+}
+#include "master.h"
+void help() {
+    if(RANGE_USB_NCM)logLineUSB("lan usb | lan wifi (save and restart)");
+    logLineUSB("wifi scan|pause|resume|forget | rtk | rtk set BASE_BAUD_OR_0 IP_KBPS [ROVER_BAUD] | rtk test COUNT | status | led (3s) | resetstats | hotspot on|off [save] | help");
+    if (master) logLineUSB("mode 1m|6m|18m|lr500|lr250 | power low|normal|high|18\n"
+        "low=2 normal=11 high=15 18=18 dBm caps. Check antenna gain and local limits.\n"
+        "probe web|wifi|client|tcp|udp|rtk|rtktcp|scan | tunnel on|off | brightness 0..100 (percent, saved) | interval 250..2000 (ms) | channel 1..11 confirm | encryption on|off confirm | lights (both) | test [seconds 1..60] [bytes 1..230] | save | defaults (RAM only)");
+    else logLineUSB("Radio follows the master. Send test and mode commands to the master.");
+}
+void command(char *line) {
+#if RANGE_USB_NCM
+    if(!strcmp(line,"lan wifi")||!strcmp(line,"lan usb")){
+        bool wired=!strcmp(line,"lan usb");
+        if(updating()||probing||stationBusy()||tunnelActive||switching||runUntil||
+           (!master&&!wired&&!prefs.putBool("ap",true))||!prefs.putBool("wired",wired)){
+            logLineUSB("ERROR stop active operations or check storage");return;
+        }
+        logLineUSB("LAN saved, restarting");delay(120);ESP.restart();return;
+    }
+#endif
+    if(master&&(!strcmp(line,"wifi setup")||!strcmp(line,"wifi finish"))){
+        if(!updating()&&!probing&&!stationBusy()&&!tunnelActive&&encrypted&&
+           prefs.putBool("setup",!strcmp(line,"wifi setup"))==1){
+            logLineUSB("SETUP restarting");delay(120);ESP.restart();
+        }
+        logLineUSB("RP ERROR");return;
+    }
+    if(!strncmp(line,"wifi ",5)){
+        logLineUSB(stationQueue(line+5)?"RP OK":"RP ERROR");
+        wan::wipe(line,strlen(line));return;
+    }
+    char *cmd=strtok(line," \t");
+    if (!cmd) return;
+    char *arg=strtok(nullptr," \t");
+    char *arg2=strtok(nullptr," \t");
+    if(!master&&!strcmp(cmd,"rpstate")){getState(nullptr);return;}
+    if(!master&&!strcmp(cmd,"rpcsv")){if(runUntil||updating()||tunnelActive)logLineUSB("RP ERROR");else download(nullptr);return;}
+    if(!master&&!strcmp(cmd,"rpcmd")){
+        char data[64];char* tail=strtok(nullptr,"\n");
+        snprintf(data,sizeof(data),"%s %s %s",arg?arg:"",arg2?arg2:"",tail?tail:"");
+        logLineUSB(queueJob(data)?"RP OK":"RP ERROR");return;
+    }
+    if (!strcmp(cmd,"status")) {status(); return;}
+    if(!strcmp(cmd,"rtk")){rtkCommand(arg,arg2,strtok(nullptr," \t"));return;}
+    if(!strcmp(cmd,"probe")){probeCommand(arg,arg2);return;}
+    if(probing||directProbe){logLineUSB("ERROR wait for probe");return;}
+    if (!strcmp(cmd,"help") || !strcmp(cmd,"?")) {help();return;}
+    if (!strcmp(cmd,"led")) {pulse(3000);logLineUSB("LED test 3s");return;}
+    if (!strcmp(cmd,"resetstats")) {attempts=successes=0;status();return;}
+    if(!strcmp(cmd,"tunnel")&&arg&&(!strcmp(arg,"on")||!strcmp(arg,"off"))){
+        setTunnelRequest(!strcmp(arg,"on"));return;
+    }
+    if(!strcmp(cmd,"uplink")){
+        if(!arg)stationQueue("pause");
+        else if(arg2){
+            char value[212];snprintf(value,sizeof(value),"join %u %s %s",CHANNEL,arg,arg2);
+            logLineUSB(stationQueue(value)?"RP OK":"RP ERROR");
+            wan::wipe(value,sizeof(value));
+        }
+        return;
+    }
+    if(stationBusy()){logLineUSB("ERROR wait for Wi-Fi");return;}
+    if(updating()||isSecurity(alternate)||switching||tunnelActive){
+        logLineUSB("ERROR link change in progress");return;
+    }
+    if(!strcmp(cmd,"hotspot") && arg && (!strcmp(arg,"on")||!strcmp(arg,"off")) && (!arg2||!strcmp(arg2,"save"))){
+        bool on=!strcmp(arg,"on"),save=arg2!=nullptr;
+        if(master){
+            Event reply;
+            bool ok=exchange(frame(AP_SET,esp_random(),0,on|(save<<1)),AP_REPLY,reply,350);
+            logLineUSB(ok?"HOTSPOT request received by rover":"ERROR no rover reply for hotspot");
+        }else scheduleAP(on,save);
+        return;
+    }
+    if(!master && !strcmp(cmd,"statusap")){logfUSB("HOTSPOT active=%d saved=%d clients=%d\\n",hotspot,savedAP,apFlags()>>2);return;}
+    if (!master) {help(); return;}
+    if(!strcmp(cmd,"brightness")){
+        char* end=nullptr;
+        double pct=arg?strtod(arg,&end):-1;
+        if(!arg||arg2||!end||end==arg||*end||!(pct>=0&&pct<=100)){
+            logLineUSB("ERROR brightness 0..100 percent");return;
+        }
+        if(!saveBrightness(lround(pct*10))){logLineUSB("ERROR LED save failed");return;}
+        logfUSB("LED saved %.1f%% duty=%u/1024. Rover follows on next ping.\n",brightness/10.,ledDuty());
+        nextPing=millis();status();return;
+    }
+    if(!strcmp(cmd,"encryption")){
+        if(!arg||!arg2||strcmp(arg2,"confirm")||(strcmp(arg,"on")&&strcmp(arg,"off"))||strtok(nullptr," \t")){
+            logLineUSB("ERROR use encryption on|off confirm");return;
+        }
+        switchPair(!strcmp(arg,"on")?ENC_ON:ENC_OFF);return;
+    }
+    if(!strcmp(cmd,"channel") && arg){
+        char *end;long n=strtol(arg,&end,10);
+        if(*end||n<1||n>11||!arg2||(strcmp(arg2,"confirm")&&strcmp(arg2,"testrollback"))){
+            logLineUSB("ERROR use channel 1..11 confirm");return;
+        }
+        switchPair(n,!strcmp(arg2,"testrollback"));return;
+    }
+    if(!strcmp(cmd,"webcheck")&&!uplink&&!setupAP){checkWeb(arg);return;}
+    if(!strcmp(cmd,"mode")||!strcmp(cmd,"power")||!strcmp(cmd,"interval")||!strcmp(cmd,"defaults"))trial=false;
+    if (!strcmp(cmd,"lights")) {
+        pulse(3000);
+        Event e{};
+        bool heard=exchange(frame(LIGHT,bootId,seq),LIT,e,350);
+        logfUSB("LIGHTS master=%lu/1024 rover=%ld/1024 reply=%u duration=3s\n",ledcRead(RANGE_LED),heard?long(e.h.count):-1L,heard);
+        return;
+    }
+    if (!strcmp(cmd,"interval") && arg) {
+        char *end;
+        long x=strtol(arg,&end,10);
+        if (*end || arg2 || x<250 || x>2000) {logLineUSB("ERROR interval 250..2000 ms");return;}
+        intervalMs=x;
+        nextPing=millis();
+        status(); return;
+    }
+    if (!strcmp(cmd,"test")) {
+        auto number=[](char *s,int def) -> long {
+            if (!s) return def;
+            char *end;
+            long n=strtol(s,&end,10);
+            return *end ? 0 : n;
+        };
+        long seconds=number(arg,10),size=number(arg2,MAX_DATA);
+        if (seconds<1 || seconds>60 || size<1 || size>MAX_DATA || strtok(nullptr," \t")) {
+            logLineUSB("ERROR test [1..60 seconds] [1..230 bytes]"); return;
+        }
+        benchmark(seconds,size);return;
+    }
+    if (!strcmp(cmd,"save")) {
+        bool ok=persistRadio();
+        logLineUSB(ok?"Saved on master":"ERROR could not save");
+        return;
+    }
+    uint8_t m=mode,p=powerIdx;
+    if (!strcmp(cmd,"defaults")) {m=0;p=1;intervalMs=1000;}
+    else if (!strcmp(cmd,"mode") && arg) {
+        m=0;
+        while (m<std::size(modes) && strcmp(arg,modes[m].name)) m++;
+    } else if (!strcmp(cmd,"power") && arg) {
+        p=0;
+        while (p<std::size(powers) && strcmp(arg,powers[p].name)) p++;
+    } else {help();return;}
+    if (!valid(m,p) || arg2) {help();return;}
+    uint8_t oldMode=mode,oldPower=powerIdx;
+    if (!configure(m,p)) {configure(oldMode,oldPower);return;}
+    attempts=successes=0; nextPing=millis();
+    status();
+}
+bool startBaseSetup(){
+    IPAddress ip(192,168,5,1);
+    if(!WiFi.enableAP(true)||!WiFi.softAPConfig(ip,ip,IPAddress(255,255,255,0))||
+       !WiFi.softAP("RangePair-Base",PASS,CHANNEL,0,2,false,WIFI_AUTH_WPA2_PSK))return false;
+    esp_wifi_set_protocol(WIFI_IF_AP,BGN);
+    esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR);
+    configure(mode,powerIdx);
+    httpd_config_t cfg=HTTPD_DEFAULT_CONFIG();
+    cfg.stack_size=14336;cfg.lru_purge_enable=true;cfg.max_open_sockets=4;
+    if(httpd_start(&server,&cfg)!=ESP_OK)return false;
+    httpd_uri_t routes[]={{"/",HTTP_GET,correctionPage,nullptr},{"/rtk",HTTP_GET,correctionPage,nullptr},
+        {"/rtk/state",HTTP_GET,correctionGet,nullptr},{"/rtk",HTTP_POST,correctionPost,nullptr}};
+    for(auto& route:routes)if(httpd_register_uri_handler(server,&route)!=ESP_OK)return false;
+    return true;
+}
+void serviceButton(){
+    static BootHold hold;
+    static uint32_t flash=0;
+    const bool busy=updating()||verifyAt||probing||directProbe||switching||runUntil;
+    auto action=hold.sample(!digitalRead(bootPin),busy,millis());
+    if(action==BootHold::Armed)logLineUSB("RESET armed. Release BOOT to restore this board.");
+    if(hold.armed&&due(flash)){pulse(100);flash=millis()+220;}
+    if(action==BootHold::Reset){
+        if(!prefs.clear()||(RANGE_USB_NCM&&!prefs.putBool("wired",false))||(master&&!prefs.putBool("setup",true))){
+            logLineUSB("RESET storage error");return;
+        }
+        logLineUSB("RESET defaults restored");delay(100);ESP.restart();
+        return;
+    }
+    if(action==BootHold::Short){
+        if(!master&&!tunnelActive&&!usbLan){scheduleAP(!hotspot,true);pulse(500);}
+        if(master&&setupAP)setupJob=-1;
+    }
+    if(!master||!setupAP||busy||stationBusy()||hold.down)return;
+    const int job=setupJob.exchange(0);
+    if(!job)return;
+    bool ok=job==-1?prefs.putBool("setup",false)==1:
+        (!uplink&&channelValid(job)&&prefs.putUShort("linkch",job)==2);
+    if(ok){delay(450);ESP.restart();}
+}
+void console() {
+    static char line[240];
+    static unsigned used=0;
+    while(Serial.available()) {
+        int c=Serial.read();
+        if (c=='\n' || c=='\r') {
+            if (used && used<sizeof(line)) {line[used]=0;command(line);}
+            wan::wipe(line,sizeof(line));used=0;
+        } else if (c>=32 && c<127 && used<sizeof(line)) line[used++]=tolower(c);
+    }
+}
+} // namespace
+
+void setup() {
+    Serial.setRxBufferSize(4096);
+    Serial.setTxBufferSize(6656);
+    Serial.begin(115200);
+    ESP_ERROR_CHECK(ledcAttach(RANGE_LED,PWM_HZ,PWM_BITS)?ESP_OK:ESP_FAIL);
+    ledcWrite(RANGE_LED,0);
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);
+    uint8_t mac[6];
+    ESP_ERROR_CHECK(esp_wifi_get_mac(WIFI_IF_STA,mac));
+    master=!memcmp(mac,MASTER,6);
+    if (!master && memcmp(mac,ROVER,6)) {
+        while(true) {logLineUSB("Unpaired board. Check MACs in source."); delay(3000);}
+    }
+    peer=master?ROVER:MASTER;
+    role=master?"MASTER":"ROVER";
+    bool storage=prefs.begin("rangepair",false);
+    if(storage){
+        uint16_t value=prefs.getUShort("lamp",50);
+        if(value<=1000)brightness=value;
+        localLamp=!master&&prefs.getBool("lampLocal",false);
+    }
+    uint16_t ch=storage?prefs.getUShort("linkch",6):6;
+    if(channelValid(ch&255))CHANNEL=ch&255;
+    if(master&&channelValid(ch>>8)){alternate=ch>>8;recoverAt=millis()+2600;}
+    inbox=xQueueCreate(64,sizeof(Event));
+    done=xQueueCreate(1,sizeof(Sent));
+    ESP_ERROR_CHECK(esp_wifi_set_protocol(WIFI_IF_STA,WIFI_PROTOCOL_11B|WIFI_PROTOCOL_11G|WIFI_PROTOCOL_11N|WIFI_PROTOCOL_LR));
+    ESP_ERROR_CHECK(esp_wifi_set_channel(CHANNEL,WIFI_SECOND_CHAN_NONE));
+    ESP_ERROR_CHECK(esp_now_init());
+    esp_now_peer_info_t other{};
+    memcpy(other.peer_addr,peer,6);
+    ESP_ERROR_CHECK(esp_now_set_pmk(PMK));
+    uint16_t security=storage?prefs.getUShort("pairenc",ENC_ON):ENC_ON;
+    encrypted=(security&255)!=ENC_OFF;
+    if(master&&isSecurity(security>>8)){alternate=security>>8;recoverAt=millis()+2600;}
+    other.encrypt=encrypted;
+    if(encrypted)memcpy(other.lmk,LMK,sizeof(LMK));
+    other.channel=0;
+    other.ifidx=WIFI_IF_STA;
+    ESP_ERROR_CHECK(esp_now_add_peer(&other));
+    ESP_ERROR_CHECK(esp_now_register_recv_cb(received));
+    ESP_ERROR_CHECK(esp_now_register_send_cb(sent));
+    bootId=esp_random();
+
+    if (master && storage) {
+        uint16_t saved=prefs.getUShort("radio",1);
+        if (valid(saved>>8,saved&255)) {mode=saved>>8;powerIdx=saved&255;}
+        uint16_t savedMs=prefs.getUShort("interval",1000);
+        if (savedMs>=250 && savedMs<=2000) intervalMs=savedMs;
+    }
+    if (!configure(mode,powerIdx)) ESP_ERROR_CHECK(configure(0,1)?ESP_OK:ESP_FAIL);
+    pinMode(bootPin,INPUT_PULLUP);
+    if(!checkButtonTiming()){logLineUSB("BOOT timing self-test failed");abort();}
+    setupAP=master&&storage&&prefs.getBool("setup",false);
+    if(!setupAP && RANGE_USB_NCM && (!storage || prefs.getBool("wired",true))){
+        usbLan=UsbLan::begin(master,mac);
+        if(!usbLan)logLineUSB("ERROR USB Ethernet failed, using Wi-Fi");
+    }
+    wan::begin();rtkBegin();
+    if(setupAP&&!startBaseSetup()){
+        if(server){httpd_stop(server);server=nullptr;}
+        WiFi.enableAP(false);setupAP=false;logLineUSB("SETUP hotspot failed");
+    }
+    if(!master){
+        lockData=xSemaphoreCreateMutex();jobs=xQueueCreate(5,sizeof(Job));
+        book=new Log{};live=new View{};
+        savedAP=storage?prefs.getBool("ap",true):true;
+        if(usbLan){
+            if(!startHttp())logLineUSB("ERROR USB dashboard startup");
+        }else if(savedAP||(RANGE_USB_NCM&&prefs.getBool("wired",true)))setHotspot(true,false);
+    }
+    initBootCheck();status();help();
+    for(int i=0;i<(master?1:2);i++) {
+        pulse(130);delay(150);tickLed();delay(140);
+    }
+    nextPing=millis()+400;
+}
+void loop() {
+    tickLed();
+    if(directProbe&&!probing){
+        directProbe=false;esp_wifi_set_channel(CHANNEL,WIFI_SECOND_CHAN_NONE);
+        esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR);WiFi.setSleep(false);configure(mode,powerIdx);
+    }
+    serviceButton();
+    if(!usbBridge)console();
+    bootCheck();otaTick();wan::tick();rtkTick();
+    if(!directProbe)tunnelTick();
+    if (master) {
+        Event req;
+        if(nextEvent(req,0)&&!directProbe){
+            if(!probing&&req.h.kind>=FW_BEGIN&&req.h.kind<=FW_STATUS)incomingOTA(req);
+            else if(req.h.kind==IP_REQUEST)tunnelControl(req.h);
+            else if(!probing&&!updating()&&(!tunnelActive||req.h.kind==LED_REQ))remote(req.h);
+        }
+        resolveChannel();
+        if (!directProbe&&!broadScan()&&!updating()&&!isSecurity(alternate)&&due(nextPing)) heartbeat();
+        if(updating()&&due(nextPing)){logfUSB("UPDATE active %u%%\n",otaProgress());nextPing=millis()+1500;}
+        delay(1);
+    } else {
+        Event e;
+        if (nextEvent(e,pdMS_TO_TICKS(tunnelActive?1:5))) receiveRover(e);
+        channelTick();
+        if(!sw.id&&!updating())roverService();else refreshView();
+    }
+}
+
+
+
+
+
+// Preserve ESP-IDF source routing everywhere except replies and probes between
+// our two hotspot subnets. Bound AP sockets must send to the peer over ESP-NOW.
+extern "C" struct netif* __real_ip4_route_src_hook(const ip4_addr_t*,const ip4_addr_t*);
+extern "C" struct netif* __wrap_ip4_route_src_hook(const ip4_addr_t* src,const ip4_addr_t* dst){
+    if(tunnelActive && src && dst &&
+        ip4_addr1(src)==192 && ip4_addr2(src)==168 && ip4_addr3(src)==(master?5:4) && ip4_addr4(src)==1 &&
+        ip4_addr1(dst)==192 && ip4_addr2(dst)==168 && ip4_addr3(dst)==(master?4:5) &&
+        ip4_addr4(dst)!=0 && ip4_addr4(dst)!=255 && netif_is_up(&air))return &air;
+    return __real_ip4_route_src_hook(src,dst);
+}

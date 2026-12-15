@@ -1,0 +1,203 @@
+#include "update_key.h"
+constexpr uint32_t RELEASE_ID=606;
+struct Manifest {
+    uint8_t magic[4]; uint32_t version,size;
+    uint8_t digest[32],r[32],s[32];
+};
+static_assert(sizeof(Manifest)==108);
+bool trusted(const Manifest& m){
+    if(memcmp(m.magic,RP_MAGIC,4)||m.version<RELEASE_ID||m.size<1024||m.size>0x140000)return false;
+    uint8_t hash[32];
+    if(mbedtls_sha256((const unsigned char*)&m,44,hash,0))return false;
+    mbedtls_ecp_group g;mbedtls_ecp_point pub;mbedtls_mpi r,s;
+    mbedtls_ecp_group_init(&g);mbedtls_ecp_point_init(&pub);mbedtls_mpi_init(&r);mbedtls_mpi_init(&s);
+    bool ok=!mbedtls_ecp_group_load(&g,MBEDTLS_ECP_DP_SECP256R1)&&
+        !mbedtls_ecp_point_read_binary(&g,&pub,updateKey,sizeof(updateKey))&&
+        !mbedtls_mpi_read_binary(&r,m.r,32)&&!mbedtls_mpi_read_binary(&s,m.s,32)&&
+        !mbedtls_ecdsa_verify(&g,hash,sizeof(hash),&pub,&r,&s);
+    mbedtls_mpi_free(&s);mbedtls_mpi_free(&r);mbedtls_ecp_point_free(&pub);mbedtls_ecp_group_free(&g);
+    return ok;
+}
+bool matchesImage(const esp_partition_t *part,const Manifest& m){
+    uint8_t buf[768],sha[32];
+    mbedtls_sha256_context ctx;mbedtls_sha256_init(&ctx);
+    bool ok=part&&m.size<=part->size&&!mbedtls_sha256_starts(&ctx,0);
+    for(size_t at=0;ok&&at<m.size;){
+        size_t n=std::min(sizeof(buf),size_t(m.size-at));
+        ok=esp_partition_read(part,at,buf,n)==ESP_OK&&!mbedtls_sha256_update(&ctx,buf,n);
+        at+=n;
+    }
+    ok=ok&&!mbedtls_sha256_finish(&ctx,sha)&&!memcmp(sha,m.digest,32);
+    mbedtls_sha256_free(&ctx);return ok;
+}
+struct Staging {
+    const esp_partition_t* dest=nullptr;
+    esp_ota_handle_t handle=0;
+    Manifest spec{};
+    uint32_t used=0;
+    void clear(){
+        if(handle)esp_ota_abort(handle);
+        handle=0;used=0;dest=nullptr;
+    }
+    bool begin(const Manifest& m){
+        if(!trusted(m))return false;
+        clear();spec=m;dest=esp_ota_get_next_update_partition(nullptr);
+        return dest&&dest!=esp_ota_get_running_partition()&&spec.size<=dest->size&&
+            esp_ota_begin(dest,OTA_WITH_SEQUENTIAL_WRITES,&handle)==ESP_OK;
+    }
+    bool write(const void* bytes,unsigned len){
+        if(!handle||len==0||len>spec.size-used||esp_ota_write(handle,bytes,len)!=ESP_OK)return false;
+        used+=len;return true;
+    }
+    bool verify(){
+        if(!handle||used!=spec.size)return false;
+        auto old=handle;handle=0;
+        return esp_ota_end(old)==ESP_OK&&matchesImage(dest,spec);
+    }
+} stage;
+// State codes shared by /state and USB. Only the HTTP task writes during upload,
+// then the Arduino task takes ownership when phase becomes RELAY or INSTALL.
+enum Phase {IDLE,UPLOAD,RELAY,WAIT_REBOOT,INSTALL,RESTARTING,COMPLETE,FAILED,RECEIVING};
+std::atomic<int> phase{IDLE};
+std::atomic<unsigned> percent{0};
+std::atomic<bool> cancelUpdate{false};
+uint32_t otaId=0,offsetOTA=0,retryOTA=0,timeoutOTA=0,resetAt=0,verifyAt=0;
+unsigned otaTarget=0;
+bool handshake=false;
+bool updating(){int p=phase.load();return (p>=UPLOAD&&p<=RESTARTING)||p==RECEIVING;}
+void updateError(){
+    stage.clear();resetAt=0;phase=FAILED;
+    message("Update stopped. Previous firmware retained.");logLineUSB("UPDATE stopped");
+}
+void initBootCheck(){
+    esp_ota_img_states_t state;
+    if(esp_ota_get_state_partition(esp_ota_get_running_partition(),&state)==ESP_OK&&state==ESP_OTA_IMG_PENDING_VERIFY){
+        verifyAt=millis()+6500;
+    }
+}
+void bootCheck(){
+    if(verifyAt&&due(verifyAt)){
+        esp_now_peer_info_t info{};
+        if(!esp_now_is_peer_exist(peer)||esp_now_get_peer(peer,&info)!=ESP_OK||info.encrypt!=encrypted||
+           (!master&&(savedAP||usbLan)&&(!(hotspot||usbLan)||!server))||ESP.getFreeHeap()<26000||
+           esp_ota_mark_app_valid_cancel_rollback()!=ESP_OK)esp_ota_mark_app_invalid_rollback_and_reboot();
+        verifyAt=0;
+    }
+    if(resetAt&&due(resetAt))ESP.restart();
+}
+bool receiveHttp(httpd_req_t *r,void* ptr,size_t n){
+    size_t done=0;
+    while(done<n){
+        int len=httpd_req_recv(r,(char*)ptr+done,n-done);
+        if(len<=0)return false;
+        done+=len;
+    }return true;
+}
+esp_err_t otaPost(httpd_req_t *r){
+    char value[12]={};
+    if(httpd_req_get_hdr_value_str(r,"X-RangePair",value,sizeof(value))!=ESP_OK||strcmp(value,"1")||
+       httpd_req_get_hdr_value_str(r,"X-Target",value,sizeof(value))!=ESP_OK||strlen(value)!=1||
+       value[0]<'1'||value[0]>'3')return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Bad target");
+    unsigned target=value[0]-'0';
+    if(updating()||tunnelActive||verifyAt||switching||waiting||runUntil||apAt||book->running||
+       ((target&1)&&(!encrypted||!lastOk||millis()-lastOk>5000)))
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Stop tests and tunnel. Master needs encrypted link.");
+    Manifest m{};
+    if(r->content_len<sizeof(m)||!receiveHttp(r,&m,sizeof(m))||m.size!=r->content_len-sizeof(m)||!trusted(m))
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Invalid update signature");
+    phase=UPLOAD;percent=0;cancelUpdate=false;
+    if(!stage.begin(m)){updateError();return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"OTA partition unavailable");}
+    uint8_t buf[1024];
+    while(stage.used<m.size){
+        unsigned n=std::min(unsigned(sizeof(buf)),unsigned(m.size-stage.used));
+        if(!receiveHttp(r,buf,n)||!stage.write(buf,n)){
+            updateError();return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"Upload interrupted");
+        }
+        percent=stage.used*100/m.size;
+    }
+    if(!stage.verify()){updateError();return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Image verification failed");}
+    otaTarget=target;otaId=esp_random()|1;offsetOTA=0;handshake=false;
+    timeoutOTA=millis()+900000;retryOTA=millis()+350;percent=0;
+    phase=(target&1)?RELAY:INSTALL;
+    return httpd_resp_sendstr(r,"Verified");
+}
+// Only accept the signed firmware format. A lost ACK is answered with the
+// already-written offset. No duplicate writes on a retry.
+void incomingOTA(const Event& e){
+    const Header& h=e.h;
+    if(!master||!encrypted||tunnelActive||trial||alternate||verifyAt||!h.id||resetAt)return;
+    auto answer=[&](uint32_t n){sendFrame(frame(FW_REPLY,h.id,h.seq,n));};
+    if(h.kind==FW_STATUS&&e.length==sizeof(Manifest)){
+        Manifest m;memcpy(&m,e.tag,sizeof(m));
+        if(phase!=RECEIVING&&m.version==RELEASE_ID&&trusted(m)&&matchesImage(esp_ota_get_running_partition(),m))answer(m.size);
+        else answer(0);
+        return;
+    }
+    if(h.kind==FW_BEGIN&&e.length==sizeof(Manifest)){
+        Manifest m;memcpy(&m,e.tag,sizeof(m));
+        if(phase!=RECEIVING||memcmp(&stage.spec,&m,sizeof(m))){
+            if(!stage.begin(m)){updateError();answer(UINT32_MAX);return;}
+        }
+        phase=RECEIVING;otaId=h.id;timeoutOTA=millis()+900000;answer(stage.used);return;
+    }
+    if(phase!=RECEIVING||h.id!=otaId)return;
+    if(h.kind==FW_ABORT){updateError();return;}
+    if(h.kind==FW_WRITE){
+        if(h.seq==stage.used&&!stage.write(e.tag,e.length)){updateError();answer(UINT32_MAX);return;}
+        timeoutOTA=millis()+900000;percent=stage.used*100/stage.spec.size;
+        answer(stage.used);return;
+    }
+    if(h.kind==FW_COMMIT){
+        if(!stage.verify()||esp_ota_set_boot_partition(stage.dest)!=ESP_OK){
+            updateError();answer(UINT32_MAX);return;
+        }
+        phase=RESTARTING;answer(stage.used);resetAt=millis()+600;
+    }
+}
+void otaTick(){
+    int p=phase.load();
+    if(p==RECEIVING){if(due(timeoutOTA))updateError();return;}
+    if(p!=RELAY&&p!=WAIT_REBOOT&&p!=INSTALL)return;
+    if(cancelUpdate||due(timeoutOTA)){
+        if(p==RELAY)sendFrame(frame(FW_ABORT,otaId));
+        updateError();return;
+    }
+    if(!due(retryOTA))return;
+    if(p==INSTALL){
+        if(esp_ota_set_boot_partition(stage.dest)!=ESP_OK){updateError();return;}
+        percent=100;phase=RESTARTING;resetAt=millis()+1700;return;
+    }
+    Kind op=p==WAIT_REBOOT?FW_STATUS:!handshake?FW_BEGIN:offsetOTA==stage.spec.size?FW_COMMIT:FW_WRITE;
+    uint8_t buf[208];const void *data=nullptr;unsigned len=0;
+    if(op==FW_BEGIN||op==FW_STATUS){data=&stage.spec;len=sizeof(Manifest);}
+    if(op==FW_WRITE){
+        len=std::min(208u,unsigned(stage.spec.size-offsetOTA));data=buf;
+        if(esp_partition_read(stage.dest,offsetOTA,buf,len)!=ESP_OK){updateError();return;}
+    }
+    // Distinct reply IDs keep delayed begin/commit ACKs out of data and reboot checks.
+    const uint32_t token=op==FW_STATUS?UINT32_MAX:op==FW_BEGIN?UINT32_MAX-1:offsetOTA;
+    Header h=frame(op,otaId,token);
+    sendFrame(h,len,data);
+    uint32_t end=millis()+(op==FW_WRITE?145:1200);
+    Event ack{};
+    while(!due(end)){
+        if(!nextEvent(ack,pdMS_TO_TICKS(3)))continue;
+        auto &a=ack.h;
+        if(a.kind!=FW_REPLY||a.id!=otaId||a.seq!=token)continue;
+        if(a.count>stage.spec.size){updateError();return;}
+        if(op==FW_STATUS){
+            if(a.count!=stage.spec.size){updateError();return;}
+            percent=100;phase=(otaTarget&2)?INSTALL:COMPLETE;retryOTA=millis()+700;return;
+        }
+        handshake=true;offsetOTA=a.count;percent=offsetOTA*100/stage.spec.size;
+        if(op==FW_COMMIT){phase=WAIT_REBOOT;timeoutOTA=millis()+75000;retryOTA=millis()+8500;}
+        else timeoutOTA=millis()+900000;
+        return;
+    }
+    retryOTA=millis()+((op==FW_STATUS)?1600:80);
+    if(op==FW_COMMIT){
+        // A missing final ACK may mean the master already restarted. Ask it
+        // to verify its running image before changing the local boot slot.
+        phase=WAIT_REBOOT;timeoutOTA=millis()+75000;retryOTA=millis()+8500;
+    }else if(op==FW_WRITE)handshake=false;
+}

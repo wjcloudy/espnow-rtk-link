@@ -1,0 +1,35 @@
+nav{gap:3px}nav a{font-size:13px}#gps{padding-top:4px}#mapFrame{position:relative;height:53vh;min-height:300px;overflow:hidden;background:#112032;border-radius:12px;isolation:isolate}
+#mapView{touch-action:none;width:100%;height:100%;margin:0}#zoomControls{position:absolute;right:9px;top:10px;display:grid;gap:6px}#zoomControls button{font-size:19px;width:42px;background:#0b141ee8;box-shadow:0 1px 4px #0004}
+#scale{position:absolute;left:12px;bottom:13px;border-bottom:3px solid white;text-shadow:0 1px 3px black;color:white;font-size:11px}
+#fix{max-width:67%;text-align:right}#gps .row{margin:8px 0}#gps .flex,#gps .form{margin:10px 0}
+#gps small{font-size:12px}#gps .legend{gap:8px;font-size:11px}#spectrum{flex:1;height:7px;border-radius:4px;background:linear-gradient(90deg,#fc6073,#ffbb53,#cce855,#28eba7)}
+#gps select{max-width:100%;width:100%}#gps button{font-size:13px}
+#gps.only{position:fixed;z-index:10;inset:0;background:var(--bg);overflow-y:auto;padding:6px 10px 50px}
+#gps.only #mapFrame{height:72vh}
+#mapmessage{color:var(--amber);font-size:13px}#gps .bar{border:1px solid var(--line);border-radius:8px;padding:7px 10px;margin:8px 0}
+#gps .bar strong{font-size:20px}#gps .mapact{font-size:13px;padding:8px;min-height:36px}
+#gps summary{color:var(--sky);padding:12px 0}#gps details{border-top:1px solid var(--line);margin:10px 0 16px}
+@media(min-width:750px){#gps{grid-column:1/-1}}
+body.aligning{overflow:hidden}
+#alignPanel{position:fixed;inset:0;z-index:50;overflow-y:auto;overscroll-behavior:contain;padding:5px max(14px,calc((100vw - 680px)/2)) 40px;background:var(--bg)}
+#alignPanel input{display:block;width:100%;font-size:16px;background:#142231;border:1px solid #33485e}
+#alignPanel .row{margin:5px 0}#alignPanel #anchorTabs{margin:8px 0}
+#alignPanel p{margin:6px 0}#alignStatus{color:var(--mint);min-height:18px}
+#alignFrame{height:38vh;min-height:220px;background:#172536;border-radius:10px;overflow:hidden;position:relative;isolation:isolate}
+#alignCanvas{touch-action:none;width:100%;height:100%;margin:0}
+#alignTools{position:absolute;right:6px;top:6px;display:grid;gap:6px}
+#alignTools button{width:42px;background:#0b141eeb;font-size:18px;padding:3px}#alignTools #alignFit{font-size:13px}
+#gpsReadout:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:var(--card);border-radius:8px;color:var(--mint);font-size:13px}
+#gps [hidden]{display:none!important}#gps .form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#rangeBar{padding:4px 2px;scroll-margin-top:54px}#rangeBar div{flex:1}
+#rangeValue{font-size:19px;line-height:1.25;color:var(--amber)}
+#rangeBar small{font-size:11px}#setMaster{background:#493622;color:#ffcf93}
+#stationPanel{margin:10px 0;padding:5px 12px;border-radius:14px;background:var(--card);border:1px solid #475368}
+#stationPanel input{width:100%;font-size:16px;background:#0e1a27;border:1px solid #33485e}
+#masterStatus{color:var(--mint)}#sampleInfo{font-size:12px;color:var(--mint);margin:7px 0}
+#gps.only #mapFrame{height:65vh}
+@media(max-width:370px){#rangeBar{gap:5px}#rangeBar .mapact{font-size:12px;padding:6px}}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-content:center;gap:0 6px}
+header strong{grid-area:1/1;line-height:1.15}
+header .appVersion{grid-area:2/1;margin-left:37px;font-size:12px;line-height:1.4;color:var(--dim)}
+header #link{grid-area:1/2/3/3;max-width:38vw;text-align:center}

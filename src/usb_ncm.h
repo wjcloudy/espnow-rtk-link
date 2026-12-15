@@ -1,0 +1,114 @@
+#pragma once
+#if RANGE_USB_NCM
+#include <USB.h>
+#include <esp32-hal-tinyusb.h>
+#include <tusb.h>
+#include <device/usbd_pvt.h>
+#include <lwip/etharp.h>
+extern "C" {
+#include <dhcpserver/dhcpserver.h>
+}
+#if !CFG_TUD_NCM
+#error Select an Arduino core with TinyUSB CDC-NCM enabled
+#endif
+
+// One local Ethernet segment per board. Only the remote /24 uses the radio.
+namespace UsbLan {
+constexpr uint16_t frameSize=1514;
+struct Frame {uint16_t len;uint8_t bytes[frameSize];};
+static netif lan{};
+static dhcps_t* leases=nullptr;
+static QueueHandle_t frames=nullptr;
+static std::atomic<bool> pending{false};
+static char host[13];
+static uint8_t device[6];
+bool mounted(){return frames && tud_mounted();}
+
+uint16_t descriptor(uint8_t* out,uint8_t* itf){
+    uint8_t label=tinyusb_add_string_descriptor("RangePair Ethernet");
+    uint8_t mac=tinyusb_add_string_descriptor(host);
+    uint8_t io=tinyusb_get_free_duplex_endpoint();
+    uint8_t notify=tinyusb_get_free_in_endpoint();
+    if(!label||!mac||!io||!notify)return 0;
+    const uint8_t desc[]={TUD_CDC_NCM_DESCRIPTOR(*itf,label,mac,uint8_t(0x80|notify),
+        16,io,uint8_t(0x80|io),64,frameSize,16,0)};
+    static_assert(sizeof(desc)==TUD_CDC_NCM_DESC_LEN);
+    memcpy(out,desc,sizeof(desc));*itf+=2;
+    return sizeof(desc);
+}
+
+// lwIP owns this producer under the TCP/IP lock. Never retain its pbuf.
+err_t sendFrame(netif*,pbuf* packet){
+    if(!mounted()||packet->tot_len>frameSize)return ERR_IF;
+    static Frame copy;
+    copy.len=packet->tot_len;
+    if(pbuf_copy_partial(packet,copy.bytes,copy.len,0)!=copy.len)return ERR_BUF;
+    return xQueueSend(frames,&copy,0)==pdTRUE?ERR_OK:ERR_MEM;
+}
+// Run TinyUSB transfers on the device task, without blocking lwIP.
+void pump(void*){
+    static Frame frame;
+    if(tud_ready() && xQueuePeek(frames,&frame,0) &&
+       tud_network_can_xmit(frame.len) && xQueueReceive(frames,&frame,0))
+        tud_network_xmit(frame.bytes,frame.len);
+    pending=false;
+}
+void tick(){
+    if(!frames||pending||!uxQueueMessagesWaiting(frames))return;
+    if(!mounted()){xQueueReset(frames);return;}
+    pending=true;
+    usbd_defer_func(pump,nullptr,false);
+}
+err_t init(netif* n){
+    n->name[0]='u';n->name[1]='s';
+    n->hwaddr_len=6;memcpy(n->hwaddr,device,6);
+    n->mtu=1500;
+    n->flags=NETIF_FLAG_BROADCAST|NETIF_FLAG_ETHARP|NETIF_FLAG_ETHERNET;
+    n->output=etharp_output;n->linkoutput=sendFrame;
+    return ERR_OK;
+}
+bool begin(bool base,const uint8_t* sta){
+    memcpy(device,sta,6);device[0]|=2;device[5]^=0x80;
+    snprintf(host,sizeof(host),"%02X%02X%02X%02X%02X%02X",
+        device[0],sta[1],sta[2],sta[3],sta[4],sta[5]^0x40);
+    USB.productName(base?"RangePair Base Ethernet":"RangePair Rover Ethernet");
+    USB.serialNumber(host);
+    if(tinyusb_enable_interface(USB_INTERFACE_CUSTOM,TUD_CDC_NCM_DESC_LEN,descriptor)!=ESP_OK)return false;
+    frames=xQueueCreate(4,sizeof(Frame));
+    if(!frames)return false;
+    ip4_addr_t ip,mask,gw;
+    IP4_ADDR(&ip,192,168,(base?5:4),1);
+    IP4_ADDR(&mask,255,255,255,0);gw=ip; // Advertise this board as the route to the remote subnet.
+    LOCK_TCPIP_CORE();
+    bool added=netif_add(&lan,&ip,&mask,&gw,nullptr,init,tcpip_input)!=nullptr;
+    if(added){netif_set_up(&lan);netif_set_link_up(&lan);leases=dhcps_new();}
+    bool serving=leases&&dhcps_start(leases,&lan,ip)==ERR_OK;
+    UNLOCK_TCPIP_CORE();
+    if(serving&&USB.begin())return true;
+    LOCK_TCPIP_CORE();
+    if(serving)dhcps_stop(leases,&lan);
+    if(leases)dhcps_delete(leases);
+    if(added){netif_set_down(&lan);netif_remove(&lan);}
+    UNLOCK_TCPIP_CORE();
+    vQueueDelete(frames);frames=nullptr;return false;
+}
+}
+extern "C" uint16_t tud_network_xmit_cb(uint8_t* dst,void* ref,uint16_t size){
+    memcpy(dst,ref,size);return size;
+}
+extern "C" bool tud_network_recv_cb(const uint8_t* src,uint16_t size){
+    if(size>=14&&size<=UsbLan::frameSize){
+        pbuf* packet=pbuf_alloc(PBUF_RAW,size,PBUF_RAM);
+        if(packet && (pbuf_take(packet,src,size)!=ERR_OK ||
+           tcpip_input(packet,&UsbLan::lan)!=ERR_OK))pbuf_free(packet);
+    }
+    tud_network_recv_renew();
+    return true;
+}
+#else
+namespace UsbLan {
+inline bool mounted(){return false;}
+inline bool begin(bool,const uint8_t*){return false;}
+inline void tick(){}
+}
+#endif

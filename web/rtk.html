@@ -1,0 +1,388 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RTK corrections · RangePair</title>
+<style>/*THEME*/
+html,body{height:auto;overflow:auto;display:block}
+body{margin:0 auto;padding:18px;max-width:880px;box-sizing:border-box}
+#rtkBack{font-size:14px;font-weight:600}
+h1{font-size:26px;margin:24px 0 15px}
+.dash-box.compact{padding:18px;margin:0 0 15px}
+</style></head><body>
+<a id="rtkBack" href="/#radio">← RangePair</a>
+<h1>RTK corrections</h1>
+<!-- PANEL -->
+<div id="rtkPanel">
+<style>
+#rtkPanel{--rfg:var(--text,#e5edf6);--rsub:var(--text2,#adbdce);color:var(--rfg);font-size:15px;line-height:1.5}
+#rtkPanel .rtop{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#rtkPanel .rtop strong{font-size:16px;color:#27b693}
+#rtkPanel small,#rtkPanel p,#rtkPanel label,#rtkPanel dt{font-size:14px;color:var(--rsub)}
+#rtkPanel p{margin:12px 0 0}
+#rtkPanel h2{margin:0 0 13px;font-size:18px;letter-spacing:-.4px}
+#rtkPanel .rnums{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:13px;margin:22px 0 0}
+#rtkPanel .metric{display:flex;flex-direction:column;gap:4px}
+#rtkPanel .metric-label{color:var(--rsub);font-size:11px;text-transform:uppercase;letter-spacing:1px}
+#rtkPanel .metric-value{font-size:24px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
+#rtkPanel dl{display:grid;grid-template-columns:1fr auto;gap:8px;margin:10px 0}
+#rtkPanel dd{font-variant-numeric:tabular-nums;text-align:right;margin:0}
+#rtkPanel input,#rtkPanel select,#rtkPanel button{display:block;margin-top:6px;width:100%;min-height:45px;box-sizing:border-box;font-size:16px;border-radius:10px}
+#rtkPanel input,#rtkPanel select{padding:8px 12px;color:var(--rfg);background:var(--surface2,#0d1826);border:1px solid var(--border2,#38495a)}
+#rtkPanel button{margin:14px 0 0;background:var(--accent,#60debf);color:var(--bg,#09231f);font-weight:650;border:none}
+#rtkPanel button:disabled{opacity:.5}
+#rtkPanel label{display:block;margin-top:13px}
+#rtkPanel output{display:block;margin-top:10px;font-size:14px}
+#rtkPanel article{min-width:0}
+#rtkPanel .wiring{--edge:var(--border2,#33475d);--port:var(--surface2,#0d1928);--signal:#14ae88;--route:#449de5;margin:16px 0 2px}
+#rtkPanel .wiring{display:grid;grid-template-columns:minmax(0,1fr);--signal:#10a482;--route:#3289df}
+#rtkPanel .wiring[hidden],#rtkPanel #rOffline[hidden]{display:none}
+#rtkPanel .board{border-radius:13px;border:1px solid var(--edge);background:var(--port);padding:12px}
+#rtkPanel .boardHead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+#rtkPanel .boardHead b{font-size:17px;letter-spacing:-.3px}
+#rtkPanel .boardHead svg{height:21px;width:21px;fill:none;stroke:currentColor;stroke-width:1.6}
+#rtkPanel .board[data-on="1"] .boardHead svg{color:var(--signal)}
+#rtkPanel .boardHead span{font-size:13px;margin-left:auto;color:var(--rsub)}
+#rtkPanel .ports{display:grid;gap:12px;grid-template-columns:1fr 1fr;border-top:1px solid var(--edge);padding-top:10px}
+#rtkPanel .ports span,#rtkPanel .ports em{display:block;font-size:12px;color:var(--rsub);font-style:normal;overflow-wrap:anywhere}
+#rtkPanel .ports em{font-weight:600;font-variant-numeric:tabular-nums;color:var(--rfg)}
+#rtkPanel .portName{color:var(--rsub);font-size:10px;letter-spacing:1px;margin:8px 0 2px;font-weight:700;text-transform:uppercase}
+#rtkPanel .portName:first-child{margin-top:0}
+#rtkPanel .wires{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:135px}
+#rtkPanel .wire{display:flex;flex-direction:column;align-items:center;position:relative;color:var(--rsub);text-align:center;justify-content:center}
+#rtkPanel .wire:before,#rtkPanel .wire:after{content:"";width:2px;flex:1;background:currentColor;opacity:.5}
+#rtkPanel .wire[data-on="1"]{color:var(--signal)}
+#rtkPanel .wire.ip[data-on="1"]{color:var(--route)}
+#rtkPanel .wire b{font-weight:700;font-size:13px;padding-top:5px}
+#rtkPanel .wire span{display:block;font-size:11px;line-height:1.4;padding:2px 1px 5px;font-variant-numeric:tabular-nums}
+#rtkPanel .wire i{position:absolute;bottom:1px;width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(135deg)}
+#rtkPanel .wire i.rev{top:1px;bottom:auto;transform:rotate(-45deg)}
+#rtkPanel .wire[data-on="0"]:after,#rtkPanel .wire[data-on="0"]:before{background:repeating-linear-gradient(180deg,currentColor 0 4px,transparent 4px 8px)}
+#rtkPanel .wire[data-on="0"] i{display:none}
+#rtkPanel .wire[data-flow="1"]:before,#rtkPanel .wire[data-flow="1"]:after{opacity:1;background:repeating-linear-gradient(180deg,currentColor 0 8px,transparent 8px 12px);animation:rtkFlow .7s linear infinite}
+@keyframes rtkFlow{to{background-position:0 12px}}
+@media(min-width:760px){
+ #rtkPanel .wiring{grid-template-columns:1fr 170px 1fr}
+ #rtkPanel .wires{grid-template-columns:1fr;height:auto;grid-template-rows:repeat(3,1fr)}
+ #rtkPanel .wire{flex-direction:row}
+ #rtkPanel .wire:before,#rtkPanel .wire:after{width:auto;height:2px}
+ #rtkPanel .wire i{bottom:auto;right:1px;transform:rotate(45deg)}
+ #rtkPanel .wire i.rev{top:auto;left:1px;transform:rotate(-135deg)}
+ #rtkPanel .wire div{padding:0 6px}
+ #rtkPanel .wire[data-flow="1"]:before,#rtkPanel .wire[data-flow="1"]:after{background:repeating-linear-gradient(90deg,currentColor 0 8px,transparent 8px 12px);animation:rtkAcross .7s linear infinite}
+ #rtkPanel .wire[data-on="0"]:after,#rtkPanel .wire[data-on="0"]:before{background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 8px)}
+}
+@keyframes rtkAcross{to{background-position:12px 0}}
+@media(prefers-reduced-motion:reduce){#rtkPanel .wire{animation:none}#rtkPanel .wire:before,#rtkPanel .wire:after{animation:none!important}}
+#rtkPanel .uplinkPort{border-top:1px solid var(--edge);padding-top:8px;margin-top:10px;display:flex;gap:8px;align-items:center;min-width:0}
+#rtkPanel .uplinkPort svg{width:21px;height:21px;flex:none;stroke:var(--rsub);stroke-width:2;fill:none;stroke-linecap:round}
+#rtkPanel .uplinkPort[data-on="1"] svg{stroke:var(--signal)}
+#rtkPanel .uplinkPort div{min-width:0}
+#rtkPanel .uplinkPort span,#rtkPanel .uplinkPort b{display:block;overflow-wrap:anywhere;font-size:12px}
+#rtkPanel .uplinkPort span{color:var(--rsub)}
+#rtkPanel #rManage,#rtkPanel .wActions button{background:var(--surface3,#263c50);color:var(--rfg)}
+#rtkPanel .wActions{display:flex;gap:10px;flex-wrap:wrap}
+#rtkPanel .wActions button{flex:1 1 108px}
+#rtkPanel #rWifiBox[hidden],#rtkPanel #rMove[hidden]{display:none}
+#rtkPanel #rWifiBox{scroll-margin-top:115px}
+#rtkPanel #rWanInfo,#rtkPanel #rWanNote{overflow-wrap:anywhere}
+#rtkPanel #rForget{color:var(--red,#eb786e)}
+#rtkPanel.setup .rcols,#rtkPanel.setup .rnums,#rtkPanel.setup #rSummary,#rtkPanel.setup #rManage,#rtkPanel.setup .wiring,#rtkPanel.setup #rOffline{display:none}
+#rtkPanel #rOffline{font-size:14px;padding:15px 0;color:var(--rsub)}
+
+#rtkPanel .rcols{display:grid;gap:0 15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+</style>
+<article class="dash-box compact">
+<div class="rtop"><strong id="rStatus" role="status">Connecting…</strong><small id="rRadio"></small></div>
+<div id="rOffline">Waiting for live port data…</div>
+<div id="rDiagram" class="wiring" hidden aria-label="Base and rover connections">
+<div class="board" id="rBase">
+<div class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Base</b><span id="rBaseSignal"></span></div>
+<div class="ports"><div><div class="portName"><span id="rBasePin">RTCM in</span></div><em id="rInput"></em><span id="rInputBytes"></span>
+<div class="portName">Serial · 115200</div><em>Control console</em></div>
+<div id="rBaseNet"><div class="portName">Wi-Fi · Base</div><em>192.168.5.1</em><span id="rBaseCount"></span><div class="portName">TCP / UDP</div><em id="rBaseEcho"></em></div></div>
+<div class="uplinkPort" id="rWanPort"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8Q12 -1 22 8M5 12Q12 5 19 12M8 16Q12 12 16 16M12 20h.1"/></svg><div><b id="rWanTitle">Wi-Fi uplink</b><span id="rWanPath">Checking base…</span></div></div></div>
+<div class="wires">
+<div class="wire" id="rAir"><i class="rev"></i><div><b>ESP-NOW</b><span id="rAirText"></span></div><i></i></div>
+<div class="wire" id="rStream"><div><b>RTCM3</b><span id="rStreamText"></span></div><i></i></div>
+<div class="wire ip" id="rRoute"><i class="rev"></i><div><b>IP tunnel</b><span id="rRouteText"></span></div><i></i></div>
+</div>
+<div class="board" id="rRover">
+<div class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Rover</b><span id="rRoverSignal"></span></div>
+<div class="ports"><div><div class="portName"><span id="rRoverPin">RTCM out</span></div><em id="rOutput"></em><span id="rOutputBytes"></span>
+<div class="portName">Serial · 115200</div><em id="rUsb"></em></div>
+<div id="rRoverNet"><div class="portName">Wi-Fi · Rover</div><em>192.168.4.1</em><span id="rRoverCount"></span>
+<div class="portName">Network ports</div><em id="rRoverEcho"></em><span>80 · Dashboard</span><span id="rRtcmClient"></span></div></div></div>
+</div>
+<div class="rnums">
+<div class="metric"><span class="metric-label">Last RTCM</span><span class="metric-value" id="rAge">—</span></div>
+<div class="metric"><span class="metric-label">Rover · B/s</span><span class="metric-value" id="rRate">—</span></div>
+<div class="metric"><span class="metric-label">Message type</span><span class="metric-value" id="rType">—</span></div>
+<div class="metric"><span class="metric-label">MSM satellites</span><span class="metric-value" id="rSats">—</span></div>
+</div>
+<p id="rSummary"></p>
+<button id="rManage" aria-expanded="false" aria-controls="rWifiBox">Configure base Wi-Fi</button>
+<div id="rRecovery" hidden><p>Base recovery · RangePair-Base</p><p>The base was reset. Configure Wi-Fi here or finish with no uplink. If the rover uses a different channel, restore both boards to the same channel before starting a tunnel.</p>
+<button id="rFinish">Finish setup and restart</button></div>
+<div id="rWifiBox" hidden>
+<h2 style="margin-top:20px">Base Wi-Fi uplink</h2>
+<p id="rWanInfo"></p>
+<button id="rScan" disabled>Scan at the base</button>
+<p>Scanning briefly pauses radio traffic and corrections. Select a scan result to move both radios when joining. A saved network follows channel changes automatically. Moving briefly interrupts corrections, the hotspot and the tunnel.</p>
+<label>Networks seen by the base<select id="rAccess"><option value="">Select a network</option></select></label>
+<button id="rMove" hidden>Move both radios</button>
+<label>Network name<input id="rName" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="32"></label>
+<label>Password<input id="rKey" type="password" autocomplete="new-password" maxlength="63" placeholder="8–63 bytes"></label>
+<button id="rJoin" disabled>Join and save</button>
+<div class="wActions"><button id="rResume" disabled>Reconnect</button><button id="rPause" disabled>Pause</button><button id="rForget" disabled>Forget</button></div>
+<output id="rWanNote" aria-live="polite"></output>
+<p>Join saves one WPA personal network on the base after a successful connection. It retries automatically after a restart or signal loss. Pause keeps the saved network. Forget removes it.</p>
+<p>Use a trusted connection. The browser sends settings over local HTTP. Start the IP tunnel separately to share access with the rover.</p>
+<p>To reset one board, hold BOOT for 10 seconds while it is running, then release. Its saved settings and Wi-Fi profile are cleared. The base opens RangePair-Base at 192.168.5.1. The rover opens its normal hotspot at 192.168.4.1.</p>
+</div>
+</article>
+<div class="rcols">
+<div><article class="dash-box compact">
+<h2>Correction link</h2>
+<dl id="rStats"></dl>
+<p>Age measures time since the rover received a valid frame. Acknowledgement time includes the radio round trip and queue delay.</p>
+</article>
+<article class="dash-box compact">
+<h2>Network</h2><dl id="rIP"></dl>
+<button id="rToggle" disabled>IP tunnel</button><output id="rTunnelNote"></output>
+<p>RTCM runs independently. Stop the tunnel to free airtime for corrections. The rover LAN and GPS output stay available.</p>
+<p>Connect a raw TCP client to <b>192.168.4.1:2101</b> on the rover LAN. One read-only client can listen while the UART runs. No NTRIP login or mountpoint.</p>
+</article></div>
+<div><article class="dash-box compact">
+<h2>Pair settings</h2>
+<label>Base input · baud, 8N1<select id="rBaud"><option value="0">RTCM off</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option>460800</option><option>500000</option><option>921600</option><option>1000000</option></select></label>
+<label>Rover output · baud, 8N1<select id="rRb"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option>460800</option><option>500000</option><option>921600</option><option>1000000</option></select></label>
+<label>IP limit per direction · kbit/s<input id="rLimit" type="number" inputmode="numeric" min="0" max="2000" value="0"></label>
+<p>0 leaves IP traffic uncapped. A busy base offers one IP fragment after four correction fragments. The queue holds eight frames and expires them after 1.5 seconds. The base reads RTCM3 on the base RX pin. Use a shared ground and 3.3 V logic. UART speed can exceed link capacity. Send only the RTCM messages you need.</p>
+<button id="rSave" disabled>Save on both boards</button><output id="rSaved"></output>
+</article>
+<article class="dash-box compact">
+<h2>Rover output</h2>
+<label>Destination<select id="rIo"><option value="1">GPS COM2 + TCP</option><option value="0">TCP only</option><option value="2">USB ↔ GPS + RTCM + TCP</option></select></label>
+<p>Wire rover TX to GPS RX. For USB injection, also wire GPS TX to rover RX. The serial bridge runs at 115200. Keep GPS replies below that rate. Injection takes over the USB console until you switch back or restart.</p>
+<button id="rApply" disabled>Apply output</button><output id="rApplied"></output>
+</article></div></div></div>
+<!-- END PANEL -->
+<script>
+/* RTK SCRIPT */
+(()=>{
+const get=id=>document.getElementById('r'+id),set=(id,t)=>get(id).textContent=t;
+const app=typeof Phone!=='undefined',panel=get('tkPanel');
+let dirty=false,dirtyOut=false,latest=null,want=null,desired=-1,until=0,outUntil=0;
+const label=x=>['TCP only','GPS COM2 + TCP','USB injection + TCP'][x];
+function rows(id,items){
+ const dl=get(id);dl.replaceChildren();
+ for(const [key,val] of items){
+  const dt=document.createElement('dt'),dd=document.createElement('dd');
+  dt.textContent=key;dd.textContent=val;dl.append(dt,dd);
+ }
+}
+let prev,tunnelWant=null,tunnelUntil=0;
+function diagram(s){
+ const on=(id,state,flow=false)=>{get(id).dataset.on=state?'1':'0';get(id).dataset.flow=state&&flow?'1':'0'};
+ const joined=!!s.paired,ip=joined&&s.baseIP&&s.roverIP,
+   fresh=s.sync&&s.baud&&s.age>=0&&s.age<=3000,sim=s.sim>0;
+ get('Offline').hidden=true;get('Diagram').hidden=false;
+ on('Base',joined);on('Rover',true);
+ set('BaseSignal',joined&&s.baseRSSI?s.baseRSSI+' dBm':'No telemetry');
+ set('RoverSignal',joined&&s.roverRSSI?s.roverRSSI+' dBm':'Local');
+ set('Input',!joined?'Unknown':!s.sync?'Syncing…':s.baud?s.baud+' baud':'Off');
+ set('InputBytes',joined&&s.baud?s.inBps+' B/s valid':'GNSS → base');
+ set('Output',s.baud&&s.io?s.roverBaud+' baud':'Off');
+ set('OutputBytes',s.baud&&s.io?s.uartFrames+' to GPS':'Rover → GNSS');
+ const rx=s.roverRx||16,tx=s.roverTx||17;
+ set('BasePin',joined?'UART · RX'+(s.baseRx||16):'RTCM in');
+ set('RoverPin','UART · TX'+tx);
+ set('Usb',s.io===2?'GPS ↔ RX'+rx+'/TX'+tx:'Control console');
+ on('Air',joined);set('AirText',!s.enc?'Encryption off':joined?s.mode.toUpperCase()+' · CH '+s.ch:'Offline');
+ on('Stream',joined&&(fresh||sim),prev&&(prev.output!==s.output||prev.testOut!==s.testOut));
+ set('StreamText',!joined?'Unavailable':sim?'Test · '+s.testOut+' received':!s.baud?'Off':fresh?s.outBps+' B/s':s.age<0?'Waiting':'Stale');
+ on('Route',ip,prev&&(prev.ipTx!==s.ipTx||prev.ipRx!==s.ipRx));
+ set('RouteText',ip?s.ipTx+' ↑ '+s.ipRx+' ↓':s.tunnel?'Checking':'Off');
+ function ap(role,known,active,n,tunnel){
+  const usb=role==='Base'?s.baseUsb:s.roverUsb;
+  document.getElementById('r'+role+'Net').querySelector('.portName').textContent=
+   (known?(usb?'USB Ethernet':'Wi-Fi'):'LAN')+' · '+role;
+  on(role+'Net',known&&(usb?usb===2:active));
+  set(role+'Count',!known?'Unknown':usb?(usb===2?'USB connected':'Awaiting USB host'):active?n+' client'+(n===1?'':'s'):'Off');
+  set(role+'Echo',!known?'5090 · unknown':tunnel?'5090 · echo':'5090 · off');
+ }
+ ap('Base',joined,s.baseAP,s.baseClients,s.baseIP);ap('Rover',true,s.roverAP,s.roverClients,s.roverIP);
+ set('RtcmClient','2101 · '+(!s.baud||(!s.roverAP&&!s.roverUsb)||!s.enc?'off':s.tcp?'connected':'listening'));
+ prev=s;
+}
+const utf8=new TextEncoder(),toHex=t=>Array.from(utf8.encode(t),v=>v.toString(16).padStart(2,'0')).join('');
+const fromHex=t=>new TextDecoder().decode(Uint8Array.from((t||'').match(/../g)||[],x=>parseInt(x,16)));
+let scanKey='',choice=null,waitingWifi=0,scanStart=-1,scanWait=false;
+const reasons=['','Stop the tunnel and wait for other operations.','Network not found on this channel.','Join or scan failed. Check the password and signal.','Use a different subnet from 192.168.4.x and 192.168.5.x.','Could not save the profile.','Channel move failed. Check that both boards are in range and idle.','No reply from the base.','Requires a supported personal Wi-Fi network.'];
+function refreshWan(s){
+ const live=!!s?.wan&&!!(s?.paired||s?.setup),online=live&&s.wState===3,name=live?fromHex(s.wName):'';
+ const state=!live?'Unavailable':['Off','Searching','Joining','Connected','Paused','Retry scheduled'][s.wState];
+ get('WanPort').dataset.on=online?'1':'0';
+ set('WanTitle','Uplink · '+state+(name?' · '+name:''));
+ set('WanPath',online?s.wIP+' · '+s.wRSSI+' dBm · '+(s.wShare?'Shared':'Base only'):!live?'Waiting for encrypted telemetry':s.wAuto?'Auto reconnect on':s.wSaved?'Saved profile':'No saved network');
+ if(scanWait&&live&&s.wScan!==scanStart&&s.wRows.length===s.wTotal){
+  scanWait=false;waitingWifi=0;set('WanNote',s.wResult?reasons[s.wResult]:s.wTotal+' networks found.');
+ }
+ if(waitingWifi&&Date.now()>waitingWifi){
+  if(scanWait)set('WanNote','Scan unconfirmed. Try again.');
+  waitingWifi=0;scanWait=false;
+ }
+ const block=!live||s.tunnel||s.wPending||waitingWifi>0||!s.enc;
+ const working=live&&[1,2].includes(s.wState);
+ set('WanInfo',!live?'Connect to both v6.5 boards with encryption enabled.':s.tunnel?'Stop the IP tunnel to change Wi-Fi.':s.wPending||scanWait?'Waiting for the base…':state+(name?' · '+name:'')+' · CH '+s.ch+(s.wResult?' · '+reasons[s.wResult]:''));
+ const key=JSON.stringify(live?s.wRows:[]);
+ if(key!==scanKey){
+  scanKey=key;const list=get('Access'),was=list.value;
+  list.replaceChildren(new Option('Select or enter a network',''));
+  if(live)for(const row of s.wRows){
+   const [hex,ch,rssi,personal]=row;
+   const opt=new Option(fromHex(hex)+' · CH '+ch+' · '+rssi+' dBm'+(personal?'':' · unsupported'),hex+':'+ch);
+   opt.disabled=!personal||ch>11;opt.row=row;list.add(opt);
+  }
+  if(Array.from(list.options).some(o=>o.value===was))list.value=was;
+ }
+ const move=!!(live&&choice&&choice[1]!==s.ch);
+ get('Move').hidden=!move;
+ if(move)set('Move',(s.setup?'Set base to channel ':'Move pair to channel ')+choice[1]);
+ get('Move').disabled=block||working||online||!!s?.wAuto;
+ if(move&&!s.setup)set('WanInfo','Joining will move both radios to channel '+choice[1]+'.');
+ get('Scan').disabled=get('Access').disabled=!!(block||working);
+ get('Join').disabled=!!(block||working||(move&&s.setup));
+ set('Join',move&&!s.setup?'Move, join and save':'Join and save');
+ get('Resume').disabled=!!(block||working||online||!s?.wSaved);
+ get('Pause').disabled=!!(block||(!s?.wAuto&&!working));
+ get('Forget').disabled=!!(block||!s?.wSaved);
+}
+get('Manage').onclick=()=>{
+ const box=get('WifiBox');box.hidden=!box.hidden;
+ get('Manage').setAttribute('aria-expanded',String(!box.hidden));
+ set('Manage',box.hidden?'Configure base Wi-Fi':'Close Wi-Fi settings');
+ if(box.hidden)get('Key').value='';else box.scrollIntoView({block:'start'});
+};
+get('Access').onchange=()=>{
+ choice=get('Access').selectedOptions[0].row||null;
+ get('Name').value=choice?fromHex(choice[0]):'';get('Key').value='';
+ set('WanNote','');refreshWan(latest);
+};
+get('Name').oninput=()=>{choice=null;get('Access').value='';refreshWan(latest)};
+async function wifiDo(action){
+ if(!latest?.wan||latest.tunnel)return;
+ const scan=action==='scan';
+ if(scan&&!confirm('Scan at the base? ESP-NOW and RTCM may pause for a few seconds.'))return;
+ if(action==='forget'&&!confirm('Remove the saved Wi-Fi network and password from the base?'))return;
+ if(action==='join'){
+  const name=toHex(get('Name').value),pass=toHex(get('Key').value);
+  if(!name||name.length>64||pass.length<16||pass.length>126||get('Name').value.includes(String.fromCharCode(0))){
+   set('WanNote','Enter a network name of 1–32 bytes and a password of 8–63 bytes.');return;
+  }
+  if(latest.wSaved&&!confirm('Replace the saved network after a successful connection?'))return;
+  const target=choice?choice[1]:latest.ch;
+  if(target!==latest.ch&&!confirm('Move both radios from channel '+latest.ch+' to '+target+' and join? The rover hotspot will restart and corrections will pause. Both radios will follow future channel changes.'))return;
+  action+=' '+target+' '+name+' '+pass;get('Key').value='';
+ }
+ scanWait=scan;scanStart=latest.wScan;waitingWifi=Date.now()+(scan?14000:2200);
+ set('WanNote',scan?'Scanning…':'Request sent. Check the live status above.');refreshWan(latest);
+ try{await request('wifi '+action)}catch(e){waitingWifi=0;scanWait=false;set('WanNote','Request failed. Check the rover and firmware version.')}
+}
+for(const id of ['Join','Pause','Resume','Forget','Scan'])get(id).onclick=()=>wifiDo(id.toLowerCase());
+get('Finish').onclick=async()=>{
+ if(!confirm('Close the recovery hotspot and restart the base?'))return;
+ try{await request('finish');set('Finish','Restarting…')}catch(e){set('WanNote','Reconnect and check the base.')}
+};
+get('Move').onclick=async()=>{
+ if(latest?.setup){
+  if(!choice||!confirm('Change only the base channel to '+choice[1]+' and restart the recovery hotspot?'))return;
+  try{await request('localch '+choice[1]);set('WanNote','Rejoin RangePair-Base after restart.')}catch(e){set('WanNote','Check the base connection.')}
+  return;
+ }
+ if(!choice||!latest||!confirm('Move both radios to channel '+choice[1]+' and save? Rejoin the rover hotspot after it restarts.'))return;
+ const body='9 '+choice[1]+' 1 0 0';
+ try{
+  if(app){if(!Phone.command(body))throw Error()}
+  else if(!(await fetch('/cmd',{method:'POST',headers:{'X-RangePair':'1'},body})).ok)throw Error();
+  set('WanNote','Waiting for channel confirmation. Reconnect to the rover if needed.');
+ }catch(e){set('WanNote','Channel request failed.')}
+};
+function render(s){
+ if(!s||!('uartFrames' in s))throw Error('Install v6.5 on the rover');
+ latest=s;diagram(s);refreshWan(s);
+ if(s.setup){
+  panel.classList.add('setup');get('Recovery').hidden=get('WifiBox').hidden=false;
+  document.querySelector('h1').textContent='Base recovery';
+  if(get('tkBack'))get('tkBack').hidden=true;
+  set('Status',get('WanTitle').textContent);
+  get('Finish').disabled=!!s.wPending||s.wState===1||s.wState===2||waitingWifi>Date.now();
+  return;
+ }
+ if(tunnelWant!==null&&(s.tunnel===tunnelWant||Date.now()>tunnelUntil)){
+   set('TunnelNote',s.tunnel===tunnelWant?'Confirmed.':'Check the link and retry.');tunnelWant=null;
+ }
+ set('Toggle',s.tunnel?'Stop IP tunnel':'Start IP tunnel');
+ get('Toggle').disabled=tunnelWant!==null||!s.enc||(!s.paired&&!s.tunnel);
+ set('Status',!s.enc?'Encryption required':!s.paired?'Waiting for base':s.pending?'Saving…':!s.sync?'Synchronising':!s.baud?'RTCM off':s.age<0?'Waiting for RTCM':s.age>3000?'Corrections stale':'Receiving RTCM');
+ get('Status').style.color=s.sync&&s.baud&&s.age>=0&&s.age<=3000?'#23b88d':'var(--rfg)';
+ set('Radio',s.mode.toUpperCase()+' · CH '+s.ch+' · IP '+(s.tunnel?'on':'off'));
+ set('Age',s.age<0?'—':(s.age/1000).toFixed(1)+' s');set('Type',s.type||'—');set('Sats',s.sats<0?'—':s.sats);set('Rate',s.outBps);
+ set('Summary',(s.baud?s.baud+' → '+s.roverBaud+' baud':'Serial off')+' · '+label(s.io)+' · '+(s.limit?s.limit+' kbit/s IP limit':'IP uncapped'));
+ rows('Stats',[['Base / rover frames',(s.paired?s.input:'—')+' / '+s.output],['UART frames',s.uartFrames],['Base queue',s.paired?s.queue+' / 8':'—'],['Invalid / dropped',s.bad+' / '+s.drop],['Radio retries',s.retries],['Last acknowledgement',s.acks?s.rtt+' ms':'—'],['USB → GPS bytes',s.hostBytes],['GPS → USB bytes',s.gpsBytes],['Setup errors',s.errors],['Test frames in / out',s.testIn+' / '+s.testOut]]);
+ rows('IP',[['RTCM client',s.tcp?'Connected':s.baud?'Listening':'Off'],['TCP frames / errors',s.netFrames+' / '+s.netDrop],['IP sent / received',s.ipTx+' / '+s.ipRx],['IP drops',s.ipDrop]]);
+ if(want&&s.sync&&!s.pending&&s.baud===want[0]&&s.limit===want[1]&&s.roverBaud===want[2]){want=null;dirty=false;set('Saved','Confirmed on both boards.')}
+ if(want&&Date.now()>until){want=null;set('Saved','No confirmation. Check the base and retry.')}
+ if(desired===s.io){desired=-1;dirtyOut=false;set('Applied',s.io===2?'Active until restart.':'Output saved.')}
+ if(desired>=0&&Date.now()>outUntil){desired=-1;set('Applied','Output unchanged. Enable RTCM and check the link.')}
+ if(!dirty){get('Baud').value=s.baud;get('Rb').value=s.roverBaud||115200;get('Limit').value=s.limit}
+ if(!dirtyOut)get('Io').value=s.io;
+ get('Save').disabled=!s.paired||!!s.pending||!!want;
+ get('Apply').disabled=desired>=0||!s.enc;
+}
+async function request(body){
+ if(app){
+  if(body){if(!Phone.rtkSet(body))throw Error('Check Wi-Fi, USB or the installed app version');return}
+  const raw=Phone.rtkState();if(!raw)throw Error('Waiting for rover');return JSON.parse(raw);
+ }
+ const resp=await fetch(body?'/rtk':'/rtk/state',body?{method:'POST',body,headers:{'X-RangePair':'1'}}:{cache:'no-store'});
+ if(!resp.ok)throw Error('Rover unavailable');
+ if(!body)return resp.json();
+}
+get('Baud').onchange=get('Rb').onchange=get('Limit').oninput=()=>{dirty=true;set('Saved','')};
+get('Io').onchange=()=>{dirtyOut=true;set('Applied','')};
+get('Toggle').onclick=async()=>{
+ if(!latest||(!latest.tunnel&&!confirm('Connect both local networks over the encrypted IP tunnel?')))return;
+ tunnelWant=latest.tunnel?0:1;tunnelUntil=Date.now()+15000;get('Toggle').disabled=true;set('TunnelNote','Waiting for radios…');
+ const body='13 '+tunnelWant+' 0 0 0';
+ try{
+   if(app){if(!Phone.command(body))throw Error()}
+   else if(!(await fetch('/cmd',{method:'POST',headers:{'X-RangePair':'1'},body})).ok)throw Error();
+ }catch(e){tunnelWant=null;set('TunnelNote','Command failed. Check the rover.')}
+};
+get('Save').onclick=async()=>{
+ const b=+get('Baud').value,k=+get('Limit').value;
+ if(!get('Limit').value||!Number.isInteger(k)||k<0||k>2000){set('Saved','Enter 0 to 2000 kbit/s.');return}
+ const rb=b?+get('Rb').value:0;want=[b,k,rb];until=Date.now()+10000;get('Save').disabled=true;set('Saved','Waiting for confirmation…');
+ try{await request(b+' '+k+' '+rb)}catch(e){want=null;set('Saved',e.message)}
+};
+get('Apply').onclick=async()=>{
+ const io=+get('Io').value;
+ if(io===2&&(!latest?.baud||!latest.sync)){set('Applied','Enable RTCM on both boards first.');return}
+ if(io===2&&!confirm('Take over the rover USB port for GPS data? Disconnect any serial console first. Use Wi-Fi or restart to leave this mode.'))return;
+ desired=io;outUntil=Date.now()+4500;get('Apply').disabled=true;set('Applied','Applying…');
+ try{await request('output '+io)}catch(e){desired=-1;set('Applied',e.message)}
+};
+async function poll(){
+ if(!document.hidden&&panel.getClientRects().length){
+  try{render(await request())}catch(e){
+   get('Diagram').hidden=true;get('Offline').hidden=false;latest=prev=null;refreshWan(null);
+   set('Status',e.message);get('Status').style.color='var(--rfg)';get('Toggle').disabled=get('Save').disabled=get('Apply').disabled=true;
+   ['Rate','Age','Radio','Type','Sats','Summary','Stats','IP'].forEach(id=>set(id,'—'));
+  }
+ }
+ setTimeout(poll,800);
+}
+poll();
+})();
+/* END SCRIPT */
+</script></body></html>

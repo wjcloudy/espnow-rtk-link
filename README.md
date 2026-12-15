@@ -1,0 +1,132 @@
+# ESP-NOW RTK Link
+
+RangePair 6.6 carries RTCM3 corrections and an optional routed IPv4 tunnel over an encrypted ESP-NOW link. Each image selects its role by the provisioned station MAC. Both ends must share pairing material. The clients retain range pings, walk logging, signal mapping, PWM brightness, LR250/LR500 and radio controls.
+
+## Private builds
+
+This repository contains source templates. Provision your own boards before flashing. Never publish a generated app, QR code, firmware image, signing key, map or survey. The firmware and companion packages contain credentials specific to the pair. The sample MACs are synthetic. The device SSID and password are generated locally.
+
+The rover uses plain HTTP on a trusted network. A matching IP address alone cannot establish device identity. Check that you are on your own rover network before entering Wi-Fi credentials or installing updates. Prefer a direct USB cable when other networks use the same address range. Only allow trusted clients on either local network.
+
+## Choose a PlatformIO target
+
+| Environment | Board | GNSS RX / TX | BOOT | Local network |
+| --- | --- | --- | --- | --- |
+| range (default) | ESP32-WROOM-32U DevKitC | 16 / 17 | 0 | Wi-Fi |
+| c3 | ESP32-C3-DevKitM-1 | 4 / 5 on UART1 | 9 | Wi-Fi |
+| s3 | ESP32-S3-DevKitC-1, 8 MB | 16 / 17 | 0 | Wi-Fi |
+| s3-usb | Same S3 | 16 / 17 | 0 | USB Ethernet |
+| s3-n16r8 | ESP32-S3, 16 MB QIO flash and 8 MB octal PSRAM | 16 / 17 | 0 | Wi-Fi |
+| s3-n16r8-usb | Same N16R8 | 16 / 17 | 0 | USB Ethernet |
+
+For an N16R8 with two USB sockets, flash through the UART bridge and attach the host to the native USB OTG port for networking. Check the module marking, wiring and USB data cable. GPIO19/20 carry native USB. Use the separate UART bridge at 115200 for the console or temporary GPS injection. The USB targets default to CDC-NCM Ethernet on either end. The console commands **lan wifi** and **lan usb** save the local network selection and restart the board. Stop the tunnel first. BOOT reset selects Wi-Fi recovery. The external GPIO2 LED must leave boot straps at valid levels.
+
+A board uses one local interface at a time. The other end can use either transport. The base can still join upstream Wi-Fi. CDC-NCM requires host driver support. The rover serves DHCP and the dashboard at [192.168.4.1](http://192.168.4.1/). The base serves DHCP at 192.168.5.1. Use separate hosts to test the link. Start the tunnel and check TCP/UDP port 5090 on the opposite board. A host with another default gateway may need a route for the opposite /24 via its local board. USB connected indicates enumeration only. Verify the DHCP lease and bidirectional traffic separately. The native device implementation needs physical testing on each hardware and OS combination.
+
+## Channel following
+
+The [S3 Wi-Fi driver](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/wifi-driver/overview.html) shares one home channel across station and AP. ESP-NOW must use that channel too. Native USB frees airtime on the local network but adds no second radio.
+
+Select a personal network in the scan list and choose **Move, join and save**. The dialog names the old and new channels. Cancelling leaves the radios alone. Typed names use the current channel. Base recovery remains a local operation. Save the same channel on the rover before leaving recovery.
+
+On loss of the saved network, the base first checks the current channel. If missing, it scans more widely and selects a supported matching SSID on channels 1–11. It pauses an active tunnel for a move and requests it again afterwards. Radio service and corrections may pause and existing TCP sessions may need reconnecting. The rover must agree before retuning. If the new link fails, both return to the old channel or resolve an interrupted commit using the saved channel pair. If association fails after a move, the base tries to move both back and keeps the previous credentials. A walk, update, busy radio or unreachable peer can delay the move. **Pause** disables automatic reconnect and following. A network that moves exclusively to channel 12 or 13 requires changing the router to a supported channel.
+
+## Configure the base from either end
+
+1. Join the rover hotspot and open [the configuration page](http://192.168.4.1/rtk), or open **Menu → RTK & Wi-Fi uplink** on Android. In Windows connect the master over USB and open **Tunnel + OTA → Wi-Fi uplink**.
+2. Stop the IP tunnel. Select **Configure base Wi-Fi → Scan at the base**. A manual scan briefly interrupts corrections and pings. The master reports up to 12 SSID and channel combinations. Results expire after two minutes. Use a visible personal Wi-Fi network on a usable channel. The pair supports channels 1–11.
+3. Choose the desired scan result. If its channel differs, confirm the pair move when joining. Reconnect after the hotspot restarts. Use an upstream subnet that does not overlap 192.168.4.0/24 or 192.168.5.0/24.
+4. Enter the password and select **Join and save**. The master checks the network and local address before replacing its single saved profile. The diagram reports association, IP, RSSI and sharing status. Association alone does not guarantee internet access. Automatic retries back off up to 60 seconds. **Pause** persists across reboot, **Reconnect** re-enables retries, and **Forget** clears the stored profile. Pause the uplink for direct Wi-Fi OTA and client tests.
+5. Start the encrypted tunnel to provide outbound IPv4 access through the base. The base AP is separate from its upstream station. Turning the tunnel off leaves the upstream station connected. While the uplink is unavailable the two local networks can still communicate. The master uses IPv4 address translation. Unsolicited connections from a home LAN to rover clients are not provided.
+6. Join the rover hotspot, keep the phone on Wi-Fi despite any no-internet prompt, then run **Tunnel → Check both IPs** and the echo tests. To test forwarding separately, open a known service by its numeric home LAN address. If Android chooses mobile data, temporarily disable it for this check. Confirm the service allows LAN clients.
+
+Credentials travel over the local USB connection or local HTTP on the password-protected hotspot, then over the paired encrypted and authenticated radio link. Use trusted clients. SSIDs may be visible in diagnostics. The password is never included in telemetry. The base uses the ESP32 Preferences namespace in NVS. The standard build does not enable flash encryption. Keep physical access controlled. The Windows join QR is generated locally at build time from the provisioned pair settings. Never deploy old binaries to a newly provisioned pair.
+
+## Reset and recovery
+
+Hold BOOT on a running board for 10 seconds and release after the LED starts flashing. Do this while idle. The action clears that board's application settings, restarts it and clears its in-memory logs. It keeps the installed firmware, paired identity, hotspot password and signing identity. Android maps and files are on the phone. To completely reset both ends, reset the base first and then the rover. A rover can receive current settings again from a running base.
+
+* Rover reset restores the normal hotspot and [dashboard](http://192.168.4.1/). In Wi-Fi mode a short 2–5 second hold and release toggles Wi-Fi while the tunnel is off. A 5–10 second hold cancels the short action.
+* Base reset opens **RangePair-Base** with the existing hotspot password and [base recovery](http://192.168.5.1/). Use the Wi-Fi controls, then choose **Finish setup and restart**, or hold BOOT for two seconds and release. Recovery mode persists until exited. Changing channel in recovery applies only to the base. Resetting both boards restores channel 6, encrypted radio, default ping and RTCM off. To enter and exit recovery without clearing settings use the base USB console commands **wifi setup** and **wifi finish** with the tunnel off.
+* Android **Menu → Display → Keep screen on** remembers its choice. The flag only applies while the app is visible.
+
+## Connect the receivers
+
+The wiring below applies to WROOM and S3. Substitute the UART1 pins above on C3.
+
+Use a 3.3 V UART and a common ground at each end. Check the receiver's actual COM2 voltage and pinout before wiring. Attach antennas before powering the radios.
+
+| End | ESP32 | Connect to |
+| --- | --- | --- |
+| Base | GPIO16, UART2 RX | GNSS TX with RTCM3 enabled |
+| Rover | GPIO17, UART2 TX | GNSS COM2 RX configured for RTCM3 |
+| Rover, optional | GPIO16, UART2 RX | GNSS COM2 TX for USB replies |
+| Both | GPIO2 | Optional external LED with series resistor |
+
+Open the rover hotspot dashboard at [192.168.4.1/rtk](http://192.168.4.1/rtk), or use **Menu → RTK corrections** in Android. Windows users can connect the base by USB and open **Tunnel + OTA → RTK corrections**. Select the base and rover baud rates separately and save. The base stores the pair settings and advertises them to the rover, which confirms and saves the applied values. RTCM starts off. Rates range from 9600 through 1000000 baud, 8N1. A fast UART can overwhelm the radio. Filter the base output to the required corrections.
+
+### Rover destinations
+
+* **GPS COM2 + TCP** sends validated frames to GPIO17. This is the default destination.
+* **TCP only** suppresses GPS output. A single read-only raw TCP client can connect to 192.168.4.1 port 2101 on the local rover hotspot in any enabled mode. No NTRIP or internet connection is needed. A slow client may be disconnected.
+* **USB ↔ GPS + RTCM + TCP** is a temporary two-way serial bridge. Close the rover serial console and select it over Wi-Fi. USB stays at 115200. The rover inserts complete corrections after an 8 ms pause in host input. This is a byte-stream bridge. Leave gaps between commands, avoid uninterrupted host transfers and keep GPS replies within USB capacity. Heavy traffic can lose bytes. Return to a different output over Wi-Fi or reboot to restore the console. USB dashboard polling and GPS injection cannot share the rover USB port.
+
+### Radio scheduling and diagnostics
+
+The live diagram shows the two endpoints, ESP-NOW signal, the one-way correction stream and the two-way IP route. Active status reflects reported state. A UART frame count measures writes to the driver. It cannot establish that a GPS accepted an update or achieved RTK fix.
+
+* Correction input has a 16 KiB UART driver buffer. The base queues eight complete frames. Overflow replaces the oldest. The rover has a four-frame output queue and a 4 KiB UART TX buffer. Frames older than 1.5 seconds are discarded before dispatch. Age on the rover page measures time since local CRC validation, independent of GNSS epoch time.
+* The decoder checks sync, reserved bits, length and CRC-24Q. Frames up to 1029 bytes travel in signed fragments carrying up to 212 RTCM bytes. The rover verifies the assembled frame again. The acknowledgement timer includes queueing and return transit. Acknowledgements cover reassembly, not physical serial delivery.
+* Under sustained correction load the base offers the IP queue one send after four correction fragments. Idle correction slots are available to IP. This policy assigns opportunities, with no guaranteed bandwidth ratio. Each direction has its own six-datagram IP queue. The optional IP limit paces 208-byte slices per direction, including small packets at a full slot cost. Zero disables the cap. Return traffic, acknowledgements, radio retransmissions and both Wi-Fi APs share the same channel.
+* Start or stop routing under **Network** or **Tunnel**. The base AP is 192.168.5.1 and the rover AP is 192.168.4.1. TCP/UDP echo runs on port 5090 while routing. The local rover dashboard uses port 80. The tunnel joins the two LANs. Use trusted clients and keep the pair password private. Turning off ESP-NOW encryption suspends corrections and routing. Raw benchmarks require RTCM and the tunnel off. Firmware updates interrupt radio service.
+* Counters are per boot. The base and rover can restart independently. Compare deltas across a test window. Simulation counters are separate from real data. The drop count covers local queue, transmit and assembly failures. Check both frame totals too.
+
+## CI and verification
+
+GitHub Actions runs native C++ tests with AddressSanitizer and UndefinedBehaviorSanitizer, checks the dashboard and Android scripts, then checks all six firmware profiles in independent jobs. Each job creates disposable test credentials. It checks signature verification, wrong target rejection and tampering. It publishes no firmware, credentials or keys. Run the host tests on Linux with the commands in .github/workflows/ci.yml. The simulated uplink test uses the production scheduler with fake time, station, storage and peer responses.
+
+## Provision a new pair
+
+Use Python 3.10+, cryptography, PlatformIO and the pinned pioarduino platform. Run from the project root. Replace example addresses with actual station MACs and replace BASE_PORT and ROVER_PORT with the actual serial ports.
+
+```text
+python -m pip install cryptography platformio reportlab
+python tools/provision.py --base 02:00:00:00:01:01 --rover 02:00:00:00:01:02 --key ../pair-signing.pem
+python tools/embed.py
+pio run
+pio run -t upload --upload-port BASE_PORT
+pio run -t upload --upload-port ROVER_PORT
+python tools/sign_update.py --key ../pair-signing.pem --image .pio/build/range/firmware.bin
+python tools/sign_update.py
+python tools/clients.py
+```
+
+For other boards, specify the environment on both build and upload, for example `pio run -e s3-n16r8-usb` and `pio run -e s3-n16r8-usb -t upload --upload-port BASE_PORT`. Sign with `--target s3-n16r8-usb --image .pio/build/s3-n16r8-usb/firmware.bin` and the matching key. To verify, supply just the target. A target-specific signature prevents installing a different flash layout or USB variant. Use wired flashing for mixed-target pairs and for changing profiles. The bundled Android and Windows updater assets are for the original range target. Protect the private signing key and all pair-specific packages.
+
+Keep the PEM and the generated src/pair_config.h and src/update_key.h private and backed up. For an existing pair restore its two headers and signing key instead of provisioning. The rover SSID and shared hotspot password are in pair_config.h. Signed releases and staged apps live in ignored dist/. Treat all firmware images and staged apps as confidential. Bump RELEASE_ID, reported revision and companion versions for a subsequent release. Rerun embed.py after changing the web UI.
+
+On Windows run dist/clients/desktop/build.cmd with .NET Framework 4. For Android use the staged android/build.ps1 with -Sdk and -Keystore, a JDK on PATH, Android platform 35 and build tools 35.0.0. Supply RANGEPAIR_STORE_PASS through the local environment. Keep the same Android signing identity for updates. Local photo maps work offline. The default GPS plot has no preset location. Import a photo or MBTiles pack on the phone. To bundle an optional north-up, geographic PNG locally, pass `--overview FILE --bounds WEST SOUTH EAST NORTH` to tools/clients.py. Bounds are decimal degrees. Keep staged clients and logs private.
+
+## Bench checks
+
+USB console at 115200. Run these commands individually on the base. Wait for changes to synchronise. On boot both processors run CRC, resynchronisation, maximum frame length and MSM mask checks. tests/rtcm.cpp provides an additional host test.
+
+| Command | Result |
+| --- | --- |
+| status / rtk | Radio status or detailed correction telemetry, one command per line |
+| rtk set 115200 48 1000000 | Base 115200, IP cap 48 kbit/s per direction, rover 1 Mbaud |
+| rtk set 0 0 | Disable RTCM and uncap IP |
+| rtk test 28 | With real input off, send 28 CRC-valid synthetic frames at 2 Hz alternating 188 and 1029 bytes. They never reach the GPS or RTCM TCP client. |
+| tunnel on / tunnel off | Enable or disable the IP route |
+| probe tcp / probe udp | Run 5-second 480-byte echo checks with the tunnel up |
+| probe rtk | Read the rover's correction page telemetry through the IP tunnel |
+| probe rtktcp | With RTCM on and the tunnel off, temporarily join rover Wi-Fi and verify the TCP subscriber |
+| mode 6m / mode lr250 | Change rate with the tunnel down. Use save to persist. |
+| wifi scan | Scan for Wi-Fi networks at the base, with the tunnel stopped |
+| wifi pause / wifi resume / wifi forget | Manage the upstream profile |
+| probe scan | Use the USB base to request a scan via the rover HTTP handler. Requires the tunnel and upstream connection off. |
+| help | Additional radio, range and LED commands |
+
+## Attribution
+
+The RTCM CRC and satellite mask logic and web theme derive from [wjcloudy/rtk1010-router](https://github.com/wjcloudy/rtk1010-router/tree/7fe8102e5a4160c1198b8d116c14e7e634867185) under its MIT licence. The remaining firmware and companion code build on RangePair 6.3.
