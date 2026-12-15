@@ -1,5 +1,26 @@
 #pragma once
 
+// Only the two octal PSRAM profiles may opt into the larger queues.
+// All capacities stay at the standard values if PSRAM cannot be reserved.
+namespace buffers {
+#if RANGE_N16R8
+inline bool expanded=false;
+#else
+inline constexpr bool expanded=false;
+#endif
+inline unsigned ipSlots(){return expanded ? 24 : 6;}
+inline unsigned gpsSlots(){return expanded ? 12 : 4;}
+inline unsigned radioSlots(){return expanded ? 24 : 8;}
+inline unsigned tlsSlots(){
+#if RANGE_N16R8
+    // mbedTLS still uses internal memory for both 16 KiB record buffers.
+    if(expanded && heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>=160*1024 &&
+       heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)>=80*1024)return 2;
+#endif
+    return 1;
+}
+}
+
 #ifndef RANGE_USB_NCM
 #define RANGE_USB_NCM 0
 #endif

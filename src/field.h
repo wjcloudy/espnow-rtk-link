@@ -113,7 +113,7 @@ esp_err_t download(httpd_req_t *r){
     // Freeze a consistent snapshot before starting a potentially slow download.
     xSemaphoreTake(lockData,portMAX_DELAY);
     uint32_t total=book->total, count=std::min(total,MAX_SAMPLES);
-    Sample *copy=(Sample*)malloc(sizeof(Sample)*count);
+    Sample *copy=(Sample*)(buffers::expanded?ps_malloc(sizeof(Sample)*count):malloc(sizeof(Sample)*count));
     if(copy)for(uint32_t i=0;i<count;i++)copy[i]=book->rows[(total-count+i)%MAX_SAMPLES];
     xSemaphoreGive(lockData);
     if(!r&&count&&!copy){logLineUSB("RP ERROR");return ESP_FAIL;}

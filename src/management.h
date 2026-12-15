@@ -35,7 +35,7 @@ bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N]){
     cfg.httpd.lru_purge_enable=true;
     // Each TLS session needs two contiguous 16 KiB buffers. Evict the
     // previous idle client before accepting a new handshake.
-    cfg.httpd.max_open_sockets=1;
+    cfg.httpd.max_open_sockets=buffers::tlsSlots();
     cfg.httpd.recv_wait_timeout=5;
     cfg.httpd.send_wait_timeout=5;
     cfg.tls_handshake_timeout_ms=7000;

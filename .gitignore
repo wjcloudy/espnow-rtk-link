@@ -41,3 +41,5 @@ dist/
 clients/android/build/
 clients/android/assets/index.html
 clients/android/assets/*.sha256
+!docs/screens/signal.png
+!docs/screens/link.png

@@ -6,9 +6,7 @@ WiFiClient subscriber;
 bool listening=false;
 QueueHandle_t outputCommands;
 // Only the base queues outbound radio frames. The rover assembles in
-// fifo[0] and uses the next four slots to queue complete UART messages.
-static_assert(depth>=5);
-Frame* const toGps=fifo+1;
+// fifo[0] and uses the following slots to queue complete UART messages.
 uint32_t uartDrops=0;
 unsigned backlog=0,head=0;
 void setOutput(unsigned output){
@@ -34,8 +32,8 @@ void publish(const Frame& f){
         else netFrames++;
     }
     if(!ioMode)return;
-    if(backlog==4){head=(head+1)%4;uartDrops++;local.drops++;backlog--;}
-    toGps[(head+backlog++)%4]=f;
+    if(backlog==buffers::gpsSlots()){head=(head+1)%buffers::gpsSlots();uartDrops++;local.drops++;backlog--;}
+    fifo[1+(head+backlog++)%buffers::gpsSlots()]=f;
 }
 void serviceGps(){
     unsigned output;
@@ -81,7 +79,7 @@ void serviceGps(){
         }
     }
     if(!backlog)return;
-    auto& f=toGps[head];
+    auto& f=fifo[1+head];
     if(millis()-f.born>maxAge){uartDrops++;local.drops++;}
     else{
         // Host commands take precedence until a quiet gap. Queue each RTCM
@@ -91,5 +89,5 @@ void serviceGps(){
         if(uart_write_bytes(port,f.data,f.len)==int(f.len))uartFrames++;
         else {uartDrops++;local.drops++;}
     }
-    head=(head+1)%4;backlog--;
+    head=(head+1)%buffers::gpsSlots();backlog--;
 }

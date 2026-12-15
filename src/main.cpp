@@ -679,7 +679,13 @@ void setup() {
     }
     if(!master){
         lockData=xSemaphoreCreateMutex();jobs=xQueueCreate(5,sizeof(Job));
-        book=new Log{};live=new View{};
+#if RANGE_N16R8
+        void* logMemory=buffers::expanded?ps_malloc(sizeof(Log)):nullptr;
+        book=logMemory?new(logMemory) Log{}:new Log{};
+#else
+        book=new Log{};
+#endif
+        live=new View{};
         savedAP=storage?prefs.getBool("ap",true):true;
         if(usbLan){
             if(!startHttp())logLineUSB("ERROR USB dashboard startup");

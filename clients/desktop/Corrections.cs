@@ -58,7 +58,7 @@ partial class Dashboard {
                 right.Text=linked?"ROVER   /   "+(v("io")=="2"?"USB injection":"USB console")+"\n\nTX17   "+(off||v("io")=="0"?"off":v("roverBaud")+" baud")+"\n"+v("output")+" received\n"+(off?"":"UART "+v("uartFrames")+"   Lost "+v("uartDrop"))+"\n192.168.4.1   "+(v("roverAP")=="1"?v("roverClients")+" clients":"off")+"\nTCP 2101   "+(off||v("roverAP")=="0"?"off":v("tcp")=="1"?"connected":"listening"):"ROVER\nNo recent telemetry";
                 if(v("wState")=="3")left.Text+="\nWi-Fi   "+WifiValue(s,"wIP")+"   "+v("wRSSI")+" dBm";
                 path.Text=linked?"←    ESP-NOW   "+v("mode")+"   CH "+v("ch")+"    →\n"+v("baseRSSI")+" dBm     /     "+v("roverRSSI")+" dBm\n\nRTCM   "+v("outBps")+" B/s    →\n\n"+(v("baseIP")=="1"&&v("roverIP")=="1"?"←    IPv4 tunnel    →":"IPv4 tunnel off"):"ESP-NOW unavailable";
-                stats.Text="Queue   "+v("queue")+" / 8       Invalid   "+v("bad")+"       Drops   "+v("drop")+"       Test frames   "+v("testIn")+" sent   /   "+(linked?v("testOut"):"—")+" received";
+                stats.Text="Queue   "+v("queue")+" / "+(v("radioSlots")==""?"8":v("radioSlots"))+"       Invalid   "+v("bad")+"       Drops   "+v("drop")+"       Test frames   "+v("testIn")+" sent   /   "+(linked?v("testOut"):"—")+" received";
                 save.Enabled=linked;test.Enabled=sync&&off&&v("left")=="0";
                 if(note.Text.StartsWith("Waiting")&&sync&&v("baud")== (a.SelectedIndex==0?"0":a.Text)&&(off||v("roverBaud")==b.Text)&&v("limit")==limit.Value.ToString())
                     note.Text="Both boards confirmed the settings.";

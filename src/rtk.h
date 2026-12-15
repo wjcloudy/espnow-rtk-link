@@ -2,7 +2,7 @@
 #include "rtcm.h"
 #include "rtk_page.h"
 namespace corrections {
-constexpr unsigned fragment=212, maxAge=1500, depth=8;
+constexpr unsigned fragment=212, maxAge=1500;
 constexpr uart_port_t port=gpsPort;
 struct Settings {
     uint32_t baud,limit,roverBaud;
@@ -30,7 +30,11 @@ struct Frame {
     bool sim;
     uint8_t tries,data[maxRtcm];
 };
-Frame fifo[depth]{};
+#if RANGE_N16R8
+Frame* fifo=nullptr;
+#else
+Frame fifo[8]{};
+#endif
 unsigned first=0,count=0;
 uint32_t serialNo=0,ackSeq[16]{},ackStart[16]{},lastOut=0,lastData=0,remoteAt=0;
 uint32_t announce=0,remoteBoot=0,nextSim=0,rateAt=0,rateBytes=0,deadline=0,rtkRetry=0;
@@ -42,7 +46,7 @@ SemaphoreHandle_t rtkLock;
 // Reuse the previously unused RT_INFO sequence field. Old peers send zero.
 uint32_t peerPorts=0;
 uint32_t ports(){
-    return (gpsRx<<8)|(gpsTx<<16)|(usbLan?(UsbLan::mounted()?2:1):0);
+    return (buffers::radioSlots()<<24)|(gpsRx<<8)|(gpsTx<<16)|(usbLan?(UsbLan::mounted()?2:1):0);
 }
 char rtkJson[2800]="{}";
 bool linked(){return encrypted&&remoteBoot&&millis()-remoteAt<4200;}
@@ -63,7 +67,7 @@ bool configureUart(Settings conf,bool save){
         if(uart_param_config(port,&cfg)!=ESP_OK||
            uart_set_pin(port,master?UART_PIN_NO_CHANGE:gpsTx,gpsRx,
                         UART_PIN_NO_CHANGE,UART_PIN_NO_CHANGE)!=ESP_OK||
-           uart_driver_install(port,master?16384:4096,4096,0,nullptr,0)!=ESP_OK){
+           uart_driver_install(port,(master||buffers::expanded)?16384:4096,4096,0,nullptr,0)!=ESP_OK){
             local.errors++;return false;
         }
         uartReady=true;
@@ -83,6 +87,7 @@ void enqueue(const uint8_t* p,unsigned n,bool sim){
     if(sim)local.sims++;
     else {record(p,n);local.simLeft=0;}
     if(!ready()){local.drops++;return;}
+    const unsigned depth=buffers::radioSlots();
     if(count==depth){first=(first+1)%depth;count--;local.drops++;}
     Frame& f=fifo[(first+count++)%depth];
     f.born=millis();f.number=++serialNo;f.len=n;f.sim=sim;f.pos=f.tries=0;
@@ -105,7 +110,7 @@ bool sendSlice(){
         }else if(++f.tries<3){local.retries++;return true;}
         else local.drops++;
     }else local.drops++;
-    first=(first+1)%depth;count--;return true;
+    first=(first+1)%buffers::radioSlots();count--;return true;
 }
 void receiveSlice(const Event& e){
     const auto& h=e.h;
@@ -183,8 +188,8 @@ void refresh(){
     uint32_t base=master?ports():remote,rover=master?remote:ports();
     n=strlen(rtkJson)-1;
     snprintf(rtkJson+n,sizeof(rtkJson)-n,
-        ",\"baseUsb\":%u,\"roverUsb\":%u,\"baseRx\":%u,\"roverRx\":%u,\"roverTx\":%u}",
-        base&255,rover&255,(base>>8)&255,(rover>>8)&255,(rover>>16)&255);
+        ",\"radioSlots\":%u,\"baseUsb\":%u,\"roverUsb\":%u,\"baseRx\":%u,\"roverRx\":%u,\"roverTx\":%u}",
+        (base>>24)?(base>>24):8u,base&255,rover&255,(base>>8)&255,(rover>>8)&255,(rover>>16)&255);
     stationJson(rtkJson,sizeof(rtkJson));
     xSemaphoreGive(rtkLock);
 }
@@ -256,6 +261,20 @@ void tick(){
 void correctionEvent(const Event& e){corrections::receive(e);}
 void rtkBegin(){
     using namespace corrections;
+#if RANGE_N16R8
+    if(psramFound()){
+        // The base and rover use this storage in task context only.
+        void* storage=ps_calloc(24,sizeof(Frame));
+        if(storage){
+            fifo=new(storage) Frame[24]{};
+            buffers::expanded=true;
+        }
+    }
+    if(!fifo)fifo=new Frame[8]{};
+    logfUSB("RAM psram=%u expanded=%d radio=%u uart=%u ip=%u\n",
+        ESP.getPsramSize(),int(buffers::expanded),buffers::radioSlots(),
+        buffers::gpsSlots(),buffers::ipSlots());
+#endif
     outputCommands=xQueueCreate(2,sizeof(unsigned));
     if(!master)ioMode=prefs.getUChar("rtkOut",1)==0?0:1;
     commands=xQueueCreate(2,sizeof(Settings));rtkLock=xSemaphoreCreateMutex();

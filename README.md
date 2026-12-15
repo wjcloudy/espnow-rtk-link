@@ -1,6 +1,32 @@
-# ESP-NOW RTK Link
+<h1 align="center">RangePair · ESP-NOW RTK Link</h1>
 
-RangePair 6.7 carries RTCM3 corrections and an optional routed IPv4 tunnel over an encrypted ESP-NOW link. Each image selects its role by the provisioned station MAC. Both ends must share pairing material. The clients retain range pings, walk logging, signal mapping, PWM brightness, LR250/LR500 and radio controls.
+<p align="center">Send RTCM corrections to a rover, route IP traffic and measure radio range with two ESP32 boards.</p>
+
+<p align="center">
+  <a href="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/ci.yml"><img src="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/ci.yml/badge.svg?branch=main" alt="Firmware and dashboard builds"></a>
+  <a href="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/apps.yml"><img src="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/apps.yml/badge.svg?branch=main" alt="Android and Windows builds"></a>
+  <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
+</p>
+
+<p align="center"><a href="#provision-a-new-pair">Set up a pair</a> · <a href="#configuration-apps">Get the apps</a> · <a href="#connect-the-receivers">Wire the receivers</a> · <a href="#bench-checks">Test the link</a></p>
+
+## Web dashboard
+
+See the base and rover together. Follow RTCM frames from the base UART to the rover, check the Wi-Fi uplink and see which network ports are active.
+
+![RTK dashboard showing the base and rover, ESP-NOW path, UARTs, uplink and IP tunnel](docs/screens/link.png)
+
+Compare signal strength in both directions, check round-trip time and change the rate, power or LED brightness. These screenshots use simulated telemetry.
+
+![Live signal history and radio controls in the rover dashboard](docs/screens/signal.png)
+
+## Configuration apps
+
+* [Android source](clients/android) includes USB and hotspot control, offline maps, GPS walks, two-point image alignment, signal heatmaps and the firmware installer.
+* [Windows source](clients/desktop) includes the USB console, range and speed tests, live RTK status, Wi-Fi settings and the rover updater.
+* [Download CI previews](https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/apps.yml?query=branch%3Amain) from **Artifacts** on a successful run. Sign in to GitHub and choose **RangePair-Android-demo** or **RangePair-Windows-demo**. Extract the ZIP before installing the APK or running the EXE. Artifacts expire after 14 days.
+
+The preview apps use synthetic board addresses and disposable identities. They cannot authenticate to a real pair. The Android preview has a separate package name and an ephemeral signing key. Remove only the previous **RangePair Demo** before installing a newer demo. To control your boards, [build a private copy](#provision-a-new-pair) with their own keys. Keep the Android signing key for in-place upgrades.
 
 ## Private builds
 
@@ -10,7 +36,7 @@ This repository contains source templates. Provision your own boards before flas
 
 Join the rover hotspot and open [the dashboard](https://192.168.4.1/). Base recovery uses [192.168.5.1](https://192.168.5.1/). Both require HTTPS and a separate login. Use **admin** and the generated dashboard password. Find it and the certificate SHA-256 fingerprint under **Menu → USB & hotspot → Show private web login** on Android or **Web login** in the Windows hotspot dialog. Verify the entire fingerprint in your browser before accepting the self-signed certificate or entering credentials. If the browser hides it, use the paired app. Close the private browsing session to clear cached credentials. BOOT reset retains this identity.
 
-Android and the master relay verify the provisioned certificate before sending credentials, settings or firmware. Windows uses USB for control. The HTTPS server allows one active session to fit the classic ESP32 memory budget. A second client can displace an idle connection. The optional raw RTCM subscriber on port 2101 and diagnostic echo on 5090 are separate data services. Keep both LANs private.
+Android and the master relay verify the provisioned certificate before sending credentials, settings or firmware. Windows uses USB for control. The classic ESP32 serves one HTTPS session at a time. A second client can displace an idle connection. The optional raw RTCM subscriber on port 2101 and diagnostic echo on 5090 are separate data services. Keep both LANs private.
 
 To upgrade a pre-6.7 pair, restore its original pairing and signing material, run `python tools/management.py` once, and back up the new header securely. Build both boards and clients together. Install 6.7 by USB on each board first. Older HTTP clients and updaters cannot manage 6.7. The Android USB installer checks the paired WROOM identity and the classic partition table before writing. Use wired PlatformIO for different boards or layouts. For a paired wireless update, the new boot must pass local checks and receive authenticated peer traffic within 40 seconds or request rollback. A standalone rover update with no active peer can validate locally. Keep both units powered throughout.
 
@@ -28,6 +54,20 @@ To upgrade a pre-6.7 pair, restore its original pairing and signing material, ru
 For an N16R8 with two USB sockets, flash through the UART bridge and attach the host to the native USB OTG port for networking. Check the module marking, wiring and USB data cable. GPIO19/20 carry native USB. Use the separate UART bridge at 115200 for the console or temporary GPS injection. The USB targets default to CDC-NCM Ethernet on either end. The console commands **lan wifi** and **lan usb** save the local network selection and restart the board. Stop the tunnel first. BOOT reset selects Wi-Fi recovery. The external GPIO2 LED must leave boot straps at valid levels.
 
 A board uses one local interface at a time. The other end can use either transport. The base can still join upstream Wi-Fi. CDC-NCM requires host driver support. The rover serves DHCP and the dashboard at [192.168.4.1](https://192.168.4.1/). The base serves DHCP at 192.168.5.1. Use separate hosts to test the link. Start the tunnel and check TCP/UDP port 5090 on the opposite board. A host with another default gateway may need a route for the opposite /24 via its local board. USB connected indicates enumeration only. Verify the DHCP lease and bidirectional traffic separately. The native device implementation needs physical testing on each hardware and OS combination.
+
+### S3 N16R8 memory profile
+
+The [N16R8 module](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf) has 16 MB of flash and 8 MB of octal PSRAM. Both N16R8 targets check PSRAM at startup. They move the correction queue, IP packet buffers, rover log and CSV snapshot to external memory. The ESP-IDF build still uses internal RAM for TLS. See [Espressif’s external RAM guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/external-ram.html).
+
+| Capacity | Standard | N16R8 with PSRAM |
+|---|---:|---:|
+| Base RTCM queue, frames | 8 | 24 |
+| Rover UART queue, frames | 4 | 12 |
+| Rover UART RX buffer | 4 KiB | 16 KiB |
+| IP transmit queue, packets | 6 | 24 |
+| HTTPS client sessions | 1 | Up to 2 |
+
+The boot console reports **expanded=1** when allocation succeeds. Otherwise the standard limits apply. A second TLS session requires at least 160 KiB of internal free memory and an 80 KiB contiguous block when the server starts. Extra buffering helps absorb bursts. The radio rate and the 1.5-second correction expiry remain unchanged. Both profiles still need physical S3 testing.
 
 ## Channel following
 
@@ -81,16 +121,18 @@ Open the rover hotspot dashboard at [192.168.4.1/rtk](https://192.168.4.1/rtk), 
 
 The live diagram shows the two endpoints, ESP-NOW signal, the one-way correction stream and the two-way IP route. Active status reflects reported state. A UART frame count measures writes to the driver. It cannot establish that a GPS accepted an update or achieved RTK fix.
 
-* Correction input has a 16 KiB UART driver buffer. The base queues eight complete frames. Overflow replaces the oldest. The rover has a four-frame output queue and a 4 KiB UART TX buffer. Frames older than 1.5 seconds are discarded before dispatch. Age on the rover page measures time since local CRC validation, independent of GNSS epoch time.
+* Correction input has a 16 KiB UART driver buffer. The base queues 8 complete frames, or 24 in the expanded N16R8 profile. Overflow replaces the oldest. The rover has a 4-frame output queue (12 with expanded buffers) and a 4 KiB UART TX buffer. Frames older than 1.5 seconds are discarded before dispatch. Age on the rover page measures time since local CRC validation, independent of GNSS epoch time.
 * The decoder checks sync, reserved bits, length and CRC-24Q. Frames up to 1029 bytes travel in signed fragments carrying up to 212 RTCM bytes. The rover verifies the assembled frame again. The acknowledgement timer includes queueing and return transit. Acknowledgements cover reassembly, not physical serial delivery.
-* Under sustained correction load the base offers the IP queue one send after four correction fragments. Idle correction slots are available to IP. This policy assigns opportunities, with no guaranteed bandwidth ratio. Each direction has its own six-datagram IP queue. The optional IP limit paces 208-byte slices per direction, including small packets at a full slot cost. Zero disables the cap. Return traffic, acknowledgements, radio retransmissions and both Wi-Fi APs share the same channel.
-* Start or stop routing under **Network** or **Tunnel**. The base AP is 192.168.5.1 and the rover AP is 192.168.4.1. TCP/UDP echo runs on port 5090 while routing. The local rover dashboard uses port 80. The tunnel joins the two LANs. Use trusted clients and keep the pair password private. Turning off ESP-NOW encryption suspends corrections and routing. Raw benchmarks require RTCM and the tunnel off. Firmware updates interrupt radio service.
+* Under sustained correction load the base offers the IP queue one send after four correction fragments. Idle correction slots are available to IP. This policy assigns opportunities, with no guaranteed bandwidth ratio. Each direction has its own 6-packet IP queue (24 with expanded buffers). The optional IP limit paces 208-byte slices per direction, including small packets at a full slot cost. Zero disables the cap. Return traffic, acknowledgements, radio retransmissions and both Wi-Fi APs share the same channel.
+* Start or stop routing under **Network** or **Tunnel**. The base AP is 192.168.5.1 and the rover AP is 192.168.4.1. TCP/UDP echo runs on port 5090 while routing. The local rover dashboard uses HTTPS on port 443. The tunnel joins the two LANs. Use trusted clients and keep the pair password private. Turning off ESP-NOW encryption suspends corrections and routing. Raw benchmarks require RTCM and the tunnel off. Firmware updates interrupt radio service.
 * The rover reports the UART backlog, UART drops and frames accepted by the driver separately. Radio ACKs confirm frame reassembly. Only the receiver can confirm correction use and an RTK fix.
 * Counters are per boot. The base and rover can restart independently. Compare deltas across a test window. Simulation counters are separate from real data. The drop count covers local queue, transmit and assembly failures. Check both frame totals too.
 
 ## CI and verification
 
-GitHub Actions runs native C++ tests with AddressSanitizer and UndefinedBehaviorSanitizer, checks the dashboard and Android scripts, then checks all six firmware profiles in independent jobs. Each job creates disposable test credentials. It checks signature verification, wrong target rejection and tampering. It publishes no firmware, credentials or keys. Run the host tests on Linux with the commands in .github/workflows/ci.yml. The simulated uplink test uses the production scheduler with fake time, station, storage and peer responses.
+GitHub Actions runs native C++ tests with AddressSanitizer and UndefinedBehaviorSanitizer, checks the dashboard and Android scripts, then checks all six firmware profiles in independent jobs. Each job creates disposable test credentials. It checks signature verification, wrong target rejection and tampering. The firmware workflow publishes no images. A separate Windows runner builds the two preview apps using disposable credentials and verifies the APK signature. It only uploads the demo APK and EXE. Run the host tests on Linux with the commands in .github/workflows/ci.yml. The simulated uplink test uses the production scheduler with fake time, station, storage and peer responses.
+
+To regenerate the screenshots, install Playwright with Chromium and run `node tools/screenshots.cjs` from the repository root. Inspect both images before updating their SHA-256 entries in `tests/privacy.py`. The check rejects other binary files and unreviewed screenshots.
 
 ## Provision a new pair
 

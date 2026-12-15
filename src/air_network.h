@@ -23,7 +23,9 @@ IPAddress masterIP(192,168,5,1);
 bool fromLan(const uint8_t* p,uint8_t subnet){return p[0]==192&&p[1]==168&&p[2]==subnet&&p[3]&&p[3]!=255;}
 err_t queueDatagram(netif*,pbuf* p,const ip4_addr_t*){
     if(!tunnelActive||!encrypted||!ipQueue||p->tot_len<20||p->tot_len>1500)return ERR_RTE;
-    Datagram *d=(Datagram*)malloc(sizeof(Datagram));
+    // Keep the larger burst queue out of the internal TLS heap. Under
+    // pressure drop the packet instead of consuming the internal reserve.
+    Datagram *d=(Datagram*)(buffers::expanded?ps_malloc(sizeof(Datagram)):malloc(sizeof(Datagram)));
     if(!d){ipDrops++;return ERR_MEM;}
     d->size=p->tot_len;
     if(pbuf_copy_partial(p,d->bytes,d->size,0)!=d->size||
@@ -73,7 +75,7 @@ bool enableTunnel(bool routeInternet){
         }
         return true;
     }
-    if(!ipQueue)ipQueue=xQueueCreate(6,sizeof(Datagram*));
+    if(!ipQueue)ipQueue=xQueueCreate(buffers::ipSlots(),sizeof(Datagram*));
     if(!ipQueue)return false;
     if(master&&!usbLan){
         if(!WiFi.enableAP(true)||!WiFi.softAPConfig(masterIP,masterIP,IPAddress(255,255,255,0))||
