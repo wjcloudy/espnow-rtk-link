@@ -82,7 +82,11 @@ for f in (root / "clients").rglob("*"):
     out.write_text(s, encoding="utf-8-sig" if f.suffix == ".ps1" else "utf8")
 (stage / "src").mkdir(exist_ok=True)
 shutil.copy(src/"dashboard.h", stage/"src")
-shutil.copy(root/"web/rtk.html", stage/"android")
+import receivers
+with (stage/"android/assets/pages.css").open("a",encoding="utf8") as f:
+    f.write("\n"+(root/"web/layout.css").read_text("utf8"))
+(stage/"android/rtk.html").write_text(receivers.panel((root/"web/rtk.html").read_text("utf8")),encoding="utf8")
+(stage/"desktop/receivers.tsv").write_text("".join("\t".join(row)+"\n" for row in receivers.items),encoding="utf8")
 for ext in ("bin", "sig", "sha256"):
     shutil.copy(root / f"dist/range.{ext}", stage / "android/assets")
 overview = stage / "android/assets/overview.png"

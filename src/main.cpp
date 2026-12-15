@@ -6,7 +6,7 @@
 #include <esp_wifi.h>
 #include <Preferences.h>
 #include <esp_http_server.h>
-#include "dashboard.h"
+#include "rtk_page.h"
 #include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
 #include <mbedtls/ecdsa.h>
@@ -19,6 +19,8 @@
 #include <lwip/tcpip.h>
 #include <lwip/lwip_napt.h>
 #include "board.h"
+#include "pins.h"
+int ledPin=RANGE_LED;
 #include "usb_ncm.h"
 SET_LOOP_TASK_STACK_SIZE(16384);
 bool verifyRollbackLater(){return true;}
@@ -49,7 +51,7 @@ constexpr Mode modes[] = {
 };
 struct Power { const char *name; int8_t dbm; };
 constexpr Power powers[] = {{"low",2}, {"normal",11}, {"high",15}, {"18",18}};
-enum Kind : uint8_t { PING=1, PONG, CONFIRM, START, READY, DATA, FINISH, REPORT, LIGHT, LIT, AP_SET, AP_REPLY, REMOTE_SET, REMOTE_TEST, REMOTE_STOP, ACCEPT, CH_REQ,CH_ARM,CH_ARMED,CH_GO,CH_GOING,CH_PROBE,CH_FOUND,CH_SAVE,CH_SAVED,CH_WHERE,CH_HERE,LED_REQ,LED_SET,FW_BEGIN,FW_WRITE,FW_COMMIT,FW_REPLY,FW_ABORT,FW_STATUS,IP_REQUEST,IP_READY,IP_WANT,RP_IP_FRAGMENT,RT_CORRECTION,RT_SIM,RT_INFO,RT_SET,RT_ACK,WAN_REQUEST,WAN_REPORT };
+enum Kind : uint8_t { PING=1, PONG, CONFIRM, START, READY, DATA, FINISH, REPORT, LIGHT, LIT, AP_SET, AP_REPLY, REMOTE_SET, REMOTE_TEST, REMOTE_STOP, ACCEPT, CH_REQ,CH_ARM,CH_ARMED,CH_GO,CH_GOING,CH_PROBE,CH_FOUND,CH_SAVE,CH_SAVED,CH_WHERE,CH_HERE,LED_REQ,LED_SET,FW_BEGIN,FW_WRITE,FW_COMMIT,FW_REPLY,FW_ABORT,FW_STATUS,IP_REQUEST,IP_READY,IP_WANT,RP_IP_FRAGMENT,RT_CORRECTION,RT_SIM,RT_INFO,RT_SET,RT_ACK,WAN_REQUEST,WAN_REPORT,GPS_JOB };
 struct Header {
     uint32_t magic, id, seq, count;
     uint8_t kind, mode, power;
@@ -120,20 +122,20 @@ void pulse(unsigned ms=120) {
     if(!brightness)return;
     if (ledOn && int32_t(ledUntil-millis())>int32_t(ms)) return;
     ledUntil=millis()+ms;
-    ledcWrite(RANGE_LED,ledDuty());
+    ledcWrite(ledPin,ledDuty());
     ledOn=true;
 }
 bool saveBrightness(uint32_t value){
     if(value>1000)return false;
     if(value!=brightness&&prefs.putUShort("lamp",value)!=2)return false;
     brightness=value;
-    if(ledOn)ledcWrite(RANGE_LED,ledDuty());
+    if(ledOn)ledcWrite(ledPin,ledDuty());
     if(!brightness)ledOn=false;
     pulse(450);return true;
 }
 void tickLed() {
     UsbLan::tick();
-    if (ledOn && due(ledUntil)) {ledcWrite(RANGE_LED,0); ledOn=false;}
+    if (ledOn && due(ledUntil)) {ledcWrite(ledPin,0); ledOn=false;}
 }
 void received(const esp_now_recv_info_t *info, const uint8_t *buf, int len) {
     if (len<20 || len>250 || memcmp(info->src_addr,peer,6) ||
@@ -159,7 +161,7 @@ bool nextEvent(Event& e,TickType_t ticks){
     for(size_t i=0;i<sizeof(expected);i++)diff|=expected[i]^e.tag[i];
     if(diff)return false;
     if(e.length)memmove(e.tag,e.tag+16,e.length);
-    if(e.h.kind>=WAN_REQUEST){
+    if(e.h.kind==WAN_REQUEST||e.h.kind==WAN_REPORT){
         stationEvent(e);memset(e.tag,0,sizeof(e.tag));return false;
     }
     if(e.h.kind>=RT_CORRECTION){correctionEvent(e);return false;}
@@ -241,10 +243,10 @@ bool persistRadio(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=607 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=608 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
-        CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,RANGE_LED,successes,attempts,
-        tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(RANGE_LED),ledcRead(RANGE_LED),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
+        CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
+        tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
 }
 void heartbeat() {
     nextPing=millis()+intervalMs;
@@ -317,7 +319,7 @@ void receiveRover(const Event &e) {
     case LIGHT:
         pulse(3000);
         delay(2);  // Read the duty after the next LEDC timer rollover.
-        sendFrame(frame(LIT,h.id,h.seq,ledcRead(RANGE_LED)));
+        sendFrame(frame(LIT,h.id,h.seq,ledcRead(ledPin)));
         break;
     case PING: {
         finishPoint();
@@ -346,7 +348,7 @@ void receiveRover(const Event &e) {
                 else message("Requested settings not active. Check the current rate.");
                 pending.kind=0;
             }
-            logfUSB("CONFIRMED %lu LED IO%d\n",h.seq,RANGE_LED);
+            logfUSB("CONFIRMED %lu LED IO%d\n",h.seq,ledPin);
         }
         break;
     case START:
@@ -445,6 +447,9 @@ void command(char *line) {
     }
     char *cmd=strtok(line," \t");
     if (!cmd) return;
+    if(!strcmp(cmd,"gp")){
+        logLineUSB(corrections::gpsQueue(strtok(nullptr,"\n"))?"RP OK":"RP ERROR");return;
+    }
     char *arg=strtok(nullptr," \t");
     char *arg2=strtok(nullptr," \t");
     if(!master&&!strcmp(cmd,"rpstate")){getState(nullptr);return;}
@@ -519,7 +524,7 @@ void command(char *line) {
         pulse(3000);
         Event e{};
         bool heard=exchange(frame(LIGHT,bootId,seq),LIT,e,350);
-        logfUSB("LIGHTS master=%lu/1024 rover=%ld/1024 reply=%u duration=3s\n",ledcRead(RANGE_LED),heard?long(e.h.count):-1L,heard);
+        logfUSB("LIGHTS master=%lu/1024 rover=%ld/1024 reply=%u duration=3s\n",ledcRead(ledPin),heard?long(e.h.count):-1L,heard);
         return;
     }
     if (!strcmp(cmd,"interval") && arg) {
@@ -616,8 +621,6 @@ void setup() {
     Serial.setRxBufferSize(4096);
     Serial.setTxBufferSize(6656);
     Serial.begin(115200);
-    ESP_ERROR_CHECK(ledcAttach(RANGE_LED,PWM_HZ,PWM_BITS)?ESP_OK:ESP_FAIL);
-    ledcWrite(RANGE_LED,0);
     WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
     WiFi.setSleep(false);
@@ -630,6 +633,12 @@ void setup() {
     peer=master?ROVER:MASTER;
     role=master?"MASTER":"ROVER";
     bool storage=prefs.begin("rangepair",false);
+    PinMap pins{};
+    if(storage&&prefs.getBytesLength("pins")==sizeof(pins)&&prefs.getBytes("pins",&pins,sizeof(pins))==sizeof(pins)&&pins.valid()){
+        gpsRx=pins.rx;gpsTx=pins.tx;ledPin=pins.led;
+    }
+    ESP_ERROR_CHECK(ledcAttach(ledPin,PWM_HZ,PWM_BITS)?ESP_OK:ESP_FAIL);
+    ledcWrite(ledPin,0);
     if(storage){
         uint16_t value=prefs.getUShort("lamp",50);
         if(value<=1000)brightness=value;

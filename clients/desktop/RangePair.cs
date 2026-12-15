@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.7.0.0")]
-[assembly: AssemblyFileVersion("6.7.0.0")]
+[assembly: AssemblyVersion("6.8.0.0")]
+[assembly: AssemblyFileVersion("6.8.0.0")]
 sealed class ConsoleButton:Button {
     protected override void OnPaint(PaintEventArgs e){
         if(Enabled){base.OnPaint(e);return;}
@@ -22,10 +22,10 @@ sealed class ConsoleButton:Button {
     }
 }
 static class Style {
-    public static Color bg=Color.FromArgb(12,19,29), panel=Color.FromArgb(23,34,49),
-        field=Color.FromArgb(35,50,69), ink=Color.FromArgb(234,242,250),
+    public static Color bg=Color.FromArgb(8,8,10), panel=Color.FromArgb(21,21,25),
+        field=Color.FromArgb(39,40,47), ink=Color.FromArgb(234,242,250),
         dim=Color.FromArgb(164,183,204), mint=Color.FromArgb(85,227,188),
-        blue=Color.FromArgb(107,177,255), amber=Color.FromArgb(255,191,101),
+        blue=Color.FromArgb(49,210,247), amber=Color.FromArgb(255,191,101),
         red=Color.FromArgb(255,125,120);
     public static Font Font(int size,bool bold=false) {
         return new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
@@ -134,7 +134,7 @@ partial class Dashboard:Form {
         return L(p,"—",13,26,235,46,29,c,true);
     }
     public Dashboard() {
-        Text="RangePair 6.7  /  ESP-NOW field console";
+        Text="RangePair 6.8  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -142,7 +142,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.7",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.8",135,17,38,24,12,Style.dim,true);
         usbState=L(this,"Disconnected",436,13,240,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
         scan=B(this,"Refresh",805,14,92,RefreshPorts);
@@ -316,6 +316,7 @@ partial class Dashboard:Form {
         lastLine=DateTime.Now;
         if(s.StartsWith("RTK {")){
               if(correctionsUpdate!=null)correctionsUpdate(s);
+              if(receiverUpdate!=null)receiverUpdate(s);
               if(wifiUpdate!=null)wifiUpdate(s);
               return;
           }

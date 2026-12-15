@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>RangePair · Pair installer</title>
+<style>
+*{box-sizing:border-box}body{background:#08080a;color:#edf1f5;font:15px/1.5 system-ui;margin:0}main{max-width:920px;margin:auto;padding:32px 18px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header b{font-size:20px;letter-spacing:-1px}a,output,small{color:#42dcff}small{letter-spacing:1.5px;font:700 12px monospace;text-transform:uppercase}
+h1{font-size:clamp(29px,5vw,44px);letter-spacing:-1.5px;margin:24px 0 6px}h2{font-size:20px;letter-spacing:-.6px;margin:4px 0 10px}p,label{color:#aeb8c6}article{padding:20px;border:1px solid #2c3038;border-radius:17px;background:linear-gradient(145deg,#191b20,#0f0f12);margin:15px 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:15px}.cols article{margin:0}
+button,select,input{min-width:0;color:inherit;background:#22252a;border:1px solid #333842;border-radius:11px;font:600 15px system-ui;padding:12px;max-width:100%}button{cursor:pointer}button:hover,select:hover{border-color:#34c9eb}
+.primary{background:#f2f4f6;color:#0e1114}button:disabled{opacity:.45;cursor:default}output,pre{display:block;overflow-wrap:anywhere;white-space:pre-wrap;margin:10px 0;font:14px/1.5 monospace}#status{position:sticky;bottom:10px;background:#101b21;color:#60e0ff;border:1px solid #255667;border-radius:12px;padding:14px}#credentials{color:#6ee4b0}summary{cursor:pointer}button:focus-visible{outline:2px solid #53dffc}
+</style></head><body><main>
+<header><b>RangePair</b><a href="https://github.com/wjcloudy/espnow-rtk-link" rel="noreferrer">Setup guide ↗</a></header>
+<h1>Set up your pair</h1><div class="row"><small id="revision">Checking firmware…</small><button id="refresh">Check for updates</button></div>
+<p>Use Chrome or Edge on a computer. Connect both boards with USB data cables and fit antennas before powering up. Close serial monitors first. For boards with two ports, use the USB-to-UART port.</p>
+<article><h2>Already paired?</h2><p>Open your private pair backup to prepare an update or reinstall. Your keys stay in this browser tab. Reload the page to clear them.</p>
+<label>Pair backup <input type="file" id="restore" accept=".json"></label>
+<button id="ota" disabled>Download signed update</button>
+<p>Take the .rpu file to the rover dashboard → Firmware. Choose the base over ESP-NOW, the rover, or both. The dashboard must already support signed uploads.</p></article>
+<article><small>01 / Hardware</small><h2>Select a matching pair</h2>
+<select id="target" aria-label="Hardware profile"><option value="range">ESP32 WROOM · 4 MB · Wi-Fi</option><option value="s3-n16r8">ESP32-S3 N16R8 · Wi-Fi</option><option value="s3-n16r8-usb">ESP32-S3 N16R8 · USB Ethernet</option><option value="s3">ESP32-S3 · standard · Wi-Fi</option><option value="s3-usb">ESP32-S3 · standard · USB Ethernet</option><option value="c3">ESP32-C3 · Wi-Fi</option></select>
+<p>Check the module label. The installer verifies chip type and flash capacity. It cannot identify every board layout or PSRAM variant. USB Ethernet needs a compatible host.</p></article>
+<div class="cols"><article><small>02 / Base</small><h2>Stationary board</h2><button id="read0">Identify base</button><output id="id0">Waiting for USB</output></article>
+<article><small>03 / Rover</small><h2>Mobile board</h2><button id="read1">Identify rover</button><output id="id1">Waiting for USB</output></article></div>
+<article><small>04 / Private identity</small><h2>Save your pair backup</h2>
+<p>Keep the JSON file private. It includes the hotspot password, signing key and dashboard login for both boards. Losing it means provisioning both boards again for future updates.</p>
+<div class="row"><button id="create" class="primary" disabled>Create pair and download backup</button><button disabled id="backup">Download again</button></div>
+<details><summary>Show private login and certificate fingerprint</summary><pre id="credentials"></pre></details></article>
+<article><small>05 / USB installation</small><h2>Install on each board</h2>
+<p>Each USB installation erases that board’s flash, including saved settings and walks. For an existing installation, use the signed update above instead.</p>
+<label><input type="checkbox" id="saved"> I have stored the backup safely.</label><p></p>
+<div class="row"><button id="flash0" disabled>Install on base</button><button id="flash1" disabled>Install on rover</button></div>
+<p>Once both have restarted, join the rover hotspot and open <b>https://192.168.4.1/</b>. Compare the certificate fingerprint before signing in.</p></article>
+<output id="status" role="status">Ready</output></main><script src="app.js"></script></body></html>

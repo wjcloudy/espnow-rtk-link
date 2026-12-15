@@ -94,3 +94,11 @@ details summary{padding:11px 0;color:var(--sky);font-size:14px;cursor:pointer}
 @media(max-height:560px){:root{--bottom:54px}nav button{font-size:11px;gap:1px}nav svg{width:18px;height:18px}}
 
 #awake{display:flex;justify-content:space-between;align-items:center}#awake small{font-weight:700}
+
+body.app68{background:#08080a;color:#ebedf1}
+.app68 header,.app68 nav,.app68 .pageTitle{background:#0e0e11;border-color:#26262b}
+.app68 nav button[aria-current=page],.app68 .item:hover{background:#12303b;color:#36d6fc}
+.app68 .group>div,.app68 .hero .metric,.app68 .tip{background:#161619;border-color:#292a30}
+.app68 .hero b{font-family:ui-monospace,monospace}
+.app68 .quickLinks{display:grid;grid-template-columns:1fr}
+.app68 #rtkPanel button{min-height:44px}

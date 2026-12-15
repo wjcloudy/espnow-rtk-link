@@ -15,12 +15,12 @@ const pages={'/':read('src/dashboard.h').split('R"RP(')[1].split(')RP";')[0],'/r
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>{
    const path=new URL(route.request().url()).pathname;
-   if(pages[path])return route.fulfill({contentType:'text/html',body:pages[path]});
+   if(pages[path])return route.fulfill({contentType:'text/html',body:pages[path].replace('</head>','<style>'+read('web/layout.css')+'</style></head>').replace('</body>','<script>'+read('web/shell.js')+'</script></body>')});
    if(path==='/state'||path==='/rtk/state')return route.fulfill({json:path==='/state'?state:rtk});
    return route.fulfill({status:404});
   });
   fs.mkdirSync('docs/screens',{recursive:true});
-  for(const [url,file,width,height,ready] of [['/','signal',940,766,'#down'],['/rtk','link',940,600,'#rDiagram']]){
+  for(const [url,file,width,height,ready] of [['/','signal',1320,735,'#down'],['/rtk','link',1320,680,'#rDiagram']]){
    await page.setViewportSize({width,height});
    await page.goto('https://example.invalid'+url);
    await page.locator(ready).waitFor({state:'visible',timeout:5000});

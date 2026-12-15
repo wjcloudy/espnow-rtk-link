@@ -6,6 +6,8 @@ src/update_key.h
 src/management_key.h
 src/rtk_page.h
 dist/
+flash/node_modules/
+flash/site/
 *.pem
 *.key
 *.bin

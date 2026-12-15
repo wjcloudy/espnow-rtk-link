@@ -172,7 +172,7 @@ public class Main extends Activity {
         @JavascriptInterface public void wireless(int target){
             if(usb.busy()||target<1||target>3||Survey.current!=null)return;
             runOnUiThread(()->new AlertDialog.Builder(Main.this).setTitle("Wireless firmware update")
-                .setMessage("Install signed v6.7 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
+                .setMessage("Install signed v6.8 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target)).show());
         }
@@ -207,7 +207,7 @@ public class Main extends Activity {
             return SystemClock.elapsedRealtime()-rtkTime<3500?rtk:"";
         }
         @JavascriptInterface public boolean rtkSet(String data){
-            if(data==null||!data.matches("([0-9]{1,7} [0-9]{1,4} [0-9]{1,7}|output [012]|wifi (scan|pause|resume|forget|join [0-9]{1,2} [0-9a-f]{2,64} [0-9a-f]{16,126}))")||
+            if(data==null||!data.matches("(gp [01]( [0-9]{1,10}){6}|[0-9]{1,7} [0-9]{1,4} [0-9]{1,7}|output [012]|wifi (scan|pause|resume|forget|join [0-9]{1,2} [0-9a-f]{2,64} [0-9a-f]{16,126}))")||
                (Link.usb!=null&&data.equals("output 2")))return false;
             Link.io.execute(()->{
                 try{Link.fetch("rtk",data);}

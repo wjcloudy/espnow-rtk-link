@@ -1,0 +1,82 @@
+/* RangePair field console */
+:root{color-scheme:dark;--bg:#08080a;--card:#131316;--line:#292a30;--edge:#2c2e34;--text:#ebedf1;--text2:#acb3c0;--dim:#a2acba;--mint:#53e3ab;--sky:#37d5fb;--signal:#45e6ab;--amber:#ffbc61;--surface3:#222329;--accent:#26d7ff;--mono:ui-monospace,Consolas,monospace}
+:root.light{color-scheme:light;--bg:#f2f4f7;--card:#fff;--line:#d6dce4;--edge:#ccd4df;--text:#15202e;--text2:#475467;--dim:#536175;--mint:#08784e;--sky:#006c88;--surface3:#e7edf4;--accent:#08789c;--amber:#925900}
+html:has(.console),body.console{max-width:none;margin:0;height:auto;overflow:visible;display:block;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+.console *{box-sizing:border-box;min-width:0}
+.console{padding:0 0 0 228px}
+.console [hidden],#rtkPanel [hidden]{display:none!important}
+.console>header,.console>nav,.console>#rtkBack,.console>h1,.console>footer{display:none}
+.console aside{position:fixed;inset:0 auto 0 0;width:228px;overflow:auto;z-index:30;background:color-mix(in srgb,var(--bg) 96%,var(--text));border-right:1px solid var(--line);padding:0 10px 20px}
+.console .brand{display:flex;align-items:center;gap:12px;font-size:18px;letter-spacing:-.7px;font-weight:750;height:71px;border-bottom:1px solid var(--line);margin:0 -10px;padding:0 20px}
+.console svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.console .brand svg{color:var(--sky);width:32px;height:32px}
+.console .eyebrow,.console .kicker,.console .metric small,.console .metric-label{font:700 11px/1.5 var(--mono);text-transform:uppercase;letter-spacing:1.3px;color:var(--dim)}
+.console aside .eyebrow{margin:14px 13px 6px}
+.console aside a{background:transparent;display:flex;align-items:center;gap:11px;padding:10px 13px;min-height:42px;border-radius:11px;color:var(--dim);font:600 14px/1.45 system-ui;letter-spacing:-.25px;text-decoration:none}
+.console aside a:hover{color:var(--text);background:var(--surface3)}
+.console aside a[aria-current]{color:var(--bg);background:var(--text);box-shadow:0 4px 21px #17cce423}
+.console .topline{position:sticky;top:0;z-index:12;display:flex;align-items:center;gap:14px;background:color-mix(in srgb,var(--bg) 96%,var(--text));border-bottom:1px solid var(--line);padding:11px 26px}
+.console .topline h1{font-size:22px;line-height:1.2;letter-spacing:-.8px;margin:2px 0 0;font-weight:730}
+.console .topline strong{color:var(--sky)}
+.console .topline .tools{margin-left:auto;display:flex;align-items:center;gap:12px}
+.console .topline button{padding:9px;width:40px;min-height:40px;display:grid;place-items:center}
+.console #menuButton,.console #shade{display:none}
+.console #link{color:var(--mint);font-size:13px;font-weight:650}
+.console main,.console #rtkPanel{display:block;width:100%;padding:22px 26px 40px;margin:auto;max-width:1360px}
+.console main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.console main>*,.console article,.console section,.console #rtkPanel article{margin:0}
+.console main>:only-child,.console main #live,.console main #note,.console main #speed,.console main #walk,.console main #updatePanel{grid-column:1/-1}
+.console article,.console #rtkPanel article,.app68 article{background:linear-gradient(153deg,color-mix(in srgb,var(--card) 95%,var(--text)),var(--card) 45%,color-mix(in srgb,var(--card) 35%,var(--bg)));border:1px solid var(--line);border-radius:16px;padding:20px;box-shadow:inset 0 1px 0 #ffffff07}
+.console #rtkPanel article{margin-bottom:16px}
+.console .row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.console #live>.row{margin:0 0 16px}
+.console h2,.console #rtkPanel h2{font-size:19px;color:var(--text);margin:0 0 12px;letter-spacing:-.6px}
+.console .row h2{margin:0}
+.console p,.console small,.console label,.console #rtkPanel label{font:500 14px/1.55 system-ui;color:var(--dim);overflow-wrap:anywhere}
+.console p{margin:12px 0 0}
+.console .hero{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;background:none;border:none;padding:0;margin:0 0 16px}
+.console .hero .metric{display:block;background:linear-gradient(145deg,color-mix(in srgb,var(--card) 94%,var(--text)),var(--card));border:1px solid var(--line);border-radius:15px;padding:18px}
+.console .hero .metric:first-child{border-color:color-mix(in srgb,var(--sky) 37%,var(--line));background:linear-gradient(145deg,#28d1ec11,var(--card) 60%,#21e49c10)}
+.console .hero b,.console .metric-value{font:700 clamp(24px,3vw,36px)/1.25 var(--mono);letter-spacing:-1.4px;display:inline-block;margin-top:10px}
+.console .hero small{display:block}
+.console .hero span{font:600 13px var(--mono);color:var(--dim);margin-left:5px}
+.console .mint{color:var(--mint)}.console .sky{color:var(--sky)}
+.console #plot{width:100%;height:clamp(210px,32vh,386px);margin:12px 0}
+.console button,.console #rtkPanel button,.console #csv,.app68 button:not(.item):not([data-go]){background:var(--surface3);border:1px solid var(--line);color:var(--text);font:650 14px/1.25 system-ui;min-height:44px;border-radius:11px;cursor:pointer;padding:11px 16px;text-align:center;white-space:normal}
+.console button.primary,.console #csv,.console #rtkPanel :is(#rSend,#rSavePins,#rApply,#rJoin,#rSave),.app68 button.primary{background:var(--text);color:var(--bg);border-color:transparent;box-shadow:0 3px 17px #36deff13}
+.console .danger,.console button.danger{color:#ff7b79;background:#e9585016;border-color:#f75b513f}
+.console button:hover:enabled{border-color:var(--sky)}
+.console button:disabled,.console #rtkPanel button:disabled{cursor:default;opacity:.52}
+.console :focus-visible,.app68 :focus-visible{outline:2px solid var(--sky);outline-offset:3px}
+.console input,.console select,.console #rtkPanel input,.console #rtkPanel select,.app68 input,.app68 select{font:500 16px system-ui;width:100%;color:var(--text);border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 12px;margin:6px 0 0;min-height:46px}
+.console .form,.console .flex,.gpgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.console .wide,.console #csv,#rtkPanel .gpwide{width:100%;margin-top:14px}
+.console #note,.console #warning{color:var(--mint);margin:0;padding:0;position:static;background:none;font:600 14px system-ui}
+.console #warning{color:var(--amber);padding:14px 26px 0}
+.console .line{margin-top:15px;border-top:1px solid var(--line)}
+.console #rtkPanel .board{background:color-mix(in srgb,var(--card) 92%,var(--text))}
+.console #rtkPanel .rtop{margin-bottom:15px}
+.console #rtkPanel .rtop strong{color:var(--mint)}
+.console #rtkPanel .rnums{gap:12px}
+.console #rtkPanel .rnums .metric-value{font-size:24px}
+#rtkPanel .rxCode,.console .rxCode{white-space:pre-wrap;overflow-wrap:anywhere;display:block;padding:15px;background:var(--bg);border-radius:10px;border:1px solid var(--line);color:var(--sky);font:600 15px/1.5 var(--mono);margin:12px 0}
+#rtkPanel .gpTabs{display:flex;gap:6px;margin:0 0 15px}
+#rtkPanel .gpTabs button{flex:1;padding:9px 4px;font-size:13px}
+#rtkPanel .gpTabs button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+#rtkPanel output,.console output{display:block;color:var(--mint);overflow-wrap:anywhere;margin-top:12px}
+.console #rtkPanel label{display:block;margin-top:12px}
+.console #rtkPanel #rGps{max-width:790px}
+.console #rtkPanel .gpgrid label{margin-top:0}
+.console #speed table{width:100%;font-size:14px}
+.console .legend{display:flex;flex-wrap:wrap;gap:15px}
+.console #settings{color:var(--text);font:600 13px/1.5 var(--mono)}
+.console #rtkPanel .wire{--signal:var(--mint)}
+@media(max-width:1080px){.console .hero{grid-template-columns:repeat(2,1fr)}.console main{grid-template-columns:1fr}.console .hero b{font-size:30px}}
+@media(max-width:840px){
+ .console{padding:0}.console aside{display:none;width:min(292px,86vw)}.console.open aside{display:block}.console #menuButton{display:grid}
+ .console.open #shade{display:block;position:fixed;inset:0;background:#0009;z-index:25}
+ .console .topline{padding:10px 14px;gap:10px}.console .topline h1{font-size:19px}
+ .console main,.console #rtkPanel{padding:15px 14px 35px}.console article,.console #rtkPanel article{padding:15px}.console .hero{gap:9px}
+ .console .hero .metric{padding:14px 12px}.console #link{font-size:12px}.console .topline .tools{gap:8px}
+}
+@media(max-width:520px){.console .topline #link{display:none}.console #rtkPanel .rnums{grid-template-columns:repeat(2,minmax(0,1fr))}.console .form,.gpgrid{grid-template-columns:1fr}.console .hero b{font-size:27px}.console .hero .metric small{letter-spacing:.4px;font-size:10px}.console #speed table{font-size:12px}.console .hero span{font-size:11px}}

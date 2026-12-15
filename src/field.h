@@ -78,7 +78,8 @@ void responseHeaders(httpd_req_t *r,const char *type){
 }
 esp_err_t rootPage(httpd_req_t *r){
     responseHeaders(r,"text/html; charset=utf-8");
-    return httpd_resp_send(r,page,sizeof(page)-1);
+    httpd_resp_set_hdr(r,"Content-Encoding","gzip");
+    return httpd_resp_send(r,(const char*)homePage,sizeof(homePage));
 }
 esp_err_t getState(httpd_req_t *r){
     View v;
@@ -91,12 +92,12 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":607,\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":608,\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
       "\"testmode\":%d,\"test\":%lu,\"bytes\":%lu,\"sent\":%lu,\"rx\":%lu,\"elapsed\":%lu,"
       "\"logging\":%d,\"count\":%lu,\"mark\":%u,\"note\":\"%s\",\"history\":[",
-      phaseCode(),int(pendingBoot()),otaProgress(),int(tunnelActive),ipTx.load(),ipRx.load(),ipDrops.load(),v.local,v.ap,int(usbLan),v.ch,v.lamp,v.secure,v.testSecure,v.boot,v.n,v.time,v.age,v.confirmed,v.missed,v.down,v.up,v.us,v.interval,v.m,v.p,
+      phaseCode(),int(pendingBoot()),otaProgress(),int(tunnelActive),ipTx.load(),ipRx.load(),ipDrops.load(),ledPin,v.local,v.ap,int(usbLan),v.ch,v.lamp,v.secure,v.testSecure,v.boot,v.n,v.time,v.age,v.confirmed,v.missed,v.down,v.up,v.us,v.interval,v.m,v.p,
       v.cap,v.clients,v.saved,v.busy,v.waiting,v.heap,v.testMode,v.lastTest,v.bytes,v.sent,v.rx,v.elapsed,
       logging,count,mark,v.note);
     for(unsigned i=0;i<v.cnt && n<int(5400-100);i++){

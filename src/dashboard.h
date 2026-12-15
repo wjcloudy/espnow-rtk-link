@@ -34,12 +34,12 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <section id="live"><div class="row"><span class="kicker">Rover · CH <span id="channel">–</span></span><strong id="settings">Waiting for radio</strong></div>
 <div class="hero">
 <div class="metric"><small>At rover</small><b class="mint" id="down">—</b><span>dBm</span></div>
-<div class="metric"><small>At master</small><b class="sky" id="up">—</b><span>dBm</span></div>
+<div class="metric"><small>At base</small><b class="sky" id="up">—</b><span>dBm</span></div>
 <div class="metric"><small>Round trip</small><b id="rtt">—</b><span>ms</span></div>
 <div class="metric"><small>Confirmed</small><b id="quality">—</b><span>%</span></div></div>
 <article><div class="row"><h2>Signal history</h2><small id="age">—</small></div>
 <canvas id="plot" aria-label="Last 45 received pings and gaps"></canvas>
-<div class="legend"><span class="dot mint">Rover</span><span class="dot sky">Master</span><span class="dot amber">Gap / no reply</span></div>
+<div class="legend"><span class="dot mint">Rover</span><span class="dot sky">Base</span><span class="dot amber">Gap / no reply</span></div>
 <div class="row line"><span class="sub" id="totals">Waiting for pings</span><small id="number"></small></div>
 </article></section>
 <section id="walk"><article><div class="row"><h2>Range walk</h2><strong class="mint" id="count">0 samples</strong></div>
@@ -47,7 +47,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <div class="flex"><button id="record" class="primary">Start walk</button><button id="mark">Mark point</button></div>
 <a id="csv" download="RangePair-walk.csv" href="/walk.csv" style="display:block;margin-top:10px">Download walk CSV</a>
 </article></section>
-<section id="speed"><article><div class="row"><h2>Payload speed</h2><span class="kicker">Master → rover</span></div>
+<section id="speed"><article><div class="row"><h2>Radio speed test</h2><span class="kicker">Master → rover</span></div>
 <div class="form"><label>Seconds<input id="sec" type="number" min="1" max="60" value="5" inputmode="numeric"></label>
 <label>Bytes per packet<input id="bytes" type="number" min="1" max="230" value="230" inputmode="numeric"></label></div>
 <button id="run" class="primary wide">Run test</button>
@@ -57,10 +57,10 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <div id="note" role="status">Connecting to the rover…</div>
 <section id="radio"><article><div class="row"><h2>Radio settings</h2><small>Both boards</small></div>
 <div class="form"><label>ESP-NOW rate<select id="mode"><option>1 Mbps</option><option>6 Mbps</option><option>18 Mbps</option><option>LR 500 kbps</option><option>LR 250 kbps</option></select></label>
-<label>TX power cap<select id="power"><option>2 dBm</option><option>11 dBm</option><option>15 dBm</option><option>18 dBm</option></select></label></div>
-<div class="form"><label>Ping interval (ms)<input id="interval" type="number" inputmode="numeric" min="250" max="2000" value="1000"></label><label>On restart<select id="persist"><option>Previous</option><option>Save these</option></select></label></div>
+<label>Transmit power limit<select id="power"><option>2 dBm</option><option>11 dBm</option><option>15 dBm</option><option>18 dBm</option></select></label></div>
+<div class="form"><label>Ping interval (ms)<input id="interval" type="number" inputmode="numeric" min="250" max="2000" value="1000"></label><label>On restart<select id="persist"><option>Keep old settings</option><option>Use these settings</option></select></label></div>
 <button class="primary wide" id="apply">Apply settings</button>
-<p>Unreachable phone settings roll back after four missed replies. Higher TX caps also affect hotspot power.</p>
+<p>If the link fails four times, the previous settings return. Transmit power also affects the hotspot.</p>
 </article></section>
 <article><div class="row"><h2>LED brightness</h2><strong class="mint" id="lampNow">—</strong></div>
 <div class="form"><label>Brightness (%)<input type="number" step="0.1" min="0" max="100" inputmode="decimal" id="lamp" value="5"></label>
@@ -70,7 +70,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <p id="encHint">Waiting for rover</p>
 <button id="switchEnc" class="wide" disabled>Change encryption</button>
 <p id="encNote" role="status"></p></article>
-<article><div class="row"><h2>IPv4 tunnel</h2><strong class="sky" id="airMode">—</strong></div>
+<article><div class="row"><h2>IP tunnel</h2><strong class="sky" id="airMode">—</strong></div>
 <p id="airInfo">Requires v6 on both boards. Use encrypted mode.</p>
 <button class="wide" id="airSwitch" disabled>Start tunnel</button>
 <p>Connect the remote laptop to RangePair-Base with the rover Wi-Fi password. The rover uses 192.168.4.x and the base uses 192.168.5.x. The master offers TCP and UDP echo on 192.168.5.1 port 5090.</p>
@@ -82,13 +82,13 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <article id="hotspotPanel"><div class="row"><h2>Rover hotspot</h2><small class="mint" id="clients">Online</small></div>
 <p>Rover hotspot · 192.168.4.1</p>
 <p id="saved"></p>
-<div class="flex"><button id="saveon">Save on</button><button id="off" class="danger">Switch off</button></div>
+<div class="flex"><button id="saveon">Keep on after restart</button><button id="off" class="danger">Off until restart</button></div>
 <button class="danger wide" id="saveoff">Switch off and save</button>
 <p>To turn Wi-Fi back on, hold BOOT on the running rover for 2 seconds, then release. Holding for 10 seconds resets this board on release. You can also use the Windows app.</p></article>
 <article><h2>RTK corrections</h2><a style="color:#61e5c5" href="/rtk">Open RTCM dashboard &rarr;</a></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.7 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.8 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250'];
@@ -105,6 +105,7 @@ function plot(){
  c.fillRect(x(i)-1.5,y(a[k])-1.5,3,3)});c.stroke()});
 }
 function update(s){
+ window.showOta?.(s);
  if(!last||last.ch!==s.ch)$('newch').value=s.ch;
  text('channel',s.ch);text('channelInfo','Current channel '+s.ch+' · ESP-NOW and Wi-Fi');
  $('move').disabled=!!(s.busy||s.pending||s.logging||s.age>5000);
@@ -138,9 +139,9 @@ function update(s){
  $('csv').setAttribute('aria-disabled',s.count?'false':'true');
  const key=[s.boot,s.mode,s.power,s.interval].join('/');
  if(!dirty&&key!==configKey){$('mode').selectedIndex=s.mode;$('power').selectedIndex=s.power;$('interval').value=s.interval;configKey=key}
- $('hotspotPanel').hidden=!!s.usbLan;
+ $('hotspotPanel').hidden=!!s.usbLan||(!window.Phone&&location.hash!=='#hotspot');
  text('clients',s.ap===0?'Off':s.clients+' connected');text('saved','After restart: '+(s.saved?'on':'off'));
- text('details','Channel '+s.ch+' · '+Math.floor(s.ms/1000)+' s uptime · '+Math.round(s.heap/1024)+' KiB free · GPIO 2'+(s.lamp==null?'':' at '+s.lamp/10+'% PWM'));
+ text('details','Channel '+s.ch+' · '+Math.floor(s.ms/1000)+' s uptime · '+Math.round(s.heap/1024)+' KiB free · LED GPIO '+(s.ledPin??2)+(s.lamp==null?'':' at '+s.lamp/10+'% PWM'));
  $('apply').disabled=s.busy||s.pending||!live;$('run').disabled=!!s.pending||(!live&&!s.busy);
  text('run',s.busy?'Stop transfer':'Run test');text('speednote',s.busy?'Receiving packets…':'Pings pause during a transfer. Results show delivered payload.');
  if(s.test&&s.elapsed&&s.sent&&lastTest!==s.boot+'/'+s.test){
@@ -163,7 +164,7 @@ function warn(t){text('warning',t);$('warning').hidden=false;hold=Date.now()+350
 async function request(path,init){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),3500);try{
  const res=await fetch(path,{...init,signal:ac.signal,cache:'no-store'});if(!res.ok)throw Error(await res.text());return await res.text()
 }finally{clearTimeout(tm)}}
-async function poll(){try{update(JSON.parse(await request('/state')))}catch(e){
+async function poll(){if(window.uploadingNow?.()){setTimeout(poll,900);return}try{update(JSON.parse(await request('/state')))}catch(e){
  online=false;$('airSwitch').disabled=true;$('lampSave').disabled=true;$('lampLocal').disabled=true;text('lampHelp','Connect to the rover hotspot or Android USB dashboard to save.');$('switchEnc').disabled=true;text('link','Rover offline');$('link').style.color='var(--amber)';
  ['down','up','rtt','quality'].forEach(k=>text(k,'—'));warn('Rover offline. Check the hotspot or USB connection.')
 }finally{setTimeout(poll,last&&last.busy?1300:600)}}

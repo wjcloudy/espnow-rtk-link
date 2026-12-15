@@ -101,7 +101,7 @@ partial class Dashboard {
             Action controls=()=>{
                 bool stale=(DateTime.Now-last).TotalSeconds>4||!ready;
                 bool available=!stale&&!routing&&DateTime.Now>=hold&&Field(lastStatus,"enc")=="on";
-                if(stale)summary.Text="Waiting for USB master v6.7";
+                if(stale)summary.Text="Waiting for USB master v6.8";
                 scan.Enabled=join.Enabled=names.Enabled=available&&!busy;
                 resume.Enabled=available&&!busy&&saved&&!online;
                 pause.Enabled=available&&(auto||busy);

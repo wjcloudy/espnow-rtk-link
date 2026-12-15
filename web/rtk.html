@@ -90,6 +90,26 @@ h1{font-size:26px;margin:24px 0 15px}
 
 #rtkPanel .rcols{display:grid;gap:0 15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 </style>
+<div class="gpTabs" id="rTabs"><button data-view="rtk">RTK link</button><button data-view="receiver">GPS receiver</button><button data-view="pins">Pins</button></div>
+<article class="dash-box compact" id="rGps" hidden>
+<label>Connected to<select id="rSide"><option value="0">Base board</option><option value="1">Rover board</option></select></label>
+<p id="rConnection"></p>
+<div id="rConfig">
+<div class="gpgrid"><label>Receiver model<select id="rModel"><option>RTK1010</option><option>UM960 family</option></select></label>
+<label>Current GPS baud rate<select id="rSpeed"></select></label></div>
+<label>Receiver command<select id="rRecipe"></select></label>
+<p>Command preview · sent with a carriage return and line feed</p>
+<code class="rxCode" id="rPreview"></code>
+<p id="rAdvice"></p>
+<button id="rSend" class="gpwide primary" disabled>Review and send</button>
+</div>
+<div id="rPins" hidden>
+<p>Connect ESP RX to GPS TX and ESP TX to GPS RX. Use 3.3 V serial and a common ground. Switch off corrections before changing pins. BOOT stays available for recovery.</p>
+<div class="gpgrid"><label>GPS input · RX<select id="rPinRx"></select></label><label>GPS output · TX<select id="rPinTx"></select></label></div>
+<label>Status LED<select id="rPinLed"></select></label><p id="rConflict"></p>
+<button id="rSavePins" class="gpwide primary" disabled>Save pins on this board</button>
+</div><output id="rResult" role="status"></output></article>
+<div id="rNormal">
 <article class="dash-box compact">
 <div class="rtop"><strong id="rStatus" role="status">Connecting…</strong><small id="rRadio"></small></div>
 <div id="rOffline">Waiting for live port data…</div>
@@ -123,7 +143,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <div id="rRecovery" hidden><p>Base recovery · RangePair-Base</p><p>The base was reset. Configure Wi-Fi here or finish with no uplink. If the rover uses a different channel, restore both boards to the same channel before starting a tunnel.</p>
 <button id="rFinish">Finish setup and restart</button></div>
 <div id="rWifiBox" hidden>
-<h2 style="margin-top:20px">Base Wi-Fi uplink</h2>
+<h2 style="margin-top:20px">Base Wi-Fi connection</h2>
 <p id="rWanInfo"></p>
 <button id="rScan" disabled>Scan at the base</button>
 <p>Scanning briefly pauses radio traffic and corrections. Select a scan result to move both radios when joining. A saved network follows channel changes automatically. Moving briefly interrupts corrections, the hotspot and the tunnel.</p>
@@ -152,19 +172,19 @@ h1{font-size:26px;margin:24px 0 15px}
 <p>Connect a raw TCP client to <b>192.168.4.1:2101</b> on the rover LAN. One read-only client can listen while the UART runs. No NTRIP login or mountpoint.</p>
 </article></div>
 <div><article class="dash-box compact">
-<h2>Pair settings</h2>
+<h2>Correction settings</h2>
 <label>Base input · baud, 8N1<select id="rBaud"><option value="0">RTCM off</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option>460800</option><option>500000</option><option>921600</option><option>1000000</option></select></label>
 <label>Rover output · baud, 8N1<select id="rRb"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option>460800</option><option>500000</option><option>921600</option><option>1000000</option></select></label>
-<label>IP limit per direction · kbit/s<input id="rLimit" type="number" inputmode="numeric" min="0" max="2000" value="0"></label>
-<p>0 leaves IP traffic uncapped. A busy base offers one IP fragment after four correction fragments. The queue holds eight frames and expires them after 1.5 seconds. The base reads RTCM3 on the base RX pin. Use a shared ground and 3.3 V logic. UART speed can exceed link capacity. Send only the RTCM messages you need.</p>
+<label>Network speed limit · kbit/s each way<input id="rLimit" type="number" inputmode="numeric" min="0" max="2000" value="0"></label>
+<p>0 leaves IP traffic uncapped. A busy base offers one IP fragment after four correction fragments. Corrections expire after 1.5 seconds. The base reads RTCM3 on the base RX pin. Use a shared ground and 3.3 V logic. UART speed can exceed link capacity. Send only the RTCM messages you need.</p>
 <button id="rSave" disabled>Save on both boards</button><output id="rSaved"></output>
 </article>
 <article class="dash-box compact">
 <h2>Rover output</h2>
-<label>Destination<select id="rIo"><option value="1">GPS COM2 + TCP</option><option value="0">TCP only</option><option value="2">USB ↔ GPS + RTCM + TCP</option></select></label>
+<label>Destination<select id="rIo"><option value="1">GPS serial + TCP</option><option value="0">TCP only</option><option value="2">USB ↔ GPS + RTCM + TCP</option></select></label>
 <p>Wire rover TX to GPS RX. For USB injection, also wire GPS TX to rover RX. The serial bridge runs at 115200. Keep GPS replies below that rate. Injection takes over the USB console until you switch back or restart.</p>
 <button id="rApply" disabled>Apply output</button><output id="rApplied"></output>
-</article></div></div></div>
+</article></div></div></div></div>
 <!-- END PANEL -->
 <script>
 /* RTK SCRIPT */
@@ -172,7 +192,7 @@ h1{font-size:26px;margin:24px 0 15px}
 const get=id=>document.getElementById('r'+id),set=(id,t)=>get(id).textContent=t;
 const app=typeof Phone!=='undefined',panel=get('tkPanel');
 let dirty=false,dirtyOut=false,latest=null,want=null,desired=-1,until=0,outUntil=0;
-const label=x=>['TCP only','GPS COM2 + TCP','USB injection + TCP'][x];
+const label=x=>['TCP only','GPS serial + TCP','USB injection + TCP'][x];
 function rows(id,items){
  const dl=get(id);dl.replaceChildren();
  for(const [key,val] of items){
@@ -309,9 +329,9 @@ get('Move').onclick=async()=>{
 };
 function render(s){
  if(!s||!('uartFrames' in s))throw Error('Install v6.5 on the rover');
- latest=s;diagram(s);refreshWan(s);
+ latest=s;diagram(s);refreshWan(s);updateGps();
  if(s.setup){
-  panel.classList.add('setup');get('Recovery').hidden=get('WifiBox').hidden=false;
+  get("Tabs").hidden=true;get("Normal").hidden=false;get("Gps").hidden=true;panel.classList.add('setup');get('Recovery').hidden=get('WifiBox').hidden=false;
   document.querySelector('h1').textContent='Base recovery';
   if(get('tkBack'))get('tkBack').hidden=true;
   set('Status',get('WanTitle').textContent);
@@ -372,10 +392,76 @@ get('Apply').onclick=async()=>{
  desired=io;outUntil=Date.now()+4500;get('Apply').disabled=true;set('Applied','Applying…');
  try{await request('output '+io)}catch(e){desired=-1;set('Applied',e.message)}
 };
+
+const recipes=/*RECIPES*/[];
+let tab='rtk',device='',pending=null;
+const selected=()=>Number(get('Side').value);
+const sideName=()=>selected()?'Rover':'Base';
+const pinValues=()=>['PinRx','PinTx','PinLed'].map(k=>Number(get(k).value));
+function buildChoices(){
+ get('Recipe').replaceChildren();
+ recipes.forEach(([model,title],i)=>{if(model===get('Model').value)get('Recipe').add(new Option(title,i+1))});
+ updateGps();
+}
+function updateGps(){
+ const side=selected(),s=latest,g=s?.['gps'+side];
+ const live=!!(g?.[0]&&s.enc&&(s.paired||side===1)&&!s.setup);
+ const speed=side?s?.roverBaud:s?.baud;
+ const key=g?.[0]?[side,g[2],g[3],g[4],g[5],speed].join('/'):'';
+ if(key&&key!==device){
+  device=key;
+  const list=g[2]===3?[0,1,3,4,5,6,7,10]:g[2]===2?[1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,38,39,40,41,42,47,48]:[4,13,14,16,17,18,19,21,22,23,25,26,27,32,33];
+  ['PinRx','PinTx','PinLed'].forEach((id,i)=>{
+   const pins=[...list];if(i===0&&g[2]===1)pins.push(34,35,36,39);if(i===2&&!pins.includes(2))pins.unshift(2);
+   get(id).replaceChildren(...pins.map(p=>new Option('GPIO '+p,p)));get(id).value=g[i+3];
+  });
+  get('Speed').innerHTML=get('Rb').innerHTML;get('Speed').value=speed||115200;
+ }
+ get('Speed').disabled=!!speed;
+ set('Connection',live?sideName()+' · RX '+g[3]+' · TX '+g[4]+' · LED '+g[5]+(speed?' · Serial speed set by RTK link':' · Corrections off'):'Waiting for the selected board. Check power, encryption and firmware 6.8 or later.');
+ if(pending){
+  const dest=s?.['gps'+pending.side];
+  if(dest?.[1]===pending.token){
+   set('Result',pending.name+' · '+(['Waiting','Sent to UART. Receiver acceptance is unconfirmed.','Pins saved.','Board busy. Stop USB injection or wait a few seconds.','Check pin assignments, baud rate and RTK settings.','Serial or storage error.'][dest[6]]||'Unknown result')+(dest[7]?' Reply: '+dest[7]:''));
+   if(dest[6]!==1||dest[7]||Date.now()>pending.end)pending=null;
+  }else if(Date.now()>pending.end){set('Result','No confirmation. Check the receiver before trying again.');pending=null}
+ }
+ const chosen=recipes[Number(get('Recipe').value)-1];
+ set('Preview',chosen?.[2]||'Choose a command');
+ set('Advice',chosen?.[2].startsWith('CONFIG COM')?'This changes the receiver port speed. Match the ESP baud rate afterwards.':chosen?.[0]==='RTK1010'?'Commands take effect on the receiver. Saving to flash on this model may require a separate power cycle.':'COM1, COM2 and COM3 refer to receiver ports. Use Save receiver settings separately to make changes permanent.');
+ const clash=new Set(pinValues()).size!==3;
+ set('Conflict',clash?'Choose three different pins.':s?.baud?'Turn off corrections in RTK link before saving pins.':'Power off before rewiring. Avoid pins used by other hardware.');
+ get('Send').disabled=!live||!chosen||!!pending||s.io===2;
+ get('SavePins').disabled=!live||!!pending||clash||!!s.baud||s.io===2;
+}
+async function submitGps(pins){
+ const i=selected(),g=latest?.['gps'+i];if(!g?.[0]||pending)return;
+ const values=pins?pinValues():g.slice(3,6);
+ const detail=sideName()+' · RX '+values[0]+', TX '+values[1]+', LED '+values[2];
+ const baud=pins?0:+get('Speed').value,op=pins?0:+get('Recipe').value;
+ if(!confirm(pins?'Save these assignments?\n'+detail:'Send to '+get('Model').value+' on '+detail+' at '+baud+' baud?\n\n'+recipes[op-1][2]))return;
+ pending={side:i,name:sideName(),token:g[0],end:Date.now()+7000};
+ set('Result','Waiting for '+sideName().toLowerCase()+'…');updateGps();
+ try{await request(['gp',i,g[0],baud,op,...values].join(' '))}catch(e){pending=null;set('Result','Request failed. Check connection and settings.')}
+}
+get('Side').onchange=()=>{device='';if(!pending)set('Result','');updateGps()};
+get('Model').onchange=buildChoices;
+for(const k of ['PinRx','PinTx','PinLed','Recipe'])get(k).onchange=updateGps;
+get('Send').onclick=()=>submitGps(false);get('SavePins').onclick=()=>submitGps(true);
+window.openReceiver=key=>{
+ tab=key;const normal=key==='rtk'||key==='wifi';
+ get('Normal').hidden=!normal;get('Gps').hidden=normal;get('Config').hidden=key==='pins';get('Pins').hidden=key!=='pins';
+ for(const b of get('Tabs').children)b.setAttribute('aria-pressed',String(b.dataset.view===(normal?'rtk':key)));
+ if(key==='wifi'&&get('WifiBox').hidden){get('WifiBox').hidden=false;get('Manage').setAttribute('aria-expanded','true');setTimeout(()=>get('WifiBox').scrollIntoView({block:'start'}),100)}
+ updateGps();
+};
+for(const b of get('Tabs').children)b.onclick=()=>{if(app)window.openReceiver(b.dataset.view);else location.hash=b.dataset.view};
+buildChoices();window.openReceiver('rtk');
+
 async function poll(){
  if(!document.hidden&&panel.getClientRects().length){
   try{render(await request())}catch(e){
-   get('Diagram').hidden=true;get('Offline').hidden=false;latest=prev=null;refreshWan(null);
+   get('Diagram').hidden=true;get('Offline').hidden=false;latest=prev=null;refreshWan(null);updateGps();
    set('Status',e.message);get('Status').style.color='var(--rfg)';get('Toggle').disabled=get('Save').disabled=get('Apply').disabled=true;
    ['Rate','Age','Radio','Type','Sats','Summary','Stats','IP'].forEach(id=>set(id,'—'));
   }

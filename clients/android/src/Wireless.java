@@ -38,7 +38,7 @@ final class Wireless {
                     }
                 }
                 note="Verifying the signed image…";
-                if(c.getResponseCode()!=200)throw new IOException("Rover rejected update. Check v6.7, encryption and link.");
+                if(c.getResponseCode()!=200)throw new IOException("Rover rejected update. Check v6.8, encryption and link.");
                 note="Upload verified. Check radio progress and reconnect after reboot.";
             }catch(Exception ex){note="Update request failed. "+ex.getMessage();}
             finally{if(c!=null)c.disconnect();active.set(false);}

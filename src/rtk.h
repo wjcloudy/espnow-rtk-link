@@ -1,6 +1,6 @@
 // Runs in the Arduino loop. HTTP only exchanges copies via FreeRTOS.
 #include "rtcm.h"
-#include "rtk_page.h"
+
 namespace corrections {
 constexpr unsigned fragment=212, maxAge=1500;
 constexpr uart_port_t port=gpsPort;
@@ -48,17 +48,19 @@ uint32_t peerPorts=0;
 uint32_t ports(){
     return (buffers::radioSlots()<<24)|(gpsRx<<8)|(gpsTx<<16)|(usbLan?(UsbLan::mounted()?2:1):0);
 }
-char rtkJson[2800]="{}";
+char rtkJson[3500]="{}";
 bool linked(){return encrypted&&remoteBoot&&millis()-remoteAt<4200;}
 bool ready(){return linked() && local.config==other.config && applied;}
 #include "gps_io.h"
+#include "receiver.h"
 void discard(){
     local.drops+=count;count=first=parser.used=0;
 }
 bool configureUart(Settings conf,bool save){
     if(!conf.valid())return false;
     if(applied && conf==local.config)return true;
-    if(uartReady){uart_driver_delete(port);uartReady=false;}
+    if(listenUntil)releaseGps();
+    if(uartReady){uart_driver_delete(port);uartReady=false;gpio_reset_pin(gpio_num_t(gpsRx));gpio_reset_pin(gpio_num_t(gpsTx));}
     discard();uartDrops+=backlog;local.drops+=backlog;backlog=0;applied=false;
     if(conf.baud){
         uart_config_t cfg{};
@@ -74,7 +76,8 @@ bool configureUart(Settings conf,bool save){
         gpio_set_pull_mode(gpio_num_t(gpsRx),GPIO_PULLUP_ONLY);
     }
     if(save&&prefs.putBytes("rtk", &conf,sizeof(conf))!=sizeof(conf)){
-        if(uartReady){uart_driver_delete(port);uartReady=false;}
+        if(listenUntil)releaseGps();
+    if(uartReady){uart_driver_delete(port);uartReady=false;gpio_reset_pin(gpio_num_t(gpsRx));gpio_reset_pin(gpio_num_t(gpsTx));}
         local.errors++;return false;
     }
     local.config=conf;applied=true;announce=millis();return true;
@@ -142,11 +145,20 @@ void receiveSlice(const Event& e){
 void receive(const Event& e){
     if(!encrypted||updating()||switching||directProbe||runUntil)return;
     const auto& h=e.h;
-    if(h.kind==RT_INFO&&e.length==sizeof(Stats)&&h.id&&
+    if(h.kind==GPS_JOB&&e.length==sizeof(GpsRequest)&&h.id==bootId&&h.count==remoteBoot&&linked()){
+        GpsRequest q;memcpy(&q,e.tag,sizeof(q));if(q.token==h.seq)executeGps(q);return;
+    }
+    if(h.kind==RT_INFO&&(e.length==sizeof(Stats)||e.length==sizeof(Telemetry))&&h.id&&
        (master?h.count==bootId:h.id==lastId)){
         Stats in;memcpy(&in,e.tag,sizeof(in));
         if(!in.config.valid())return;
         if(remoteBoot!=h.id){discard();lastOut=0;remoteBoot=h.id;announce=millis();}
+        peerGps={};
+        if(e.length==sizeof(Telemetry)){
+            memcpy(&peerGps,e.tag+sizeof(Stats),sizeof(peerGps));
+            peerGps.reply[sizeof(peerGps.reply)-1]=0;
+            for(char& ch:peerGps.reply)if(ch&&(ch<32||ch>126||ch=='"'||ch=='\\'))ch='?';
+        }
         peerVerified=true;
         remoteAt=millis();other=in;peerPorts=h.seq;local.rssi=e.signal;
         if(!master){
@@ -190,6 +202,7 @@ void refresh(){
     snprintf(rtkJson+n,sizeof(rtkJson)-n,
         ",\"radioSlots\":%u,\"baseUsb\":%u,\"roverUsb\":%u,\"baseRx\":%u,\"roverRx\":%u,\"roverTx\":%u}",
         (base>>24)?(base>>24):8u,base&255,rover&255,(base>>8)&255,(rover>>8)&255,(rover>>16)&255);
+    appendGps(rtkJson,sizeof(rtkJson));
     stationJson(rtkJson,sizeof(rtkJson));
     xSemaphoreGive(rtkLock);
 }
@@ -214,10 +227,11 @@ void tick(){
     if(xQueueReceive(commands,&conf,0))request(conf);
     if(waitingForConfig&&due(deadline)){waitingForConfig=false;timedOut=true;}
     if(!rtkLive){discard();remoteBoot=0;local.simLeft=0;}
+    gpsTick();
     if(master&&uartReady){
         uint8_t buf[1536];
         int n=uart_read_bytes(port,buf,sizeof(buf),0);
-        if(n>0)local.raw+=n;
+        if(n>0){local.raw+=n;readReply(buf,n);}
         if(rtkLive)for(int i=0;i<n;i++)parser.feed(buf[i],now,[](const uint8_t* p,unsigned n){enqueue(p,n,false);});
         local.bad=parser.bad;
     }
@@ -247,7 +261,10 @@ void tick(){
     if(rtkLive&&due(announce)&&(master||lastId)){
         local.ap=master?(apMaster||setupAP):hotspot;
         local.clients=local.ap?WiFi.softAPgetStationNum():0;local.tunnel=tunnelActive;
-        if(applied)sendFrame(frame(RT_INFO,bootId,ports(),master?0:lastId),sizeof(local),&local);
+        if(applied){
+            Telemetry packet{local,gps};
+            sendFrame(frame(RT_INFO,bootId,ports(),master?0:lastId),sizeof(packet),&packet);
+        }
         announce=millis()+(master?1000:1100);
     }
     if(rtkLive&&waitingForConfig&&linked()&&due(rtkRetry)){
@@ -275,6 +292,7 @@ void rtkBegin(){
         ESP.getPsramSize(),int(buffers::expanded),buffers::radioSlots(),
         buffers::gpsSlots(),buffers::ipSlots());
 #endif
+    initGps();
     outputCommands=xQueueCreate(2,sizeof(unsigned));
     if(!master)ioMode=prefs.getUChar("rtkOut",1)==0?0:1;
     commands=xQueueCreate(2,sizeof(Settings));rtkLock=xSemaphoreCreateMutex();
@@ -338,6 +356,10 @@ esp_err_t correctionPost(httpd_req_t* r){
         int len=httpd_req_recv(r,buf+n,r->content_len-n);
         if(len<=0)return ESP_FAIL;
         n+=len;
+    }
+    if(!strncmp(buf,"gp ",3)&&strlen(buf)==r->content_len){
+        if(!gpsQueue(buf+3))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Receiver command rejected");
+        return httpd_resp_sendstr(r,"Queued");
     }
     if(master||!strncmp(buf,"wifi ",5)){
         // Limit Wi-Fi configuration to the local setup or rover network.

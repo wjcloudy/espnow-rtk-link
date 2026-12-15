@@ -8,14 +8,15 @@ partial class Dashboard {
     void Corrections(){
         using(var window=new Form())
         using(var poll=new Timer{Interval=1200}){
-            window.Text="RangePair 6.7   /   RTK corrections";
+            window.Text="RangePair 6.8   /   RTK corrections";
             window.BackColor=Style.bg;window.ClientSize=new Size(772,475);
             window.StartPosition=FormStartPosition.CenterParent;
             window.FormBorderStyle=FormBorderStyle.FixedDialog;window.MaximizeBox=false;
             L(window,"RTK corrections",20,10,230,38,22,Style.ink,true);
             window.ClientSize=new Size(772,535);
-            var wan=L(window,"Waiting for uplink",20,471,553,40,14,Style.dim);
-            B(window,"Wi-Fi uplink",590,474,162,NetworkSettings);
+            var wan=L(window,"Waiting for uplink",20,471,352,40,14,Style.dim);
+            B(window,"GPS receiver & pins",384,474,190,Receiver);
+            B(window,"Base Wi-Fi",590,474,162,NetworkSettings);
             var state=L(window,"Waiting for USB master",320,12,430,34,15,Style.mint,true);
             state.TextAlign=ContentAlignment.MiddleRight;
             var left=L(window,"Base",20,58,222,183,14,Style.ink);
@@ -26,8 +27,8 @@ partial class Dashboard {
             }
             var stats=L(window,"",20,248,732,30,14,Style.dim);
             var speeds=new[]{"Off","9600","19200","38400","57600","115200","230400","460800","500000","921600","1000000"};
-            L(window,"Base RX16",20,290,138,25,14,Style.dim);
-            L(window,"Rover TX17",184,290,138,25,14,Style.dim);
+            L(window,"Base input",20,290,138,25,14,Style.dim);
+            L(window,"Rover output",184,290,138,25,14,Style.dim);
             L(window,"IP limit · kbit/s",344,290,142,25,14,Style.dim);
             var a=C(window,speeds,20,320,146);
             var b=C(window,speeds,184,320,145);b.Items.RemoveAt(0);b.SelectedItem="115200";
@@ -54,8 +55,8 @@ partial class Dashboard {
                     limit.Value=Int32.Parse(v("limit"));init=true;
                 }
                 state.Text=!linked?"No rover telemetry":!sync?"Synchronising":off?"RTCM off":v("input")=="0"?"Waiting for RTCM":"Base input age   "+v("age")+" ms";
-                left.Text="BASE   /   USB console\n\nRX16   "+(off?"off":v("baud")+" baud")+"\n"+v("input")+" valid frames\n\n192.168.5.1   "+(v("baseAP")=="1"?v("baseClients")+" clients":"off")+"\nEcho 5090   "+(v("baseIP")=="1"?"on":"off");
-                right.Text=linked?"ROVER   /   "+(v("io")=="2"?"USB injection":"USB console")+"\n\nTX17   "+(off||v("io")=="0"?"off":v("roverBaud")+" baud")+"\n"+v("output")+" received\n"+(off?"":"UART "+v("uartFrames")+"   Lost "+v("uartDrop"))+"\n192.168.4.1   "+(v("roverAP")=="1"?v("roverClients")+" clients":"off")+"\nTCP 2101   "+(off||v("roverAP")=="0"?"off":v("tcp")=="1"?"connected":"listening"):"ROVER\nNo recent telemetry";
+                left.Text="BASE   /   USB console\n\nRX"+v("baseRx")+"   "+(off?"off":v("baud")+" baud")+"\n"+v("input")+" valid frames\n\n192.168.5.1   "+(v("baseAP")=="1"?v("baseClients")+" clients":"off")+"\nEcho 5090   "+(v("baseIP")=="1"?"on":"off");
+                right.Text=linked?"ROVER   /   "+(v("io")=="2"?"USB injection":"USB console")+"\n\nTX"+v("roverTx")+"   "+(off||v("io")=="0"?"off":v("roverBaud")+" baud")+"\n"+v("output")+" received\n"+(off?"":"UART "+v("uartFrames")+"   Lost "+v("uartDrop"))+"\n192.168.4.1   "+(v("roverAP")=="1"?v("roverClients")+" clients":"off")+"\nTCP 2101   "+(off||v("roverAP")=="0"?"off":v("tcp")=="1"?"connected":"listening"):"ROVER\nNo recent telemetry";
                 if(v("wState")=="3")left.Text+="\nWi-Fi   "+WifiValue(s,"wIP")+"   "+v("wRSSI")+" dBm";
                 path.Text=linked?"←    ESP-NOW   "+v("mode")+"   CH "+v("ch")+"    →\n"+v("baseRSSI")+" dBm     /     "+v("roverRSSI")+" dBm\n\nRTCM   "+v("outBps")+" B/s    →\n\n"+(v("baseIP")=="1"&&v("roverIP")=="1"?"←    IPv4 tunnel    →":"IPv4 tunnel off"):"ESP-NOW unavailable";
                 stats.Text="Queue   "+v("queue")+" / "+(v("radioSlots")==""?"8":v("radioSlots"))+"       Invalid   "+v("bad")+"       Drops   "+v("drop")+"       Test frames   "+v("testIn")+" sent   /   "+(linked?v("testOut"):"—")+" received";

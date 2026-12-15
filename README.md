@@ -5,10 +5,29 @@
 <p align="center">
   <a href="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/ci.yml"><img src="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/ci.yml/badge.svg?branch=main" alt="Firmware and dashboard builds"></a>
   <a href="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/apps.yml"><img src="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/apps.yml/badge.svg?branch=main" alt="Android and Windows builds"></a>
+  <a href="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/installer.yml"><img src="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/installer.yml/badge.svg?branch=main" alt="Installer and firmware packages"></a>
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="#provision-a-new-pair">Set up a pair</a> · <a href="#configuration-apps">Get the apps</a> · <a href="#connect-the-receivers">Wire the receivers</a> · <a href="#bench-checks">Test the link</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="#provision-a-new-pair">Build from source</a> · <a href="#configuration-apps">Get the apps</a> · <a href="#connect-the-receivers">Wire the receivers</a> · <a href="#bench-checks">Test the link</a></p>
+
+## Browser setup and updates
+
+Open the [RangePair installer](https://wjcloudy.github.io/espnow-rtk-link/) on a computer with Chrome or Edge. Connect two matching boards over USB. Select the hardware profile, identify each role and save the private JSON backup. Each USB install erases the selected board after confirmation. Use the UART connector on dual-port boards. The USB Ethernet profiles require a compatible host. Confirm PSRAM and flash specifications from the module label.
+
+The browser generates a separate Wi-Fi password, dashboard login, certificate, radio keys and signing identity for each pair. Keep the backup offline. Only open it in an installer you trust. The blank firmware templates are unusable until the installer fills in the pair identity and rebuilds the image digest.
+
+For later updates, open the backup in the installer while online and choose **Check for updates**. The installer reads the latest successful main build from GitHub Pages. Download the signed **.rpu** file, join the rover hotspot and open **Firmware** in the rover dashboard. Choose the base over ESP-NOW, rover or both. Updating both requires the same build profile at each end. The base is checked first. Keep power on and stay connected. Web file uploads require rover firmware 6.8 or later. Firmware installation interrupts communication. The installer checks for builds on load and on request. It never installs automatically.
+
+[CI packages](https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/installer.yml) contain all six profiles. Version tags also publish a ZIP on [Releases](https://github.com/wjcloudy/espnow-rtk-link/releases). Serve the extracted installer from localhost or HTTPS for offline use. Website assets and JavaScript dependencies are bundled locally. Public app previews use separate disposable credentials.
+
+## GPS receiver and pin assignments
+
+Select **GPS receiver** in the web menu or **Menu → RTK link & GPS → GPS receiver** on Android. On Windows open **Tunnel + OTA → RTK corrections → GPS receiver & pins**. Choose base or rover, receiver model and current baud. Check the exact command and destination before confirming. The pin menu controls GPS RX, GPS TX and the PWM LED separately on each board. Disable corrections before editing pins. Physical BOOT, serial console, USB and memory pins are reserved. Use the available pins for the selected module and avoid other attached hardware.
+
+Connect ESP TX to receiver RX as well as receiver TX to ESP RX for commands and replies. Select the correct current baud when corrections are off. An active stream uses its configured baud. Stop USB injection before sending. The paired control path authenticates requests, rejects stale requests and reports UART delivery separately from the first matching reply. A receiver may ignore a command. Verify the actual receiver state before relying on it.
+
+The [RTK1010 presets](https://github.com/wjcloudy/rtk1010-router) cover queries, fix and output rates, role and correction source. No power-cycle or factory reset is issued. [Unicore N4 commands](https://en.unicore.com/uploads/file/20241219/Unicore_Reference_Commands_Manual_For_N4_High_Precision_Products_V2_EN_R1.4.pdf) include mode, RTCM message selection, COM port baud and explicit save. Supported commands vary by module and firmware. Changing a receiver baud may require updating the matching ESP serial speed. Averaging a base position starts a new local reference and does not provide a surveyed position.
 
 ## Web dashboard
 

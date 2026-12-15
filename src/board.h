@@ -29,12 +29,14 @@ inline unsigned tlsSlots(){
 #endif
 
 #if CONFIG_IDF_TARGET_ESP32C3
-constexpr int bootPin=9, gpsRx=4, gpsTx=5;
+constexpr int bootPin=9;
+int gpsRx=4,gpsTx=5;
 constexpr uart_port_t gpsPort=UART_NUM_1;
 #define RP_TARGET "c3"
 #define RP_MAGIC "RPC3"
 #else
-constexpr int bootPin=0, gpsRx=16, gpsTx=17;
+constexpr int bootPin=0;
+int gpsRx=16,gpsTx=17;
 constexpr uart_port_t gpsPort=UART_NUM_2;
 #if RANGE_N16R8 && RANGE_USB_NCM
 #define RP_TARGET "s3-n16r8-usb"

@@ -42,7 +42,7 @@ final class BoardUsb implements RomFlasher.Port {
             try{
                 if(connection==null)throw new IOException("USB disconnected");
                 boolean csv=path.equals("walk.csv");
-                String cmd=path.equals("rtk/state")?"rtk":path.equals("rtk")?(body.startsWith("wifi ")?body:"rtk "+(body.startsWith("output ")?body:"set "+body)):csv?"rpcsv":path.equals("state")?"rpstate":"rpcmd "+body;
+                String cmd=path.equals("rtk/state")?"rtk":path.equals("rtk")?(body.startsWith("wifi ")||body.startsWith("gp ")?body:"rtk "+(body.startsWith("output ")?body:"set "+body)):csv?"rpcsv":path.equals("state")?"rpstate":"rpcmd "+body;
                 transmit((cmd+"\n").getBytes(StandardCharsets.US_ASCII));
                 long until=SystemClock.elapsedRealtime()+(csv?15000:2000);
                 StringBuilder rows=null;
@@ -287,7 +287,7 @@ final class BoardUsb implements RomFlasher.Port {
         host.runOnUiThread(()->{
             if(host.isDestroyed()||host.isFinishing()){gate.countDown();return;}
             AlertDialog dlg=new AlertDialog.Builder(host).setTitle("Flash "+role+"?")
-                .setMessage(role+"   "+mac+"\n\nInstall bundled RangePair v6.7 firmware? Saved radio settings are kept. Stay in this app and keep the USB cable connected for about two minutes.")
+                .setMessage(role+"   "+mac+"\n\nInstall bundled RangePair v6.8 firmware? Saved radio settings are kept. Stay in this app and keep the USB cable connected for about two minutes.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Flash "+role,(dialog,which)->approved.set(true))
                 .setOnDismissListener(dialog->gate.countDown()).show();

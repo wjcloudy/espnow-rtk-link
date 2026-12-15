@@ -1,0 +1,113 @@
+name: Installer and firmware packages
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  template:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      matrix:
+        board: [range, c3, s3, s3-usb, s3-n16r8, s3-n16r8-usb]
+    env:
+      TARGET: ${{ matrix.board }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build an empty pairing slot
+        run: |
+          python tests/privacy.py
+          python -m pip install platformio==6.1.19
+          python tools/browser.py --template
+          python tools/embed.py
+          pio run -e "$TARGET"
+          python tools/browser.py --pack "$TARGET"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: template-${{ matrix.board }}
+          path: dist/templates/
+          retention-days: 7
+
+  package:
+    needs: template
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: template-*
+          merge-multiple: true
+          path: flash/site/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bundle and test all six profiles
+        working-directory: flash
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          cp index.html site/
+          test "$(find site -name '*.json' | wc -l)" -eq 6
+          node test.mjs
+          cd site
+          sha256sum *.bin *.json *.js index.html > SHA256SUMS
+          zip -q ../RangePair-installer.zip *
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RangePair-browser-installer
+          path: flash/site/
+          retention-days: 30
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: flash/site/
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RangePair-browser-installer
+          path: site
+      - name: Publish tagged installer and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd site
+          zip -q ../RangePair-installer.zip *
+          gh release create "$GITHUB_REF_NAME" ../RangePair-installer.zip SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --title "RangePair $GITHUB_REF_NAME" --notes "Serve the extracted installer from localhost or HTTPS. Use the pair backup to prepare a signed update. Never flash blank templates directly."

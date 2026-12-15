@@ -40,9 +40,9 @@ bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N]){
     cfg.httpd.send_wait_timeout=5;
     cfg.tls_handshake_timeout_ms=7000;
     cfg.servercert=(const uint8_t*)dashCert;
-    cfg.servercert_len=sizeof(dashCert);
+    cfg.servercert_len=strlen(dashCert)+1;
     cfg.prvtkey_pem=(const uint8_t*)dashKey;
-    cfg.prvtkey_len=sizeof(dashKey);
+    cfg.prvtkey_len=strlen(dashKey)+1;
     if(httpd_ssl_start(handle,&cfg)!=ESP_OK)return false;
     for(auto &route:routes){
         route.user_ctx=reinterpret_cast<void*>(route.handler);
