@@ -1,5 +1,5 @@
 #include "update_key.h"
-constexpr uint32_t RELEASE_ID=608;
+constexpr uint32_t RELEASE_ID=609;
 struct Manifest {
     uint8_t magic[4]; uint32_t version,size;
     uint8_t digest[32],r[32],s[32];
@@ -66,9 +66,15 @@ std::atomic<uint32_t> verifyAt{0};
 bool pendingBoot(){return verifyAt.load()!=0;}
 bool pairedUpload=false;
 unsigned otaTarget=0;
-bool handshake=false;
+bool handshake=false,radioCopy=false;
+int previousPercent=-1;
+bool claimUpdate(int next){
+    int old=phase.load();
+    return (old==IDLE||old==FAILED||old==COMPLETE)&&phase.compare_exchange_strong(old,next);
+}
 bool updating(){int p=phase.load();return (p>=UPLOAD&&p<=RESTARTING)||p==RECEIVING;}
 void updateError(){
+    if(radioCopy){radioCopy=false;logLineUSB("PROBE failed=radio_copy_unconfirmed done=failed");}
     stage.clear();resetAt=0;phase=FAILED;
     message("Update stopped. Previous firmware retained.");logLineUSB("UPDATE stopped");
 }
@@ -125,7 +131,8 @@ esp_err_t otaPost(httpd_req_t *r){
     Manifest m{};
     if(r->content_len<sizeof(m)||!receiveHttp(r,&m,sizeof(m))||m.size!=r->content_len-sizeof(m)||!trusted(m))
         return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Invalid update signature");
-    phase=UPLOAD;percent=0;cancelUpdate=false;
+    if(!claimUpdate(UPLOAD))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Update in progress");
+    percent=0;cancelUpdate=false;
     if(!stage.begin(m)){updateError();return httpd_resp_send_err(r,HTTPD_500_INTERNAL_SERVER_ERROR,"OTA partition unavailable");}
     uint8_t buf[1024];
     while(stage.used<m.size){
@@ -141,11 +148,29 @@ esp_err_t otaPost(httpd_req_t *r){
     phase=(target&1)?RELAY:INSTALL;
     return httpd_resp_sendstr(r,"Verified");
 }
+// USB command from either board. Only transmit the verified running partition.
+// The peer checks the signature and SHA-256 before selecting its new boot slot.
+bool startRadioCopy(const char *hex){
+    Manifest m{};
+    if(!encrypted||tunnelActive||trial||alternate||verifyAt||resetAt||switching||runUntil||
+       (!master&&(waiting||apAt||book->running))||strlen(hex)!=sizeof(m)*2||
+       strspn(hex,"0123456789abcdef")!=sizeof(m)*2)return false;
+    for(size_t i=0;i<sizeof(m);i++){
+        char b[]={hex[2*i],hex[2*i+1],0};
+        ((uint8_t*)&m)[i]=strtoul(b,nullptr,16);
+    }
+    const auto* current=esp_ota_get_running_partition();
+    if(m.version!=RELEASE_ID||!trusted(m)||!matchesImage(current,m)||!claimUpdate(RELAY))return false;
+    stage.dest=current;stage.spec=m;radioCopy=true;otaTarget=1;
+    otaId=esp_random()|1;offsetOTA=0;handshake=false;previousPercent=-1;
+    cancelUpdate=false;percent=0;retryOTA=millis();timeoutOTA=millis()+15000;
+    logLineUSB("PROBE start=radio_copy");return true;
+}
 // Only accept the signed firmware format. A lost ACK is answered with the
 // already-written offset. No duplicate writes on a retry.
 void incomingOTA(const Event& e){
     const Header& h=e.h;
-    if(!master||!encrypted||tunnelActive||trial||alternate||(verifyAt&&h.kind!=FW_STATUS)||!h.id||resetAt)return;
+    if(!encrypted||tunnelActive||trial||alternate||(verifyAt&&h.kind!=FW_STATUS)||!h.id||resetAt)return;
     auto answer=[&](uint32_t n){sendFrame(frame(FW_REPLY,h.id,h.seq,n));};
     if(h.kind==FW_STATUS&&e.length==sizeof(Manifest)){
         Manifest m;memcpy(&m,e.tag,sizeof(m));
@@ -159,16 +184,19 @@ void incomingOTA(const Event& e){
     }
     if(h.kind==FW_BEGIN&&e.length==sizeof(Manifest)){
         Manifest m;memcpy(&m,e.tag,sizeof(m));
-        if(phase!=RECEIVING||memcmp(&stage.spec,&m,sizeof(m))){
+        if(phase!=RECEIVING){
+            if(switching||runUntil||(!master&&(waiting||apAt||book->running))||!trusted(m)||!claimUpdate(RECEIVING))return;
             if(!stage.begin(m)){updateError();answer(UINT32_MAX);return;}
+        }else if(h.id!=otaId||memcmp(&stage.spec,&m,sizeof(m))){
+            return;
         }
-        phase=RECEIVING;otaId=h.id;timeoutOTA=millis()+900000;answer(stage.used);return;
+        phase=RECEIVING;otaId=h.id;timeoutOTA=millis()+45000;answer(stage.used);return;
     }
     if(phase!=RECEIVING||h.id!=otaId)return;
     if(h.kind==FW_ABORT){updateError();return;}
     if(h.kind==FW_WRITE){
         if(h.seq==stage.used&&!stage.write(e.tag,e.length)){updateError();answer(UINT32_MAX);return;}
-        timeoutOTA=millis()+900000;percent=stage.used*100/stage.spec.size;
+        timeoutOTA=millis()+45000;percent=stage.used*100/stage.spec.size;
         answer(stage.used);return;
     }
     if(h.kind==FW_COMMIT){
@@ -211,11 +239,18 @@ void otaTick(){
         if(a.count>stage.spec.size){updateError();return;}
         if(op==FW_STATUS){
             if(a.count!=stage.spec.size){updateError();return;}
+            if(radioCopy){
+                radioCopy=false;
+                logfUSB("PROBE installed=%u done=ok\n",unsigned(stage.spec.version));
+            }
             percent=100;phase=(otaTarget&2)?INSTALL:COMPLETE;retryOTA=millis()+700;return;
         }
         handshake=true;offsetOTA=a.count;percent=offsetOTA*100/stage.spec.size;
+        if(radioCopy&&int(percent.load())!=previousPercent){
+            previousPercent=percent.load();logfUSB("PROBE progress=%d\n",previousPercent);
+        }
         if(op==FW_COMMIT){phase=WAIT_REBOOT;timeoutOTA=millis()+75000;retryOTA=millis()+8500;}
-        else timeoutOTA=millis()+900000;
+        else timeoutOTA=millis()+(radioCopy?30000:900000);
         return;
     }
     retryOTA=millis()+((op==FW_STATUS)?1600:80);

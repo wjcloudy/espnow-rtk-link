@@ -17,13 +17,29 @@ Open the [RangePair installer](https://wjcloudy.github.io/espnow-rtk-link/) on a
 
 The browser generates a separate Wi-Fi password, dashboard login, certificate, radio keys and signing identity for each pair. Keep the backup offline. Only open it in an installer you trust. The blank firmware templates are unusable until the installer fills in the pair identity and rebuilds the image digest.
 
-For later updates, open the backup in the installer while online and choose **Check for updates**. The installer reads the latest successful main build from GitHub Pages. Download the signed **.rpu** file, join the rover hotspot and open **Firmware** in the rover dashboard. Choose the base over ESP-NOW, rover or both. Updating both requires the same build profile at each end. The base is checked first. Keep power on and stay connected. Web file uploads require rover firmware 6.8 or later. Firmware installation interrupts communication. The installer checks for builds on load and on request. It never installs automatically.
+### Update an existing pair
+
+1. While online, open [Update a pair](https://wjcloudy.github.io/espnow-rtk-link/#update) in Chrome or Edge. Choose your private JSON backup. The installer reads the latest successful main build from GitHub Pages, checks its digest and signs the update locally. **Check for updates** refreshes the build.
+2. Keep the tab open, switch to the rover hotspot and choose **Open rover**. Check the certificate, then log in. The two tabs transfer an encrypted package. The signing key stays in the installer tab. This handoff requires the hosted installer and rover v6.9 or newer.
+3. In **Firmware**, choose **Rover only**, **Base over ESP-NOW** or **Both boards**. Save walks and stop tests and the tunnel. Confirm the selection and keep both powered. With both selected, the rover waits for the base to restart and verify its image before it installs locally. The boards must share a build profile. Installation always requires confirmation.
+
+If the browser blocks the handoff, or for a v6.8 rover, download the signed **.rpu** file while online. Choose the file in the rover dashboard or in Android under **Menu → Firmware**. The Android app also offers its bundled WROOM image. Keep the .rpu file private because it contains pair credentials.
+
+### Copy firmware between boards
+
+Windows **Tunnel + OTA → Rover firmware** offers a choice of ESP-NOW or hotspot. **ESP-NOW** uses the USB-connected base as the source, even when the rover hotspot is off. **Hotspot** uses a direct Wi-Fi connection from the base. This option requires the rover hotspot on and the base uplink off. The Windows build must contain the signature for the exact firmware running on the base. **GitHub updates** opens the online installer for a newer build.
+
+For a v6.9 pair, the USB command `relay confirm <manifest-hex>` on either board sends its own signed running image to the other board over ESP-NOW. Supply the matching 108-byte .sig as 216 hexadecimal characters. Keep the encrypted link active and stop the tunnel, walks and tests first. Check the destination version and resumed pings after reboot.
+
+### What the signing key protects
+
+Your private P-256 key signs a manifest containing the target, version, image length and SHA-256 digest. Each board uses the matching public key to verify updates. Changing the firmware invalidates the signature. Signing does not hide the contents or guarantee that the source code is safe. Only sign builds and use installers you trust. Losing the backup and all copies of the key requires provisioning the boards again for future new builds.
 
 [CI packages](https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/installer.yml) contain all six profiles. Version tags also publish a ZIP on [Releases](https://github.com/wjcloudy/espnow-rtk-link/releases). Serve the extracted installer from localhost or HTTPS for offline use. Website assets and JavaScript dependencies are bundled locally. Public app previews use separate disposable credentials.
 
 ## GPS receiver and pin assignments
 
-Select **GPS receiver** in the web menu or **Menu → RTK link & GPS → GPS receiver** on Android. On Windows open **Tunnel + OTA → RTK corrections → GPS receiver & pins**. Choose base or rover, receiver model and current baud. Check the exact command and destination before confirming. The pin menu controls GPS RX, GPS TX and the PWM LED separately on each board. Disable corrections before editing pins. Physical BOOT, serial console, USB and memory pins are reserved. Use the available pins for the selected module and avoid other attached hardware.
+Select **GPS receiver** in the web menu or **Menu → RTK link & GPS → GPS receiver** on Android. On Windows open **Tunnel + OTA → RTK + Wi-Fi → GPS receiver & pins**. Choose base or rover, receiver model and current baud. Check the exact command and destination before confirming. The pin menu controls GPS RX, GPS TX and the PWM LED separately on each board. Disable corrections before editing pins. Physical BOOT, serial console, USB and memory pins are reserved. Use the available pins for the selected module and avoid other attached hardware.
 
 Connect ESP TX to receiver RX as well as receiver TX to ESP RX for commands and replies. Select the correct current baud when corrections are off. An active stream uses its configured baud. Stop USB injection before sending. The paired control path authenticates requests, rejects stale requests and reports UART delivery separately from the first matching reply. A receiver may ignore a command. Verify the actual receiver state before relying on it.
 
@@ -98,7 +114,7 @@ On loss of the saved network, the base first checks the current channel. If miss
 
 ## Configure the base from either end
 
-1. Join the rover hotspot and open [the configuration page](https://192.168.4.1/rtk), or open **Menu → RTK & Wi-Fi uplink** on Android. In Windows connect the master over USB and open **Tunnel + OTA → Wi-Fi uplink**.
+1. Join the rover hotspot and open [the configuration page](https://192.168.4.1/rtk), or open **Menu → RTK link & GPS** on Android. In Windows connect the master over USB and open **Tunnel + OTA → Wi-Fi uplink**.
 2. Stop the IP tunnel. Select **Configure base Wi-Fi → Scan at the base**. A manual scan briefly interrupts corrections and pings. The master reports up to 12 SSID and channel combinations. Results expire after two minutes. Use a visible personal Wi-Fi network on a usable channel. The pair supports channels 1–11.
 3. Choose the desired scan result. If its channel differs, confirm the pair move when joining. Reconnect after the hotspot restarts. Use an upstream subnet that does not overlap 192.168.4.0/24 or 192.168.5.0/24.
 4. Enter the password and select **Join and save**. The master checks the network and local address before replacing its single saved profile. The diagram reports association, IP, RSSI and sharing status. Association alone does not guarantee internet access. Automatic retries back off up to 60 seconds. **Pause** persists across reboot, **Reconnect** re-enables retries, and **Forget** clears the stored profile. Pause the uplink for direct Wi-Fi OTA and client tests.
@@ -128,7 +144,7 @@ Use a 3.3 V UART and a common ground at each end. Check the receiver's actual CO
 | Rover, optional | GPIO16, UART2 RX | GNSS COM2 TX for USB replies |
 | Both | GPIO2 | Optional external LED with series resistor |
 
-Open the rover hotspot dashboard at [192.168.4.1/rtk](https://192.168.4.1/rtk), or use **Menu → RTK corrections** in Android. Windows users can connect the base by USB and open **Tunnel + OTA → RTK corrections**. Select the base and rover baud rates separately and save. The base stores the pair settings and advertises them to the rover, which confirms and saves the applied values. RTCM starts off. Rates range from 9600 through 1000000 baud, 8N1. A fast UART can overwhelm the radio. Filter the base output to the required corrections.
+Open the rover hotspot dashboard at [192.168.4.1/rtk](https://192.168.4.1/rtk), or use **Menu → RTK link & GPS** in Android. Windows users can connect the base by USB and open **Tunnel + OTA → RTK + Wi-Fi**. Select the base and rover baud rates separately and save. The base stores the pair settings and advertises them to the rover, which confirms and saves the applied values. RTCM starts off. Rates range from 9600 through 1000000 baud, 8N1. A fast UART can overwhelm the radio. Filter the base output to the required corrections.
 
 ### Rover destinations
 

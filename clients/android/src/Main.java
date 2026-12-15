@@ -24,14 +24,15 @@ public class Main extends Activity {
     SQLiteDatabase tiles;
     volatile String tileInfo="";
     String exportName;
-    static final int PERMISSION=20,IMPORT=21,EXPORT=22;
+    static final int PERMISSION=20,IMPORT=21,EXPORT=22,UPDATE=23;
+    int destination;
     void notice(String s){runOnUiThread(()->Toast.makeText(this,s,Toast.LENGTH_LONG).show());}
     @Override public void onCreate(Bundle bundle){
         super.onCreate(bundle);Link.init(this);photos=new PhotoMaps(this);usb=new BoardUsb(this);
         if(new File(getFilesDir(),"sat.db").exists())try{openTiles();}catch(Exception e){notice("Import your satellite pack again.");}
         view=new WebView(this);setContentView(view);
         view.setKeepScreenOn(getSharedPreferences("display",MODE_PRIVATE).getBoolean("awake",false));
-        WebSettings w=view.getSettings();w.setJavaScriptEnabled(true);
+        WebSettings w=view.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);
         w.setAllowContentAccess(false);w.setAllowFileAccess(false);
         w.setCacheMode(WebSettings.LOAD_NO_CACHE);w.setGeolocationEnabled(false);
         view.setWebChromeClient(new WebChromeClient());
@@ -155,6 +156,30 @@ public class Main extends Activity {
         super.onActivityResult(what,result,data);
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
+        if(what==UPDATE && destination>=1 && destination<=3){
+            final int target=destination;destination=0;
+            new Thread(()->{
+                try(InputStream in=getContentResolver().openInputStream(uri)){
+                    ByteArrayOutputStream out=new ByteArrayOutputStream();
+                    byte[] buf=new byte[8192];int n;
+                    while((n=in.read(buf))!=-1){
+                        if(out.size()+n>0x140000+108)throw new IOException();
+                        out.write(buf,0,n);
+                    }
+                    byte[] pkg=out.toByteArray();
+                    java.nio.ByteBuffer h=java.nio.ByteBuffer.wrap(pkg).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+                    int v=h.getInt(4);
+                    if(pkg.length<1132||h.getInt(0)!=0x314f5052||v<608||h.getInt(8)!=pkg.length-108)throw new IOException();
+                    runOnUiThread(()->{
+                        if(isFinishing()||isDestroyed()||usb.busy()||Wireless.active.get()||Survey.current!=null)return;
+                        new AlertDialog.Builder(this).setTitle("Review signed package")
+                        .setMessage("Send v"+(v/100)+"."+(v%100)+" to "+(target==1?"the base over ESP-NOW":target==2?"the rover":"both boards")+"? The rover verifies the signature before installation. Keep both boards powered.")
+                        .setNegativeButton("Cancel",null)
+                        .setPositiveButton("Send",(d,x)->Wireless.upload(this,target,pkg)).show();
+                    });
+                }catch(Exception ex){notice("Select a signed WROOM .rpu file for this pair.");}
+            }).start();
+        }
         if(what==PhotoMaps.PICK)new Thread(()->photos.read(uri)).start();
         if(what==IMPORT)new Thread(()->importMap(uri)).start();
         if(what==EXPORT){
@@ -169,12 +194,25 @@ public class Main extends Activity {
         }
     }
     final class Bridge{
+        @JavascriptInterface public void installer(){
+            runOnUiThread(()->{
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://wjcloudy.github.io/espnow-rtk-link/#update")));}
+                catch(ActivityNotFoundException e){notice("Open the RangePair installer in Chrome.");}
+            });
+        }
+        @JavascriptInterface public void updateFile(int target){
+            if(usb.busy()||target<1||target>3||Survey.current!=null||Wireless.active.get())return;
+            runOnUiThread(()->{
+                destination=target;
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),UPDATE);
+            });
+        }
         @JavascriptInterface public void wireless(int target){
             if(usb.busy()||target<1||target>3||Survey.current!=null)return;
             runOnUiThread(()->new AlertDialog.Builder(Main.this).setTitle("Wireless firmware update")
-                .setMessage("Install signed v6.8 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
+                .setMessage("Install signed v6.9 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
                 .setNegativeButton("Cancel",null)
-                .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target)).show());
+                .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target,null)).show());
         }
         @JavascriptInterface public void checkIPs(){if(!usb.busy())Wireless.checkIPs();}
         @JavascriptInterface public void echo(boolean udp){Wireless.echo(udp);}

@@ -25,40 +25,123 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'RangePair</div>'+links+'<div class="eyebrow">Firmware · 6.8</div></aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'RangePair</div>'+links+'<div class="eyebrow">Firmware · 6.9</div></aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
 const menu=open=>{body.classList.toggle('open',open);el('menuButton').setAttribute('aria-expanded',open);if(open)document.querySelector('aside a[aria-current]')?.focus()};
-el('menuButton').onclick=()=>menu(true);el('shade').onclick=()=>menu(false);
+el('menuButton').onclick=()=>menu(true);
+document.querySelector('aside').addEventListener('keydown',e=>{
+ if(e.key!=='Tab'||!body.classList.contains('open'))return;
+ const links=[...document.querySelectorAll('aside a')],i=links.indexOf(document.activeElement);
+ if((i===0&&e.shiftKey)||(i===links.length-1&&!e.shiftKey)){e.preventDefault();links[e.shiftKey?links.length-1:0].focus()}
+});el('shade').onclick=()=>menu(false);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){menu(false);el('menuButton').focus()}});
 document.querySelector('aside').onclick=()=>menu(false);
 const card=id=>el(id).closest('article'),main=document.querySelector('main');
 let views;
 if(!rtk){
- main.insertAdjacentHTML('beforeend','<article id="updatePanel"><h2>Install a signed update</h2><p>Open the <a href="https://wjcloudy.github.io/espnow-rtk-link/" target="_blank" rel="noreferrer">pair installer</a> while online to prepare an update. Then reconnect to the rover and choose the .rpu file. Stop the tunnel, save any walk and keep both boards powered.</p><label>Update file<input type="file" id="file" accept=".rpu"></label><label>Install on<select id="target"><option value="3">Both boards · base first</option><option value="1">Base over ESP-NOW</option><option value="2">Rover only</option></select></label><button id="install" class="primary wide" disabled>Review update</button><output id="report" role="status"></output></article>');
+ main.insertAdjacentHTML('beforeend',`
+ <section id="updatePanel">
+  <article><div class="row"><h2>Firmware update</h2><span class="chip" id="version">Reading rover…</span></div>
+   <div class="steps">
+    <div><div class="eyebrow">01 / Online</div><h3>Prepare the update</h3>
+     <p>Open the installer while connected to the internet. Load your private pair backup to sign the latest build on this device.</p>
+     <a class="action" href="https://wjcloudy.github.io/espnow-rtk-link/#update" target="_blank" rel="noreferrer">Open GitHub installer ↗</a>
+    </div>
+    <div><div class="eyebrow">02 / Rover hotspot</div><h3>Receive the package</h3>
+     <p>Join the rover’s Wi-Fi and use <b>Open rover</b> in the installer, or select a signed .rpu file here.</p>
+     <label>Signed package<input type="file" id="file" accept=".rpu"></label>
+    </div>
+   </div>
+  </article>
+  <article><div class="eyebrow">03 / Review</div><h2>Choose where to install</h2>
+   <div class="form"><label>Install on<select id="target"><option value="3">Both boards · base first</option><option value="1">Base over ESP-NOW</option><option value="2">Rover only</option></select></label>
+   <button id="install" class="primary" disabled>Review update</button></div>
+   <p>Save any walks, stop tests and the tunnel, and keep both boards powered. For both boards, the base must restart and verify its image before the rover restarts.</p>
+   <output id="report" role="status">Waiting for a signed package.</output><progress id="progress" max="100" hidden></progress>
+  </article>
+ </section>`);
  const net=card('saveon');
  net.insertAdjacentHTML('afterend','<article id="homeWifi"><h2>Base Wi-Fi</h2><p>Connect the base to your home network. Both boards must use the same 2.4 GHz channel.</p><a href="/rtk#wifi">Set up base Wi-Fi →</a></article>');
  views={live:[el('live')],walk:[el('walk')],speed:[el('speed')],radio:[el('radio'),card('move'),card('switchEnc')],light:[card('lamp')],tunnel:[card('airSwitch')],hotspot:[net,el('homeWifi')],diagnose:[card('details')],update:[el('updatePanel')]};
  main.replaceChildren(...Object.values(views).flat(),el('note'));
- let uploading=false,watch=false;
- el('file').onchange=()=>el('install').disabled=!el('file').files.length;
+
+ let uploading=false,watch=null,file=null,receiving=false,previouslyActive=false;
+ const msg=(t,bad=false)=>{el('report').textContent=t;el('report').classList.toggle('error',bad)};
+ const version=n=>'v'+Math.floor(n/100)+'.'+n%100;
+ const active=s=>s&&((s.ota>=1&&s.ota<=5)||s.ota===8||s.bootPending);
+ function controls(s){
+  const lock=!!(uploading||receiving||watch||active(s));
+  el('file').disabled=el('target').disabled=lock;
+  el('install').disabled=lock||!file;
+ }
+ async function select(f){
+  file=null;controls(last);
+  if(!f)return msg('Waiting for a signed package.');
+  if(f.size<1132||f.size>0x140000+108)return msg('Select a RangePair .rpu package.',true);
+  const h=new DataView(await f.slice(0,12).arrayBuffer()),v=h.getUint32(4,true);
+  if(h.getUint32(8,true)+108!==f.size||!v||v<last?.rev)return msg('Invalid package or older firmware.',true);
+  file={body:f,v};controls(last);
+  msg(version(v)+' · '+(f.size/1048576).toFixed(2)+' MB · Ready for review. The board verifies the signature before installation.');
+ }
+ el('file').onchange=()=>select(el('file').files[0]);
+ // Only accept an encrypted package from the installer tab that opened this page.
+ const origin='https://wjcloudy.github.io';
+ if(window.opener&&location.hash==='#update'){
+  const source=window.opener;
+  const receive=async e=>{
+   if(e.source!==source||e.origin!==origin||e.data?.type!=='range-package'||file||receiving||uploading||watch)return;
+   window.removeEventListener('message',receive);
+   receiving=true;controls(last);msg('Opening the update for this pair…');
+   try{
+    const {iv,data}=e.data;
+    if(!(iv instanceof Uint8Array)||iv.length!==12||!(data instanceof ArrayBuffer)||data.byteLength>0x140000+124)throw Error();
+    const r=await fetch('/transfer',{method:'POST',headers:{'X-RangePair':'1'},cache:'no-store',redirect:'error'});
+    if(!r.ok)throw Error();
+    const key=await crypto.subtle.importKey('raw',await r.arrayBuffer(),'AES-GCM',false,['decrypt']);
+    const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,data);
+    await select(new Blob([raw],{type:'application/octet-stream'}));
+    if(file)source.postMessage({type:'range-loaded'},origin);
+   }catch{msg('Handoff failed. Check the pair backup, or use the signed .rpu download.',true)}
+   finally{receiving=false;controls(last);window.opener=null}
+  };
+  window.addEventListener('message',receive);
+  source.postMessage({type:'range-ready'},origin);
+ }
  el('install').onclick=async()=>{
-  const file=el('file').files[0];if(!file||uploading)return;
-  const msg=t=>el('report').textContent=t;
-  if(!online||!last||last.busy||last.tunnel||last.logging||!last.enc)return msg('Connect the pair, enable encryption, and stop tests, walks and the tunnel.');
-  if(file.size<1132||file.size>0x140000+108)return msg('Select a RangePair update package.');
-  const h=new DataView(await file.slice(0,12).arrayBuffer()),v=h.getUint32(4,true),dest=el('target').value;
-  if(h.getUint32(8,true)+108!==file.size||v<last.rev)return msg('Invalid or older update.');
-  if(!confirm('Install revision '+v+' on '+el('target').selectedOptions[0].textContent+'? Keep both boards powered.'))return;
-  uploading=true;el('install').disabled=true;msg('Uploading and verifying the signed image…');
+  if(!file||el('install').disabled)return;
+  const {v,body}=file,dest=Number(el('target').value);
+  if(!online||!last||last.busy||last.pending||last.tunnel||last.logging||active(last))return msg('Connect to the rover and stop tests, walks and the tunnel.',true);
+  if((dest&1)&&(!last.enc||last.age>5000))return msg('The base needs a live, encrypted ESP-NOW link.',true);
+  if(v<last.rev)return msg('This package is older than the rover firmware.',true);
+  if(!confirm('Install '+version(v)+' on '+el('target').selectedOptions[0].textContent+'? Unsaved walks will be lost. Keep both boards powered.'))return;
+  const boot=last.boot;
+  uploading=true;controls(last);msg('Uploading and verifying the signed image…');
   try{
-   const res=await fetch('/update',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-RangePair':'1','X-Target':dest},body:file});
-   if(!res.ok)throw Error(await res.text());watch=true;msg('Verified. Waiting for the selected boards…');
-  }catch(e){msg('Upload unconfirmed. '+e.message)}finally{uploading=false;el('install').disabled=false}
+   const res=await fetch('/update',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-RangePair':'1','X-Target':String(dest)},body,redirect:'error'});
+   if(!res.ok)throw Error(await res.text());
+   watch={v,dest,boot,start:Date.now()};file=null;el('file').value='';msg('Signature verified. Waiting for the selected boards…');
+  }catch(e){msg('Upload unconfirmed. '+e.message,true)}finally{uploading=false;controls(last)}
  };
- window.showOta=s=>{if(s.ota>=1&&s.ota<=5)watch=true;if(!watch)return;
-  el('report').textContent=s.bootPending?'Checking the new boot…':s.ota===7?'Update failed. Check the link.':s.ota===6?'Base reported the new firmware.':s.ota===0?'Rover online · revision '+s.rev:['','Uploading','Sending to base','Checking base restart','Installing on rover','Restarting rover'][s.ota]+' · '+s.pct+'%';
+ window.showOta=s=>{
+  el('version').textContent='Rover · '+version(s.rev);
+  if(uploading)return;
+  const bar=el('progress');
+  bar.hidden=!active(s);bar.value=s.pct||0;
+  if(active(s)){
+   const names=['','Uploading','Sending to base','Checking base restart','Installing on rover','Restarting rover','','','Receiving from base'];
+   msg(s.bootPending?'Checking the new boot…':names[s.ota]+' · '+(s.pct||0)+'%');
+  }else if(watch){
+   if(s.ota===7){msg('Update failed. Verify both boards before retrying.',true);watch=null}
+   else if(s.ota===6&&watch.dest===1){msg('Base verified · '+version(watch.v));watch=null}
+   else if(s.boot!==watch.boot&&(watch.dest&2)){
+    const ok=s.rev===watch.v;
+    msg(ok?(watch.dest===3?'Both boards':'Rover')+' verified · '+version(s.rev):'Rover restarted on a different version. Check for rollback.',!ok);watch=null;
+   }else if(Date.now()-watch.start>120000){msg('Restart unconfirmed. Check the installed version before retrying.',true);watch=null}
+  }
+  else if(previouslyActive){msg(s.ota===7?'Update failed. Check the link.':s.ota===6?'Peer verified.':'Rover online · '+version(s.rev),s.ota===7)}
+  previouslyActive=!!active(s);controls(s);
  };
  window.uploadingNow=()=>uploading;
 }
@@ -66,8 +149,10 @@ function show(){
  let key=location.hash.slice(1);
  if(rtk){if(!['receiver','pins','wifi'].includes(key))key='rtk';window.openReceiver?.(key);}
  else {if(!Object.prototype.hasOwnProperty.call(views,key))key='live';for(const [k,nodes] of Object.entries(views))for(const n of nodes)n.hidden=k!==key;requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))}
- const [group,name]=labels[key]||['Configure','Base Wi-Fi'];
- document.querySelectorAll('aside a').forEach(a=>{if(a.dataset.key===key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ const recovery=rtk&&location.hostname==='192.168.5.1';
+ body.classList.toggle('recovery',recovery);
+ const [group,name]=recovery?['Recovery','Base Wi-Fi setup']:labels[key]||['Configure','Base Wi-Fi'];
+ document.querySelectorAll('aside a').forEach(a=>{if(a.dataset.key===(key==='wifi'?'hotspot':key))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
  el('crumb').innerHTML=group+' / <strong>RangePair</strong>';el('title').textContent=name;document.title=name+' · RangePair';
  menu(false);window.scrollTo(0,0);
 }

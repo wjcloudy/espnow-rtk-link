@@ -92,7 +92,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":608,\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":609,\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
       "\"testmode\":%d,\"test\":%lu,\"bytes\":%lu,\"sent\":%lu,\"rx\":%lu,\"elapsed\":%lu,"
@@ -163,8 +163,21 @@ bool queueJob(const char* body){
     if(updating()||(tunnelActive&&j.op!=13&&j.op!=6&&j.op!=11&&j.op!=12))return false;
     return xQueueSend(jobs,&j,0);
 }
+// Separate browser handoff key. Never expose the signing or radio keys.
+esp_err_t transferKey(httpd_req_t *r){
+    char value[8];
+    if(httpd_req_get_hdr_value_str(r,"X-RangePair",value,sizeof(value))!=ESP_OK||strcmp(value,"1"))
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Open Firmware");
+    static const uint8_t context[]="RangePair transfer v1";
+    uint8_t digest[32];
+    if(mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),authKey,sizeof(authKey),
+                       context,sizeof(context)-1,digest))return ESP_FAIL;
+    httpd_resp_set_type(r,"application/octet-stream");
+    return httpd_resp_send(r,(const char*)digest,sizeof(digest));
+}
 bool startHttp(){
     httpd_uri_t routes[]={
+        {"/transfer",HTTP_POST,transferKey,nullptr},
         {"/rtk",HTTP_GET,correctionPage,nullptr},{"/rtk/state",HTTP_GET,correctionGet,nullptr},
         {"/rtk",HTTP_POST,correctionPost,nullptr},{"/update",HTTP_POST,otaPost,nullptr},{"/",HTTP_GET,rootPage,nullptr},{"/state",HTTP_GET,getState,nullptr},
         {"/walk.csv",HTTP_GET,download,nullptr},{"/cmd",HTTP_POST,controlWeb,nullptr}};

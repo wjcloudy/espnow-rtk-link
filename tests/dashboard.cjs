@@ -3,6 +3,9 @@ const vm = require('node:vm')
 const assert = require('node:assert/strict')
 const read = name => fs.readFileSync(name,'utf8')
 const page = read('web/rtk.html')
+new vm.Script(read('web/shell.js'),{filename:'web/shell.js'})
+for (const match of read('clients/android/usb.html').matchAll(/<script>([\s\S]*?)<\/script>/g))
+  new vm.Script(match[1],{filename:'clients/android/usb.html'})
 for (const name of ['web/rtk.html','src/dashboard.h']) {
   const scripts = [...read(name).matchAll(/<script>([\s\S]*?)<\/script>/g)]
   assert(scripts.length)

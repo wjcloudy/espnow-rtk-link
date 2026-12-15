@@ -88,7 +88,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <article><h2>RTK corrections</h2><a style="color:#61e5c5" href="/rtk">Open RTCM dashboard &rarr;</a></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.8 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.9 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250'];
@@ -97,10 +97,11 @@ document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>{document.querySelec
 function plot(){
  const el=$('plot'),w=el.clientWidth,z=el.clientHeight,d=window.devicePixelRatio||1;
  el.width=w*d;el.height=z*d;const c=el.getContext('2d');c.scale(d,d);c.font='11px system-ui';
+ const palette=getComputedStyle(document.documentElement),ink=k=>palette.getPropertyValue('--'+k).trim();
  const x=i=>34+(w-40)*(45-h.length+i)/44,y=v=>6+(z-15)*Math.min(1,Math.abs(v)/100);
- for(let i=0;i<=100;i+=20){c.fillStyle='#9eb1c5';c.fillText(-i,0,y(i)+4);c.fillStyle='#2b3c4d';c.fillRect(34,y(i),w-39,1)}
+ for(let i=0;i<=100;i+=20){c.fillStyle=ink('dim');c.fillText(-i,0,y(i)+4);c.fillStyle=ink('line');c.fillRect(34,y(i),w-39,1)}
  h.forEach((a,i)=>{if(!a[2]||a[3]){c.fillStyle='#ffbe72';c.fillRect(x(i)-2,z-15,4,7)}});
- ['#62e5bf','#7abaff'].forEach((color,k)=>{c.strokeStyle=c.fillStyle=color;c.lineWidth=2;c.beginPath();
+ [ink('mint'),ink('sky')].forEach((color,k)=>{c.strokeStyle=c.fillStyle=color;c.lineWidth=2;c.beginPath();
  h.forEach((a,i)=>{if(!a[k])return;if(!i||a[3]||!h[i-1][k])c.moveTo(x(i),y(a[k]));else c.lineTo(x(i),y(a[k]));
  c.fillRect(x(i)-1.5,y(a[k])-1.5,3,3)});c.stroke()});
 }

@@ -8,13 +8,17 @@
 <div class="flex"><button id="tcpProbe" disabled>TCP echo</button><button id="udpProbe" disabled>UDP echo</button></div>
 <p class="mint" id="echoNote"></p></article>
 <article><h2>Wireless firmware update</h2>
-<p>Connect to the rover hotspot. Wireless updates require v6.8 or later on both boards. Keep both powered during updates.</p>
-<div class="form"><label>Update target<select id="updateTarget"><option value="1">Master</option><option value="2">Rover</option><option value="3">Both</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.8</button></div>
+<p>While online, prepare a signed update using your private backup. Then join the rover hotspot. You can also install the version included with this app.</p>
+<button id="installer" class="wide">GitHub updates ↗</button>
+<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over ESP-NOW</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.9</button></div>
+<button class="wide" id="updateFile" disabled>Choose a signed .rpu file</button>
 <progress id="radioPct" value="0" max="100" style="width:100%;accent-color:var(--mint)" hidden></progress>
 <p id="otaNote"></p>
 <script>
 (function(){
  const el=k=>document.getElementById(k);
+ el('installer').onclick=()=>Phone.installer();
+ el('updateFile').onclick=()=>Phone.updateFile(+el('updateTarget').value);
  el('otaStart').onclick=()=>Phone.wireless(+el('updateTarget').value);
  el('checkIPs').onclick=()=>Phone.checkIPs();
  el('tcpProbe').onclick=()=>Phone.echo(false);
@@ -38,15 +42,15 @@
    const reason=!online?'Connect to the rover hotspot.':r.fw!==6?'Install v6.8 on each board by USB first.':
      r.tunnel||r.busy||r.pending||r.logging||window.gpsBusy?'Stop tunnel, walks and tests before updating.':
      needsMaster&&(!r.enc||r.age>5000)?'Master update requires a recent encrypted reply.':'';
-   el('otaStart').disabled=!can||active||!!reason;
-   const labels=['Ready','Uploading','Relaying to master','Waiting for master to reboot','Installing rover','Rover restarting','Master verified after reboot','Transfer failed. Check the link and retry.'];
+   el('updateFile').disabled=el('otaStart').disabled=!can||active||!!reason||!!r.bootPending;
+   const labels=['Ready','Uploading','Relaying to master','Waiting for master to reboot','Installing rover','Rover restarting','Master verified after reboot','Transfer failed. Check the link and retry.','Receiving from base'];
    el('radioPct').hidden=!active&&!task.busy;
    el('radioPct').value=active?r.pct:task.pct;
    el('otaNote').textContent=active?(labels[r.ota]+' · '+r.pct+'%'):reason||((r.ota===6||r.ota===7)&&!task.busy?labels[r.ota]:el('echoNote').textContent?'':task.note||'Ready');
  },500)
 })();
 </script></article>
-<article><div class="row"><h2>USB firmware update</h2><small class="mint">ESP32 v6.8</small></div>
+<article><div class="row"><h2>USB firmware update</h2><small class="mint">ESP32 v6.9</small></div>
 <p>Connect the master or rover to this phone with a USB data cable. Update one board at a time. No Wi-Fi or internet needed.</p>
 <button id="usbFlash" class="primary wide">Identify and flash board</button>
 <progress id="usbPct" value="0" max="100" style="width:100%;margin-top:12px;accent-color:var(--mint)" hidden></progress>

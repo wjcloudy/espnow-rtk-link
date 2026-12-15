@@ -74,15 +74,24 @@ window.Pages=(()=>{
  add('light',card('lamp'),flash);
  add('connect',box('Dashboard connection',transport,el('cableNote'),make('p','','Connect one rover by USB or join @SSID@ over Wi-Fi.')),card('saveon'));
  screens.connect.append(box('Secure dashboard',make('p','','The app verifies the board automatically. For browser access, check the certificate fingerprint before entering your dashboard password.'),make('details','tip','<summary>Show private web login</summary><p>https://192.168.4.1/</p><p>User · admin</p><p style="overflow-wrap:anywhere">Password · @DASH_PASSWORD@</p><p style="overflow-wrap:anywhere">SHA-256 · @DASH_FINGERPRINT@</p>')));
- add('firmware',card('usbFlash'),card('otaStart'));
+ add('firmware',card('otaStart'),card('usbFlash'));
  add('diagnose',card('details'),make('p','mint','<span id="revision"></span>'),group('Tools',['connect','light','firmware']));
  add('speed',el('speed'),make('p','explain','Measures raw ESP-NOW payload. Open Tunnel for TCP and UDP tests.'));
  add('walk',el('walk'),make('p','explain','Logs pings in rover memory. For phone GPS and a map, use Map → Start GPS walk.'));
  const awake=make('button','item','<span>Keep screen on</span><small></small>');
  awake.id='awake';awake.setAttribute('role','switch');
  const display=make('div','group','<h3>Display</h3><div></div>');
- display.querySelector('div').append(awake);
- const showAwake=on=>{awake.setAttribute('aria-checked',String(on));awake.querySelector('small').textContent=on?'On':'Off';awake.querySelector('small').style.color=on?'#60debf':''};
+ const light=make('button','item','<span>Light theme</span><small></small>');
+ light.id='dayMode';light.setAttribute('role','switch');
+ const theme=on=>{
+  document.documentElement.classList.toggle('light',on);
+  light.setAttribute('aria-checked',String(on));light.querySelector('small').textContent=on?'On':'Off';
+  requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
+ };
+ theme(localStorage.getItem('rpTheme')==='light');
+ light.onclick=()=>{const on=light.getAttribute('aria-checked')!=='true';localStorage.setItem('rpTheme',on?'light':'dark');theme(on)};
+ display.querySelector('div').append(awake,light);
+ const showAwake=on=>{awake.setAttribute('aria-checked',String(on));awake.querySelector('small').textContent=on?'On':'Off';awake.querySelector('small').style.color=on?'var(--mint)':''};
  showAwake(!!Phone.keepScreen?.());
  awake.onclick=()=>{const enabled=awake.getAttribute('aria-checked')!=='true';Phone.setKeepScreen(enabled);showAwake(enabled)};
  add('menu',display,group('GPS & connections' ,['rtk','connect','tunnel']),group('Device',['light','diagnose','firmware']),group('Measurements',['speed','walk','layers','tracks']),group('Radio settings',['channel','security']));

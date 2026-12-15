@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
-<title>RangePair · Pair installer</title>
+<meta name="referrer" content="no-referrer"><title>RangePair · Pair installer</title>
 <style>
 *{box-sizing:border-box}body{background:#08080a;color:#edf1f5;font:15px/1.5 system-ui;margin:0}main{max-width:920px;margin:auto;padding:32px 18px}
 header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -9,14 +9,22 @@ h1{font-size:clamp(29px,5vw,44px);letter-spacing:-1.5px;margin:24px 0 6px}h2{fon
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:15px}.cols article{margin:0}
 button,select,input{min-width:0;color:inherit;background:#22252a;border:1px solid #333842;border-radius:11px;font:600 15px system-ui;padding:12px;max-width:100%}button{cursor:pointer}button:hover,select:hover{border-color:#34c9eb}
 .primary{background:#f2f4f6;color:#0e1114}button:disabled{opacity:.45;cursor:default}output,pre{display:block;overflow-wrap:anywhere;white-space:pre-wrap;margin:10px 0;font:14px/1.5 monospace}#status{position:sticky;bottom:10px;background:#101b21;color:#60e0ff;border:1px solid #255667;border-radius:12px;padding:14px}#credentials{color:#6ee4b0}summary{cursor:pointer}button:focus-visible{outline:2px solid #53dffc}
+nav{display:flex;gap:6px;border-bottom:1px solid #292a30;margin:22px 0;padding:0 0 12px}nav a{padding:10px 17px;text-decoration:none;color:#b1b9c7;border-radius:10px;font-weight:650}nav a[aria-current]{background:#edf1f5;color:#121216}header a{text-decoration:none;font-size:14px}header b{display:flex;align-items:center;gap:10px}header svg{width:28px;stroke:#37d5fb;fill:none;stroke-width:2}
+[hidden]{display:none!important}h3{margin:0;font-size:17px}article label{display:grid;gap:7px;margin:10px 0 16px;font-size:14px}#status{position:static;white-space:normal;color:#53e3ab;background:#111c1a;border-color:#22493b;font:500 14px/1.5 system-ui}#status.error{color:#ffaba7;background:#221616;border-color:#542726}#update .row{justify-content:start}#openRover{flex:1}#update input{width:100%}article details{padding:12px 0}#update h2{margin-top:6px}#update p{margin:8px 0 16px}summary{color:#37d5fb}#revision{color:#53e3ab}article{background:linear-gradient(145deg,#1a1a1e,#111114);border-color:#2c2e34}
+@media(max-width:550px){main{padding:16px 14px}article{padding:15px}#update button{width:100%;flex:auto}nav a{font-size:14px;padding:10px 12px}#refresh{font-size:13px;padding:9px}#revision{font-size:11px;letter-spacing:0}header b{font-size:18px}}
 </style></head><body><main>
-<header><b>RangePair</b><a href="https://github.com/wjcloudy/espnow-rtk-link" rel="noreferrer">Setup guide ↗</a></header>
-<h1>Set up your pair</h1><div class="row"><small id="revision">Checking firmware…</small><button id="refresh">Check for updates</button></div>
-<p>Use Chrome or Edge on a computer. Connect both boards with USB data cables and fit antennas before powering up. Close serial monitors first. For boards with two ports, use the USB-to-UART port.</p>
-<article><h2>Already paired?</h2><p>Open your private pair backup to prepare an update or reinstall. Your keys stay in this browser tab. Reload the page to clear them.</p>
+<header><b><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M0 14h7l4-10 6 20 4-10h7"/></svg>RangePair</b><a href="https://github.com/wjcloudy/espnow-rtk-link" rel="noreferrer">Setup guide ↗</a></header>
+<nav><a id="newTab" href="#setup">New pair</a><a id="updateTab" href="#update">Update a pair</a></nav>
+<h1 id="heading">Set up your pair</h1><div class="row"><small id="revision">Checking firmware…</small><button id="refresh">Check for updates</button></div>
+<p id="intro">Use Chrome or Edge on a computer. Connect both boards with USB data cables and fit antennas before powering up. Close serial monitors first. For boards with two ports, use the USB-to-UART port.</p>
+<section id="update"><article><small>01 / Internet connection</small><h2>Sign the latest firmware</h2><p>Choose the JSON backup saved when you set up this pair. Your browser checks the build and signs it here. The private signing key stays in this tab.</p>
 <label>Pair backup <input type="file" id="restore" accept=".json"></label>
-<button id="ota" disabled>Download signed update</button>
-<p>Take the .rpu file to the rover dashboard → Firmware. Choose the base over ESP-NOW, the rover, or both. The dashboard must already support signed uploads.</p></article>
+<details><summary>Why is a backup required?</summary><p>The private key signs the update. Both boards use its public key to verify the package before installation. The backup also contains Wi-Fi and login details. Keep it offline and private.</p></details></article>
+<article><small>02 / Rover hotspot</small><h2>Transfer to the dashboard</h2><p id="transferHint">After signing, keep this tab open. Join the rover Wi-Fi and open the dashboard. Choose the rover, the base over ESP-NOW or both, then confirm on the dashboard.</p>
+<div class="row"><button id="openRover" class="primary" disabled>Open rover ↗</button><button id="ota" disabled>Download signed update</button></div>
+<p>Automatic handoff requires rover v6.9 or later. For v6.8 or a blocked pop-up, download the .rpu file and select it in Firmware. Keep this file private.</p>
+<details><summary>Reinstall using USB</summary><p>Load the backup above, then open <a href="#setup">USB setup</a>. Reinstallation erases the settings and walks on the selected board.</p></details></article></section>
+<section id="setup">
 <article><small>01 / Hardware</small><h2>Select a matching pair</h2>
 <select id="target" aria-label="Hardware profile"><option value="range">ESP32 WROOM · 4 MB · Wi-Fi</option><option value="s3-n16r8">ESP32-S3 N16R8 · Wi-Fi</option><option value="s3-n16r8-usb">ESP32-S3 N16R8 · USB Ethernet</option><option value="s3">ESP32-S3 · standard · Wi-Fi</option><option value="s3-usb">ESP32-S3 · standard · USB Ethernet</option><option value="c3">ESP32-C3 · Wi-Fi</option></select>
 <p>Check the module label. The installer verifies chip type and flash capacity. It cannot identify every board layout or PSRAM variant. USB Ethernet needs a compatible host.</p></article>
@@ -31,4 +39,4 @@ button,select,input{min-width:0;color:inherit;background:#22252a;border:1px soli
 <label><input type="checkbox" id="saved"> I have stored the backup safely.</label><p></p>
 <div class="row"><button id="flash0" disabled>Install on base</button><button id="flash1" disabled>Install on rover</button></div>
 <p>Once both have restarted, join the rover hotspot and open <b>https://192.168.4.1/</b>. Compare the certificate fingerprint before signing in.</p></article>
-<output id="status" role="status">Ready</output></main><script src="app.js"></script></body></html>
+</section><output id="status" role="status">Ready</output></main><script src="app.js"></script></body></html>

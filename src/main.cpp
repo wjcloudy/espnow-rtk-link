@@ -243,7 +243,7 @@ bool persistRadio(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=608 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=609 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -282,6 +282,7 @@ void receiveRover(const Event &e) {
     static uint32_t session=0,last=0,unique=0,pingId=0,pingSeq=0,deadline=0;
     static unsigned size=0;
     const auto &h=e.h;
+    if(h.kind>=FW_BEGIN&&h.kind<=FW_STATUS){incomingOTA(e);return;}
     if(h.kind==IP_READY||h.kind==IP_WANT){tunnelControl(h);return;}
     if(updating())return;
     if(tunnelActive&&(h.kind==CH_ARM||h.kind==START||h.kind==AP_SET))return;
@@ -461,6 +462,11 @@ void command(char *line) {
     }
     if (!strcmp(cmd,"status")) {status(); return;}
     if(!strcmp(cmd,"rtk")){rtkCommand(arg,arg2,strtok(nullptr," \t"));return;}
+    if(!strcmp(cmd,"relay")){
+        if(!arg||!arg2||strcmp(arg,"confirm")||probing||directProbe||stationBusy()||setupAP||
+           !startRadioCopy(arg2))logLineUSB("PROBE failed=check_signed_image_link_and_idle_state done=failed");
+        return;
+    }
     if(!strcmp(cmd,"probe")){probeCommand(arg,arg2);return;}
     if(probing||directProbe){logLineUSB("ERROR wait for probe");return;}
     if (!strcmp(cmd,"help") || !strcmp(cmd,"?")) {help();return;}

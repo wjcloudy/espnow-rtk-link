@@ -11,21 +11,21 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.8.0.0")]
-[assembly: AssemblyFileVersion("6.8.0.0")]
+[assembly: AssemblyVersion("6.9.0.0")]
+[assembly: AssemblyFileVersion("6.9.0.0")]
 sealed class ConsoleButton:Button {
     protected override void OnPaint(PaintEventArgs e){
         if(Enabled){base.OnPaint(e);return;}
-        e.Graphics.Clear(Color.FromArgb(31,44,61));
-        TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,Color.FromArgb(148,165,186),
+        e.Graphics.Clear(Style.field);
+        TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,Style.dim,
             TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
     }
 }
 static class Style {
     public static Color bg=Color.FromArgb(8,8,10), panel=Color.FromArgb(21,21,25),
         field=Color.FromArgb(39,40,47), ink=Color.FromArgb(234,242,250),
-        dim=Color.FromArgb(164,183,204), mint=Color.FromArgb(85,227,188),
-        blue=Color.FromArgb(49,210,247), amber=Color.FromArgb(255,191,101),
+        dim=Color.FromArgb(172,179,192), mint=Color.FromArgb(83,227,171),
+        blue=Color.FromArgb(55,213,251), amber=Color.FromArgb(255,191,101),
         red=Color.FromArgb(255,125,120);
     public static Font Font(int size,bool bold=false) {
         return new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
@@ -115,6 +115,8 @@ partial class Dashboard:Form {
         var b=new ConsoleButton{Text=s,BackColor=hot?Style.mint:Style.field,ForeColor=hot?Style.bg:Style.ink,
             FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,Font=Style.Font(13,true),UseVisualStyleBackColor=false};
         b.FlatAppearance.BorderSize=0;
+        b.FlatAppearance.MouseOverBackColor=hot?Color.FromArgb(138,240,205):Color.FromArgb(57,59,67);
+        b.FlatAppearance.MouseDownBackColor=hot?Style.mint:Color.FromArgb(70,73,84);
         b.SetBounds(x,y,w,32);b.Click+=(o,e)=>a();p.Controls.Add(b);return b;
     }
     ComboBox C(Control p,string[] options,int x,int y,int w) {
@@ -131,10 +133,12 @@ partial class Dashboard:Form {
     Label Metric(int x,string title,Color c) {
         var p=Box(x,66,257,80);
         L(p,title,15,7,226,21,12,Style.dim,true);
-        return L(p,"—",13,26,235,46,29,c,true);
+        var number=L(p,"—",13,26,235,46,29,c,true);
+        number.Font=new Font("Consolas",29,FontStyle.Bold,GraphicsUnit.Pixel);
+        return number;
     }
     public Dashboard() {
-        Text="RangePair 6.8  /  ESP-NOW field console";
+        Text="RangePair 6.9  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -142,7 +146,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.8",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.9",135,17,38,24,12,Style.dim,true);
         usbState=L(this,"Disconnected",436,13,240,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
         scan=B(this,"Refresh",805,14,92,RefreshPorts);
@@ -266,7 +270,7 @@ partial class Dashboard:Form {
     }
     void Send(string cmd) {
         if(!usb.IsOpen)return;
-        try{usb.Write(cmd+"\n");Log(cmd.StartsWith("probe install ")?"> probe install [signed]":(cmd.StartsWith("uplink ")||cmd.StartsWith("wifi join "))?"> uplink [private]":"> "+cmd);}
+        try{usb.Write(cmd+"\n");Log(cmd.StartsWith("relay confirm ")?"> send signed firmware":cmd.StartsWith("probe install ")?"> probe install [signed]":(cmd.StartsWith("uplink ")||cmd.StartsWith("wifi join "))?"> uplink [private]":"> "+cmd);}
         catch(Exception e){Disconnect();Note(e.Message,true);}
     }
     void TickUsb() {
@@ -281,7 +285,7 @@ partial class Dashboard:Form {
             if(buffer.Length>4096)buffer="";
             if(!usb.IsOpen)return;
             DateTime now=DateTime.Now;
-            if(probing&&(now-probeStart).TotalSeconds>300){
+            if(probing&&(now-probeStart).TotalSeconds>(installing?1000:300)){
                 installing=probing=false;Journal("Check timed out. Verify both boards before retrying.");ControlsState();
             }
             if(routePending!=DateTime.MinValue&&now>=routePending){

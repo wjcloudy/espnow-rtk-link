@@ -1,7 +1,19 @@
 import {ESPLoader,Transport} from 'esptool-js';
 import SparkMD5 from 'spark-md5';
 import {createPair,checkPair,assemble,profiles} from './core.js';
-const $=id=>document.getElementById(id),tell=s=>$('status').textContent=s;
+const $=id=>document.getElementById(id),tell=(s,error=false)=>{$('status').classList.toggle('error',error);$('status').textContent=s};
+const roverOrigin='https://192.168.4.1';
+let prepared=null,envelope=null,rover=null,timeout;
+function tab(){
+ const update=location.hash==='#update';
+ $('setup').hidden=$('intro').hidden=update;$('update').hidden=!update;
+ $('heading').textContent=update?'Update your pair':'Set up your pair';
+ for(const id of ['newTab','updateTab']){
+  if((id==='updateTab')===update)$(id).setAttribute('aria-current','page');else $(id).removeAttribute('aria-current');
+ }
+ window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',tab);tab();
 let pair=null,boards=['',''],busy=false,meta;
 const role=i=>i?'rover':'base';
 function draw(){
@@ -10,7 +22,8 @@ function draw(){
  $('restore').disabled=$('refresh').disabled=busy;
  $('create').disabled=busy||!!pair||!boards.every(Boolean)||boards[0]===boards[1]||meta?.target!==target;
  $('backup').disabled=!pair||busy;
- $('ota').disabled=busy||pair?.target!==target||meta?.target!==target;
+ $('ota').disabled=busy||!prepared;
+ $('openRover').disabled=busy||!envelope||location.origin!=='https://wjcloudy.github.io';
  for(const i of [0,1]){
   $('read'+i).disabled=busy||!!pair;
   $('flash'+i).disabled=busy||!pair||meta?.target!==target||!$('saved').checked;
@@ -21,7 +34,7 @@ function draw(){
 async function run(fn){
  if(busy)return;
  busy=true;draw();
- try{await fn()}catch(e){tell(e.message||'Operation failed. Check the USB cable and try again.')}
+ try{await fn()}catch(e){tell(e.message||'Operation failed. Check the USB cable and try again.',true)}
  finally{busy=false;draw()}
 }
 function download(name,data){
@@ -34,11 +47,26 @@ async function get(name){
  return r;
 }
 async function refresh(){
+ clearTimeout(timeout);rover=null;prepared=envelope=null;
  const t=$('target').value;meta=null;
  $('revision').textContent='Checking the latest published build…';
  const m=await (await get(t+'.json')).json();
  if(m.target!==t||!Number.isInteger(m.version))throw Error('Profile mismatch.');
- meta=m;$('revision').textContent='Latest build · '+m.version+' · '+t;
+ meta=m;$('revision').textContent='Latest · v'+Math.floor(m.version/100)+'.'+m.version%100+' · '+t;
+ if(pair){
+  tell('Checking the package and signing it on this device…');
+  const {update}=await build();
+  const secret=Uint8Array.from(pair.authKey.match(/../g),x=>parseInt(x,16));
+  const mac=await crypto.subtle.importKey('raw',secret,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const bytes=await crypto.subtle.sign('HMAC',mac,new TextEncoder().encode('RangePair transfer v1'));
+  const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['encrypt']);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,update);
+  envelope={type:'range-package',iv,data};prepared=update;
+  $('transferHint').textContent='Join '+pair.SSID+' and keep this tab open. Open the rover, verify its certificate and log in. Select the destination there and confirm.';
+  tell('Backup verified. Signed update ready. Switch to the rover hotspot.');
+  return;
+ }
  tell(navigator.serial?'Ready. Board identification does not erase flash.':'USB flashing needs desktop Chrome or Edge over HTTPS. You can still prepare a signed update.');
 }
 async function build(){
@@ -48,18 +76,35 @@ async function build(){
 $('refresh').onclick=()=>run(refresh);
 $('target').onchange=()=>run(async()=>{boards=['',''];await refresh()});
 $('restore').onchange=()=>run(async()=>{
+ pair=prepared=envelope=rover=null;boards=['',''];clearTimeout(timeout);
+ $('transferHint').textContent='Select a valid pair backup first.';
  const file=$('restore').files[0];if(!file||file.size>30000)throw Error('Select a pair backup JSON.');
  let p;try{p=checkPair(JSON.parse(await file.text()))}catch{throw Error('Invalid backup. Choose the original pair JSON.')}
  pair=p;boards=[p.MASTER,p.ROVER];$('target').value=p.target;$('saved').checked=false;
- await refresh();await build();tell('Backup verified. Download a signed update for this pair or reinstall by USB.');
+ await refresh();
 });
 $('create').onclick=()=>run(async()=>{
  pair=await createPair(meta.target,...boards);backup();tell('Store the JSON privately. Confirm the backup before flashing.');
 });
 $('backup').onclick=backup;$('saved').onchange=draw;
 $('ota').onclick=()=>run(async()=>{
- const {update}=await build();download('RangePair-'+meta.target+'-'+meta.version+'.rpu',update);
+ if(prepared)download('RangePair-'+meta.target+'-'+meta.version+'.rpu',prepared);
  tell('Signed locally. Connect to the rover and open Firmware to choose the destination.');
+});
+$('openRover').onclick=()=>{
+ if(!envelope)return;
+ clearTimeout(timeout);
+ rover=window.open(roverOrigin+'/#update','_blank');
+ if(!rover)return tell('Pop-up blocked. Allow it or download the signed file.',true);
+ tell('Waiting for the rover dashboard. Check the certificate and sign in.');
+ timeout=setTimeout(()=>{rover=null;tell('Handoff not confirmed. Try again or download the .rpu file.',true)},120000);
+};
+window.addEventListener('message',e=>{
+ if(!rover||e.source!==rover||e.origin!==roverOrigin||!envelope)return;
+ if(e.data?.type==='range-ready')rover.postMessage(envelope,roverOrigin);
+ if(e.data?.type==='range-loaded'){
+  clearTimeout(timeout);rover=null;tell('Package received. Review the destination in the rover dashboard to install.');
+ }
 });
 async function usb(i,install){
  if(!navigator.serial)throw Error('Open in desktop Chrome or Edge over HTTPS.');

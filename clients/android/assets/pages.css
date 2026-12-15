@@ -95,10 +95,65 @@ details summary{padding:11px 0;color:var(--sky);font-size:14px;cursor:pointer}
 
 #awake{display:flex;justify-content:space-between;align-items:center}#awake small{font-weight:700}
 
-body.app68{background:#08080a;color:#ebedf1}
-.app68 header,.app68 nav,.app68 .pageTitle{background:#0e0e11;border-color:#26262b}
-.app68 nav button[aria-current=page],.app68 .item:hover{background:#12303b;color:#36d6fc}
-.app68 .group>div,.app68 .hero .metric,.app68 .tip{background:#161619;border-color:#292a30}
+body.app68{background:var(--bg);color:var(--text)}
+.app68 .screen{min-width:0}
+.app68 header,.app68 nav,.app68 .pageTitle{background:var(--bg);border-color:var(--line)}
+.app68 .pageTitle{gap:8px}
+.app68 :is(.group>div,.quickLinks,.hero .metric,.tip){background:var(--card);border-color:var(--line)}
+.app68 .deviceBadge span,.app68 .deviceBadge.connected span{background:var(--surface3);color:var(--sky)}
+.app68 :is(.item,nav button){background:transparent;color:var(--text)}
+.app68 nav button{color:var(--dim)}
+.app68 nav button[aria-current=page],.app68 .item:hover{background:color-mix(in srgb,var(--sky) 12%,var(--bg));color:var(--sky)}
+.app68 .item svg{color:var(--sky)}
+.app68 .networkGuide b,.app68 .item small{color:var(--text)}
+.app68 .item[aria-checked=true] small{color:var(--mint)}
+.app68 .group h3,.app68 .metric small,.app68 .kicker{font:650 11px/1.45 ui-monospace,monospace;letter-spacing:1.1px;text-transform:uppercase}
+.app68 #live .hero{background:none;gap:9px;border-radius:0}
+.app68 #live .metric{border:1px solid var(--line);border-radius:13px}
+.app68 #live .metric:first-child{border-color:color-mix(in srgb,var(--sky) 42%,var(--line))}
+.app68 :is(input,select,textarea){color:var(--text);border:1px solid var(--line);background:var(--bg);width:100%;min-width:0}
+.app68 input[type=checkbox]{width:auto}
+.app68 .bar,.app68 #alignPanel{background:var(--card);border-color:var(--line)}
+.app68 #gps.only{background:var(--bg)}
+.app68 #gps .legend{color:var(--dim)}
+.app68 #rtkPanel button,.app68 #gps button{min-height:44px;border-radius:11px;font-weight:650}
+.app68 #rtkPanel .board{background:var(--bg)}
+.app68 #rtkPanel button{background:var(--surface3);color:var(--text);border:1px solid var(--line)}
+.app68 #rtkPanel :is(#rSend,#rSavePins,#rApply,#rJoin,#rSave){background:var(--text);color:var(--bg)}
+.app68 .screen #rtkPanel article,.app68 .screen article{padding:15px}
+.app68 .screen #rtkPanel .rnums{grid-template-columns:repeat(2,minmax(0,1fr))}
+.app68 .screen #rtkPanel .metric{border-radius:10px;background:var(--bg)}
+.app68 #rtkPanel .gpTabs button{padding:9px 4px}
+.app68 #results th,.app68 #results td{color:var(--text)}
+.app68 .screen .row{flex-wrap:wrap}
+.app68 .screen :is(input,select,button){max-width:100%}
+.app68 .item span{min-width:0}
+.app68 #pageBack{padding:6px;margin-left:-4px}
+.app68 #dayMode small,.app68 #awake small{font-weight:700}
+.app68 .screen h2{font-size:18px;letter-spacing:-.4px}
+.app68 .group>div{overflow:hidden}
+.app68 .screen #mapFrame{border:1px solid var(--line)}
+@media(max-width:365px){.app68 #live .metric b{font-size:24px}.app68 #live .metric{padding:12px 9px}.app68 .screen article,.app68 .screen #rtkPanel article{padding:12px}.app68 header strong{font-size:16px}.app68 #fix{font-size:11px}.app68 .pageTitle h1{font-size:21px}}
+
+
+
+
 .app68 .hero b{font-family:ui-monospace,monospace}
 .app68 .quickLinks{display:grid;grid-template-columns:1fr}
 .app68 #rtkPanel button{min-height:44px}
+
+.app68 .updateChoice{grid-template-columns:1fr}
+.app68 #gps :is(button[data-go],.mapact){background:var(--surface3);color:var(--text);border:1px solid var(--line)}
+.app68 #gps #setMaster{background:color-mix(in srgb,var(--amber) 12%,var(--bg));color:var(--amber)}
+.app68 #gps #stationPanel input{background:var(--bg);border-color:var(--line)}
+.app68 #gps #zoomControls button,.app68 #alignTools button{background:#111115ed;color:#fff}
+.app68 #gps #scale{color:#fff}
+.app68 #gps .primary{background:var(--text);color:var(--bg)}
+.app68 #gps .mapact{min-height:40px}
+.app68 #gps .legend{flex-wrap:wrap}
+.app68 #updateTarget{width:100%}
+
+.app68 .screen button.primary:not([data-go]),.app68 #gps .primary{background:var(--text);color:var(--bg)}
+.app68 .screen .form:has(#persist),.app68 .screen .form:has(#updateTarget){grid-template-columns:1fr}
+.app68 .screen :is(#persist,#mode,#power){font-size:15px}
+@media(max-width:365px){.app68 #radio .form,.app68 #rtkPanel .gpgrid{grid-template-columns:1fr}}

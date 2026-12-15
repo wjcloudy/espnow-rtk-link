@@ -7,7 +7,7 @@ using System.Text;
 
 partial class Dashboard {
     Panel netPage;
-    Button clientTest,monitorTab,networkTab,airOn,airOff,ipCheck,wifiCheck,tcpTest,udpTest,remoteInstall,uplinkButton;
+    Button viaWifi,github,clientTest,monitorTab,networkTab,airOn,airOff,ipCheck,wifiCheck,tcpTest,udpTest,remoteInstall,uplinkButton;
     Label routeMode,routeInfo,packets,apInfo,remoteInfo,progressLabel,ipSummary;
     ProgressBar uploadBar;
     TextBox journal;
@@ -62,10 +62,15 @@ partial class Dashboard {
         var f=Group(netPage,620,246,444,264);
         L(f,"Rover firmware",18,10,258,32,18,Style.ink,true);
         remoteInfo=L(f,"",18,43,403,27,14,Style.blue,true);
-        L(f,"The master copies its signed v6.8 image to the rover over the rover hotspot. Stop the tunnel and export unsaved walks first. Keep both boards powered.",18,73,406,64,13,Style.dim);
+        L(f,"Copy the base firmware over ESP-NOW (v6.9 pair) or the rover hotspot. Export walks first. To get a new build, open GitHub updates.",18,73,406,68,13,Style.dim);
         uploadBar=new ProgressBar();uploadBar.SetBounds(18,147,407,9);f.Controls.Add(uploadBar);
         progressLabel=L(f,"",18,162,406,42,13,Style.dim);
-        remoteInstall=B(f,"Install v6.8 on rover…",18,211,407,Install,true);
+        remoteInstall=B(f,"ESP-NOW…",18,211,128,()=>Install(false),true);
+        viaWifi=B(f,"Hotspot…",153,211,114,()=>Install(true));
+        github=B(f,"GitHub updates",274,211,151,()=>{
+            try{System.Diagnostics.Process.Start("https://wjcloudy.github.io/espnow-rtk-link/#update");}
+            catch{Journal("Open https://wjcloudy.github.io/espnow-rtk-link/#update in Chrome or Edge.");}
+        });
         NetworkControls();
     }
     void NetworkControls(){
@@ -78,7 +83,7 @@ partial class Dashboard {
         airOff.Enabled=idle&&routing;
         uplinkButton.Enabled=use&&current;
         ipCheck.Enabled=tcpTest.Enabled=udpTest.Enabled=use&&current&&routing;
-        wifiCheck.Enabled=remoteInstall.Enabled=direct;
+        wifiCheck.Enabled=direct;viaWifi.Enabled=direct&&Num(lastStatus,"rev")==609;remoteInstall.Enabled=use&&!routing&&Num(lastStatus,"rev")==609;
         clientTest.Enabled=ipCheck.Enabled&&ap=="1"&&!hasUplink&&Num(lastStatus,"netver")>=3;
         foreach(Button b in new[]{airOn,airOff,remoteInstall}){
             b.BackColor=b.Enabled?Style.mint:Style.field;
@@ -87,11 +92,11 @@ partial class Dashboard {
         networkTab.Text=routing?"Tunnel   ●   On":"Tunnel + OTA";
         routeMode.Text=!ready?"Disconnected":DateTime.Now<routePending?"Switching…":routing?"Active  /  ESP-NOW":"Off";
         routeMode.ForeColor=routing?Style.mint:Style.dim;
-        routeInfo.Text=!ready?"Connect the paired master by USB.":!current?"Install v6.8 on the master to run checks and update the rover.":!enc?"Enable ESP-NOW encryption on the Monitor page.":routing?"RangePair-Base   192.168.5.1    ↔    Rover   192.168.4.1":ap=="0"?"The rover needs USB Ethernet or its Wi-Fi hotspot to start the tunnel.":"Start the tunnel to route between both local networks. Direct Wi-Fi checks work with the tunnel off.";
+        routeInfo.Text=!ready?"Connect the paired master by USB.":!current?"Install v6.9 on the base to run checks and update the rover.":!enc?"Enable ESP-NOW encryption on the Monitor page.":routing?"RangePair-Base   192.168.5.1    ↔    Rover   192.168.4.1":ap=="0"?"The rover needs USB Ethernet or its Wi-Fi hotspot to start the tunnel.":"Start the tunnel to route between both local networks. Direct Wi-Fi checks work with the tunnel off.";
         apInfo.Text=!ready?"":("Rover hotspot   "+(ap=="1"?"On    /    "+clientCount+" connected":ap=="0"?"Off":"Waiting for reply")+"       Master uplink   "+(hasUplink?"Connected":"Off"));
         ipSummary.Text=!ready?"Use the USB master to check both paths.":probing?"Check running. Watch the network log.":routing?"TCP and UDP run for 5 seconds. The client check sends packets through the rover and back over Wi-Fi.":"Check the rover hotspot directly from the master. The PC needs only USB.";
-        remoteInfo.Text="Master  "+(!ready?"—":current?"6.8":"Earlier build")+"      /      Rover  "+(lastRover==""?"Check to identify":lastRover);
-        if(!probing&&!progressLabel.Text.StartsWith("Verified")&&!progressLabel.Text.StartsWith("Update unconfirmed"))progressLabel.Text=routing?"Stop the tunnel to enable firmware updates.":hasUplink?"Disconnect the Wi-Fi uplink to update the rover.":!direct?"Needs v6.8 master, encryption and an idle rover hotspot.":"Ready to check the signed image and connect.";
+        remoteInfo.Text="Base  "+(!ready?"—":current?Revision(Num(lastStatus,"rev")):"Earlier build")+"      /      Rover  "+(lastRover==""?"Check to identify":lastRover);
+        if(!probing&&!progressLabel.Text.StartsWith("Verified")&&!progressLabel.Text.StartsWith("Update unconfirmed"))progressLabel.Text=routing?"Stop the tunnel to enable firmware updates.":!remoteInstall.Enabled?"Connect a v6.9 base with encryption enabled.":"Ready to send over ESP-NOW. No hotspot needed.";
         connect.Enabled=!installing;
     }
     void Journal(string s){
@@ -109,16 +114,19 @@ partial class Dashboard {
         probing=true;lastFailure="";probeStart=DateTime.Now;
         ControlsState();Send("probe "+what);
     }
-    void Install(){
-        if(!remoteInstall.Enabled)return;
-        if(MessageBox.Show(this,"Install the master's signed v6.8 firmware on the paired rover? This restarts the rover and clears any unsaved walk from its memory. Keep both boards powered until verification finishes.","Remote update",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK||!remoteInstall.Enabled)return;
+    void Install(bool hotspot){
+        Button selected=hotspot?viaWifi:remoteInstall;
+        if(!selected.Enabled)return;
+        if(MessageBox.Show(this,"Send the base’s signed v6.9 firmware to the rover over "+(hotspot?"the rover hotspot":"ESP-NOW")+"? This restarts the rover and clears any unsaved walk from its memory. Keep both boards powered until verification finishes.","Remote update",MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK||!selected.Enabled)return;
         using(var file=Assembly.GetExecutingAssembly().GetManifestResourceStream("RangePair.manifest")){
             if(file==null||file.Length!=108){Journal("No signed image manifest. Update stopped.");return;}
             var bytes=new BinaryReader(file).ReadBytes(108);
             installing=true;uploadBar.Value=0;progressLabel.Text="Checking the rover and master image…";
-            Probe("install "+BitConverter.ToString(bytes).Replace("-",""));
+            probing=true;lastFailure="";probeStart=DateTime.Now;ControlsState();
+            Send((hotspot?"probe install ":"relay confirm ")+BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant());
         }
     }
+    static string Revision(double n){return ((int)n/100)+"."+((int)n%100);}
     void NetworkLine(string s){
         if(s.StartsWith("PING ")||s.StartsWith("MASTER ")){
             if(Field(s,"tunnel")!=""){
@@ -146,9 +154,9 @@ partial class Dashboard {
             uploadBar.Value=Math.Min(100,(int)Num(s,"progress"));
             progressLabel.Text="Uploading   "+uploadBar.Value+"%";return;
         }
-        if(Field(s,"rev")!="")lastRover=Num(s,"rev")==600?"6.0":Num(s,"rev")==605?"6.5":Num(s,"rev")==606?"6.6":Num(s,"rev")==607?"6.7":Num(s,"rev")==608?"6.8":Field(s,"rev");
+        if(Field(s,"rev")!="")lastRover=Revision(Num(s,"rev"));
         if(Field(s,"uploaded")!="")progressLabel.Text="Image verified. Waiting for the rover to restart…";
-        if(Field(s,"installed")=="608"){progressLabel.Text="Verified v6.8 after rover restart.";uploadBar.Value=100;}
+        if(Field(s,"installed")=="609"){lastRover="6.9";progressLabel.Text="Verified v6.9 after rover restart.";uploadBar.Value=100;}
         if(Field(s,"failed")!="")lastFailure=Field(s,"failed").Replace('_',' ');
         if(Field(s,"http")=="200")
             Journal("Rover HTTPS 200   /   "+Field(s,"ms")+" ms   /   v"+lastRover+"   /   RX "+Field(s,"rx")+"   TX "+Field(s,"tx")+"   Drops "+Field(s,"drop"));

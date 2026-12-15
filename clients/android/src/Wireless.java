@@ -14,7 +14,7 @@ final class Wireless {
     static volatile long resultAt;
     static volatile int kbps;
     static volatile String protocol="";
-    static void upload(Main host,int target){
+    static void upload(Main host,int target,byte[] pkg){
         if(target<1||target>3||Survey.current!=null||!active.compareAndSet(false,true))return;
         new Thread(()->{
             HttpURLConnection c=null;
@@ -26,7 +26,8 @@ final class Wireless {
                 c.setRequestMethod("POST");c.setDoOutput(true);c.setUseCaches(false);
                 c.setRequestProperty("X-RangePair","1");c.setRequestProperty("X-Target",""+target);
                 c.setRequestProperty("Content-Type","application/octet-stream");
-                byte[] signature=read(host,"range.sig"),image=read(host,"range.bin");
+                byte[] signature=pkg==null?read(host,"range.sig"):Arrays.copyOf(pkg,108);
+                byte[] image=pkg==null?read(host,"range.bin"):Arrays.copyOfRange(pkg,108,pkg.length);
                 if(signature.length!=108)throw new IOException("Invalid release file");
                 c.setFixedLengthStreamingMode(signature.length+image.length);
                 try(OutputStream stream=c.getOutputStream()){

@@ -107,7 +107,7 @@ function draw(){
  if(!overview&&!E('source').selectedIndex&&!points.length&&fixInfo.lat==null)text('mapmessage','Import a local map or start a GPS walk.');
  const s=ground(),radius=parseInt(E('radius').value)/s,acc=parseInt(E('accuracy').value),dir=E('direction').selectedIndex;
  rateScale=dir>=3;
- text('scaleMin',rateScale?'0':'âˆ’95');text('scaleMax',rateScale?'500+ kbps':'âˆ’45 dBm');
+ text('scaleMin',rateScale?'0':'−95');text('scaleMax',rateScale?'500+ kbps':'−45 dBm');
  E('noLink').hidden=rateScale;
  let plotted=0,all=[];
  for(const p of points){
@@ -178,7 +178,7 @@ E('walks').onchange=()=>selectWalk(E('walks').value);
 function mapTick(){
  const s=JSON.parse(Phone.status());fixInfo=s;
  if(s.error)text('fix',s.error);
- else text('fix',s.record?s.lat==null?'Waiting for GPSâ€¦':s.age>3000?'GPS stale':'Recording Â· Â±'+s.acc.toFixed(1)+' m':'Offline map Â· GPS stopped');
+ else text('fix',s.record?s.lat==null?'Waiting for GPS…':s.age>3000?'GPS stale':'Recording · ±'+s.acc.toFixed(1)+' m':'Offline map · GPS stopped');
  if(s.files&&lastList!==s.files.join()){
   lastList=s.files.join();E('walks').innerHTML='';
   E('walks').add(new Option('New walk',''));
@@ -189,7 +189,7 @@ function mapTick(){
  recording=s.record;window.gpsBusy=recording;
  E('walks').disabled=recording;
  text('startGPS',recording?'Stop GPS walk':'Start GPS walk');E('exportGPS').disabled=!file;
- text('mapR',online?E('down').textContent:'â€”');text('mapM',online?E('up').textContent:'â€”');
+ text('mapR',online?E('down').textContent:'—');text('mapM',online?E('up').textContent:'—');
  if(file){
    const firstBatch=!offset;
    const input=Phone.rows(file,offset);offset+=input.length;
