@@ -7,6 +7,7 @@ b.onclick=()=>Phone.serialConnect();
 function show(){
  if(!Phone.transport)return;
  const t=JSON.parse(Phone.transport());
+ b.hidden='@APP_TARGET@'!=='range';
  b.disabled=!!t.busy;b.textContent=t.usb?'Disconnect USB':'Connect USB';
  el('transport').textContent=t.usb?'USB · Rover':Phone.state()?'Wi-Fi · Rover':'Rover disconnected';
  el('cableNote').hidden=!t.note||t.note.startsWith('Connect the rover')||t.note.startsWith('USB dashboard')||t.note==='Wi-Fi selected.';

@@ -98,7 +98,7 @@ window.Pages=(()=>{
  add('security',card('switchEnc'));
  const flash=el('blink');
  add('light',card('lamp'),flash);
- add('connect',box('Dashboard connection',transport,el('cableNote'),make('p','','Join @SSID@ over Wi-Fi or connect the rover with a CP210x USB adapter. The S3 UART connector may use a different chip.')),card('saveon'));
+ add('connect',box('Dashboard connection',transport,el('cableNote'),make('p','','@APP_TARGET@'==='range'?'Join @SSID@ over Wi-Fi or connect the rover with a CP210x USB adapter.':'Join the rover hotspot @SSID@. For USB flashing, use the S3 browser installer.')),card('saveon'));
  screens.connect.append(box('Secure dashboard',make('p','','The app verifies the board automatically. For browser access, check the certificate fingerprint before entering your dashboard password.'),make('details','tip','<summary>Show private web login</summary><p>https://192.168.4.1/</p><p>User · admin</p><p style="overflow-wrap:anywhere">Initial password · @DASH_PASSWORD@</p><p>Initial Wi-Fi password · @PASSWORD@</p><p>Saved passwords replace these defaults.</p><p style="overflow-wrap:anywhere">SHA-256 · @DASH_FINGERPRINT@</p>')));
  const passwords=make('details','tip','<summary>Change passwords</summary><p>Join the rover Wi-Fi. Set both passwords on first use. Later, leave a section blank to keep its password. Use 8–63 printable ASCII characters.</p>');
  const fields=['Dashboard · admin','Confirm dashboard password','Both Wi-Fi hotspots','Confirm Wi-Fi password'].map(t=>{

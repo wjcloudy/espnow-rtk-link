@@ -121,10 +121,15 @@ h1{font-size:26px;margin:24px 0 15px}
 <div id="rLightFields" hidden>
 <h2>RGB pixel</h2>
 <div class="gpgrid"><label>Data pin<select id="rRgbPin"></select></label>
-<label>Colour order<select id="rOrder"><option value="0">GRB</option><option value="1">RGB</option></select></label></div>
+<label>Colour order<select id="rOrder"><option value="0">GRB</option><option value="1">RGB</option><option value="2">RBG</option><option value="3">GBR</option><option value="4">BRG</option><option value="5">BGR</option></select></label></div>
 <div class="gpgrid ledSelection"><label>Show on RGB<select id="rRgbMode"></select></label>
-<label>Level (%)<input type="number" id="rLevel" min="0" max="100" step="0.1" inputmode="decimal"></label></div>
+<label>Base brightness (%)<input type="number" id="rLevel" min="0" max="100" step="0.1" inputmode="decimal"></label></div>
 <p id="rRgbHelp"></p>
+<div id="rOverlayFields" hidden>
+<div class="gpgrid"><label>Flash over colour<select id="rOverlay"><option value="0">Off</option><option value="1">Confirmed ping</option><option value="2">Packet received</option></select></label>
+<label>Flash brightness (%)<input type="number" id="rFlashLevel" min="0" max="100" step="0.1" inputmode="decimal"></label></div>
+<p>Each flash lasts 90 ms. Busy links show up to four flashes per second. White changes to cyan on a white background.</p>
+</div>
 <h2>Single LED · PWM</h2>
 <label id="rPwmLabel">Flash pattern<select id="rPwmMode"></select></label>
 <p id="rPwmHelp"></p>
@@ -564,8 +569,8 @@ const ledModes=[
 ];
 for(const id of ['RgbMode','PwmMode'])ledModes.forEach(([label],i)=>get(id).add(new Option(label,i)));
 let lightKey='';
-const ledIds=['PwmMode','RgbPin','RgbMode','Level','Order'];
-const ledValues=()=>ledIds.map((id,i)=>i===3?Math.round(+get(id).value*10):+get(id).value);
+const ledIds=['PwmMode','RgbPin','RgbMode','Level','Order','Overlay','FlashLevel'];
+const ledValues=()=>ledIds.map((id,i)=>i===3||i===6?Math.round(+get(id).value*10):+get(id).value);
 function refreshLights(side,g,live){
  const l=latest?.['light'+side];
  const available=live&&!!l;
@@ -575,22 +580,28 @@ function refreshLights(side,g,live){
   set('LightLive',live?'Update both boards to v6.14 for LED modes.':'Connect to the selected board with ESP-NOW encryption on.');
   return;
  }
- const key=[side,...g.slice(2,6),...l.slice(0,5)].join('/');
+ const enhanced=l.length>=13;
+ const saved=[...l.slice(0,5),l[11]??0,l[12]??0];
+ const key=[side,...g.slice(2,6),enhanced,...saved].join('/');
  if(key!==lightKey){
   lightKey=key;
   const pins=Array.from(get('PinTx').options).map(o=>+o.value).filter(p=>p&&!g.slice(3,6).includes(p));
   get('RgbPin').replaceChildren(new Option('No RGB pixel',0),...pins.map(p=>new Option('GPIO '+p,p)));
-  ledIds.forEach((id,i)=>get(id).value=i===3?l[i]/10:l[i]);
+  for(const option of get('Order').options)option.disabled=!enhanced&&+option.value>1;
+  ledIds.forEach((id,i)=>get(id).value=i===3||i===6?saved[i]/10:saved[i]);
  }
  const [pwm,pin,rgb,level]=ledValues();
  const fix=['No fix','GPS','Differential','PPS','RTK fixed','RTK float','Estimated','Manual','Simulation'][l[5]]||'No GGA';
  set('LightLive',[l[8]?l[8]+' dBm':'No ping',fix,l[6]<0?'':l[6]+' used',l[7]<0?'':l[7]+' in MSM',l[10]===255?'RTCM off':l[10]===254?'Waiting for RTCM':'RTCM '+l[10]+' s ago'].filter(Boolean).join(' · '));
  for(const id of ['Order','RgbMode','Level'])get(id).disabled=!pin;
+ get('OverlayFields').hidden=!pin||!enhanced;
+ get('FlashLevel').disabled=!pin||!enhanced||!+get('Overlay').value;
  if(!pin)get('Level').value=l[3]/10;
- set('RgbHelp',!pin?'Choose a free GPIO to enable a WS2812-compatible pixel.':!level?'Brightness is zero. The RGB pixel will stay dark.':ledModes[rgb][1]);
+ if(get('FlashLevel').disabled)get('FlashLevel').value=saved[6]/10;
+ set('RgbHelp',!pin?'Choose a free GPIO to enable a WS2812-compatible pixel.':!level?'Base colour is off.':ledModes[rgb][1]);
  set('PwmHelp','GPIO '+g[5]+' · '+ledModes[pwm][2]+(pwm>=2&&pwm<=7?' Flashes repeat every 2 s.':''));
- const invalid=!!pin&&(!get('Level').value||!get('Level').checkValidity());
- const dirty=ledValues().some((v,i)=>v!==l[i]);
+ const invalid=['Level','FlashLevel'].some(id=>!get(id).disabled&&(!get(id).value||!get(id).checkValidity()));
+ const dirty=ledValues().some((v,i)=>v!==saved[i]);
  const busy=!!pending||latest.io===2;
  get('LightSave').disabled=busy||invalid||!dirty;
  get('LightTest').disabled=busy||dirty||invalid;
@@ -600,11 +611,12 @@ function refreshLights(side,g,live){
 async function saveLight(test){
  const i=selected(),g=latest?.['gps'+i];
  if(!g?.[0]||pending||get(test?'LightTest':'LightSave').disabled)return;
- const [pwm,pin,rgb,level,order]=ledValues();
+ const [pwm,pin,rgb,level,order,trigger,flash]=ledValues();
+ const enhanced=latest['light'+i].length>=13;
  if(!test&&pin&&pin!==latest['light'+i][1]&&!confirm('Drive GPIO '+pin+' on the '+sideName().toLowerCase()+'? Check that it is wired to the RGB pixel.'))return;
  pending={side:i,name:sideName(),token:g[0],end:Date.now()+7000};
  set('Result','Waiting for '+sideName().toLowerCase()+'…');updateGps();
- const data=test?[0,65533,0,0,0]:[level,65534,pwm,rgb+16*order,pin];
+ const data=test?[0,65533,0,0,0]:[level+flash*1024+trigger*1048576,enhanced?65531:65534,pwm,rgb+16*order,pin];
  try{await request(['gp',i,g[0],...data].join(' '))}catch(e){pending=null;set('Result','Check the connection and retry.')}
 }
 get('LightSave').onclick=()=>saveLight(false);

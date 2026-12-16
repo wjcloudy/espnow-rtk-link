@@ -6,7 +6,23 @@ enum Mode : uint8_t { Off, Ping, Signal, Services, Corrections, Fix, Used, Obser
 struct Config {
     uint16_t level;
     uint8_t pin,pwm,rgb,order;
-    bool valid() const {return level<=1000&&pwm<=Traffic&&rgb<=Traffic&&order<2;}
+    bool valid() const {return level<=1000&&pwm<=Traffic&&rgb<=Traffic&&order<6;}
+};
+struct Overlay {
+    uint16_t level;
+    uint8_t mode; // 0 off, 1 confirmed ping, 2 any accepted packet
+    bool valid() const {return level<=1000&&mode<=2;}
+};
+struct Flash {
+    bool active=false;
+    uint32_t last=0;
+    void trigger(uint32_t now){
+        if(!active||now-last>=250){last=now;active=true;}
+    }
+    bool lit(uint32_t now){
+        if(now-last>=250)active=false;
+        return active&&now-last<90;
+    }
 };
 struct Report {
     Config config;

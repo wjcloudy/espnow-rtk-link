@@ -45,9 +45,9 @@ QueueHandle_t commands;
 SemaphoreHandle_t rtkLock;
 // Reuse the previously unused RT_INFO sequence field. Old peers send zero.
 uint32_t peerPorts=0;
-bool hasLights=false;
+bool hasLights=false,hasOverlay=false;
 uint32_t ports(){
-    return (buffers::radioSlots()<<24)|0x60|(RANGE_USB_NCM?0x80:0)|(gpsRx<<8)|(gpsTx<<16)|(usbLan?(UsbLan::mounted()?2:1):0);
+    return (buffers::radioSlots()<<24)|0x68|(RANGE_USB_NCM?0x80:0)|(gpsRx<<8)|(gpsTx<<16)|(usbLan?(UsbLan::mounted()?2:1):0);
 }
 char rtkJson[3920]="{}";
 bool linked(){return encrypted&&remoteBoot&&millis()-remoteAt<4200;}
@@ -153,20 +153,22 @@ void receive(const Event& e){
     if(h.kind==GPS_JOB&&e.length==sizeof(GpsRequest)&&h.id==bootId&&h.count==remoteBoot&&linked()){
         GpsRequest q;memcpy(&q,e.tag,sizeof(q));if(q.token==h.seq)executeGps(q);return;
     }
-    if(h.kind==RT_INFO&&(e.length==sizeof(Stats)||e.length==sizeof(Telemetry)||e.length==sizeof(Extended))&&h.id&&
+    if(h.kind==RT_INFO&&(e.length==sizeof(Stats)||e.length==sizeof(Telemetry)||e.length==sizeof(Extended)||e.length==sizeof(Enhanced))&&h.id&&
        (master?h.count==bootId:h.id==lastId)){
         Stats in;memcpy(&in,e.tag,sizeof(in));
         if(!in.config.valid())return;
         if(remoteBoot!=h.id){discard();lastOut=0;remoteBoot=h.id;announce=millis();}
         peerGps={};
-        if(e.length==sizeof(Extended))memcpy(&lights::remote,e.tag+sizeof(Telemetry),sizeof(lights::remote));
+        hasOverlay=e.length==sizeof(Enhanced);
+        if(hasOverlay)memcpy(&lights::remoteOverlay,e.tag+sizeof(Extended),sizeof(lights::remoteOverlay));
+        if(e.length>=sizeof(Extended))memcpy(&lights::remote,e.tag+sizeof(Telemetry),sizeof(lights::remote));
         if(e.length>=sizeof(Telemetry)){
             memcpy(&peerGps,e.tag+sizeof(Stats),sizeof(peerGps));
             peerGps.reply[sizeof(peerGps.reply)-1]=0;
             for(char& ch:peerGps.reply)if(ch&&(ch<32||ch>126||ch=='"'||ch=='\\'))ch='?';
         }
         peerVerified=true;
-        remoteAt=millis();other=in;peerPorts=h.seq;hasLights=e.length==sizeof(Extended);local.rssi=e.signal;
+        remoteAt=millis();other=in;peerPorts=h.seq;hasLights=e.length>=sizeof(Extended);local.rssi=e.signal;
         if(!master){
             if(configureUart(in.config,true)&&waitingForConfig&&requested==local.config)waitingForConfig=false;
         }
@@ -273,9 +275,9 @@ void tick(){
         if(applied){
             // Negotiate the extended report via a spare ports bit so v6.13 peers
             // keep their original packet length during a rolling upgrade.
-            Extended packet{{local,gps},lights::report()};
+            Enhanced packet{{{local,gps},lights::report()},lights::overlay};
             sendFrame(frame(RT_INFO,bootId,ports(),master?0:lastId),
-                linked()&&(peerPorts&0x40)?sizeof(packet):sizeof(Telemetry),&packet);
+                !linked()||!(peerPorts&0x40)?sizeof(Telemetry):(peerPorts&8)?sizeof(packet):sizeof(Extended),&packet);
         }
         announce=millis()+(master?1000:1100);
     }

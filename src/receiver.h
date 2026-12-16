@@ -6,12 +6,17 @@ struct GpsStatus {
 };
 struct Telemetry {Stats stats; GpsStatus gps;};
 struct Extended {Telemetry legacy;indicator::Report lights;};
-static_assert(sizeof(Extended)<=214);
+struct Enhanced {Extended legacy;indicator::Overlay extra;};
+static_assert(sizeof(Enhanced)<=214);
 GpsStatus gps{},peerGps{};
 struct GpsRequest {
     uint32_t target,token,baud,command,rx,tx,led;
     bool valid() const {
-        if(target>1||!token||rx>48||tx>48||led>48)return false;
+        if(target>1||!token||rx>48||led>48)return false;
+        // Low ten bits per level (permille), then the flash trigger.
+        if(command==65531)return (baud&1023)<=1000&&((baud>>10)&1023)<=1000&&(baud>>20)<=2
+            &&rx<=indicator::Traffic&&tx%16<=indicator::Traffic&&tx<96;
+        if(tx>48)return false;
         if(command==65532)return baud==0||baud==38||baud==48;
         if(command==65533)return !baud&&!rx&&!tx&&!led;
         if(command==65534)return baud<=1000&&rx<=indicator::Traffic&&tx%16<=indicator::Traffic&&tx<32;
@@ -74,10 +79,12 @@ uint8_t applyGps(const GpsRequest& q){
     // 65533 tests saved outputs. 65534 reuses the fixed request fields
     // for RGB permille, PWM mode, RGB mode + order bit and pixel GPIO.
     if(q.command==65533){lights::test();return 8;}
-    if(q.command==65534){
-        indicator::Config next{uint16_t(q.baud),uint8_t(q.led),uint8_t(q.rx),uint8_t(q.tx%16),uint8_t(q.tx/16)};
+    if(q.command==65534||q.command==65531){
+        auto extra=lights::overlay;
+        if(q.command==65531)extra={uint16_t((q.baud>>10)&1023),uint8_t(q.baud>>20)};
+        indicator::Config next{uint16_t(q.baud&1023),uint8_t(q.led),uint8_t(q.rx),uint8_t(q.tx%16),uint8_t(q.tx/16)};
         if(!lights::available(next.pin))return 4;
-        return lights::install(next,true)?7:5;
+        return lights::install(next,true,lights::currentPins(),extra)?7:5;
     }
     if(q.command==65535)return saveLan(q.baud!=0)?6:3;
     if(!q.command||q.command==65532){
@@ -165,6 +172,11 @@ void appendGps(char* out,size_t cap){
             n=strlen(out)-1;
             snprintf(out+n,cap-n,",\"light%u\":[%u,%u,%u,%u,%u,%d,%d,%d,%d,%u,%u]}",i,
                 c.pwm,c.pin,c.rgb,c.level,c.order,l.fix,l.used,l.observed,l.signal,l.services,l.age);
+            if(localSide||hasOverlay){
+                auto extra=localSide?lights::overlay:lights::remoteOverlay;
+                n=strlen(out)-2;
+                snprintf(out+n,cap-n,",%u,%u]}",extra.mode,extra.level);
+            }
         }
     }
 }

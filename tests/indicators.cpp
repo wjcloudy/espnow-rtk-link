@@ -7,6 +7,16 @@ using namespace indicator;
 int main(){
     assert(boardPreset({16,17,2},48)&&boardPreset({16,17,2},38)&&boardPreset({16,17,2},0));
     assert(!boardPreset({4,5,2},48)&&!boardPreset({16,17,2},17)&&!boardPreset({16,17,2},304));
+    Flash f;
+    f.trigger(UINT32_MAX-40);
+    assert(f.lit(48)&&!f.lit(49));
+    f.trigger(110);assert(!f.lit(110));
+    f.trigger(209);assert(f.lit(209)&&!f.lit(459));
+    Config c{1000,48,0,2,5};
+    assert(c.valid());c.order=6;assert(!c.valid());
+    Overlay extra{1000,2};
+    assert(extra.valid());extra.mode=3;assert(!extra.valid());
+    extra={1001,1};assert(!extra.valid());
     Gga g;
     auto feed=[&](std::string s,uint32_t now,bool corrupt=false){
         unsigned crc=0;

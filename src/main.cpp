@@ -162,13 +162,14 @@ void received(const esp_now_recv_info_t *info, const uint8_t *buf, int len) {
 }
 bool nextEvent(Event& e,TickType_t ticks){
     if(!xQueueReceive(inbox,&e,ticks)||e.h.magic!=linkMagic())return false;
-    if(!signedChange(e.h))return true;
+    if(!signedChange(e.h)){lights::received();return true;}
     uint8_t expected[16],diff=0;
     if(e.length<16)return false;
     e.length-=16;
     if(!controlTag(e.h,expected,e.tag+16,e.length))return false;
     for(size_t i=0;i<sizeof(expected);i++)diff|=expected[i]^e.tag[i];
     if(diff)return false;
+    lights::received();
     if(e.length)memmove(e.tag,e.tag+16,e.length);
     if(e.h.kind==ACCESS_SYNC||e.h.kind==WAN_REQUEST||e.h.kind==WAN_REPORT){
         stationEvent(e);syncAccess(e);memset(e.tag,0,sizeof(e.tag));return false;
@@ -318,7 +319,7 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=617 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=618 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");

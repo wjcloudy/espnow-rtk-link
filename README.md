@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.17.0">v6.17 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.18.0">v6.18 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** takes RTCM3 corrections from a fixed GNSS receiver. The **rover** delivers them to a mobile receiver over serial or to a local TCP client on port 2101. An optional IPv4 tunnel shares the ESP-NOW radio link, with corrections taking priority.
 
@@ -213,7 +213,7 @@ The [hosted installer](https://wjcloudy.github.io/espnow-rtk-link/) serves the l
 3. In **Firmware**, choose **Rover only**, **Base over ESP-NOW** or **Both boards**. Export walks, stop tests and the tunnel, and keep both boards powered. Updating the base requires a live encrypted link. With **Both boards**, the base restarts and verifies its image before the rover installs locally.
 4. Confirm the update. Reconnect after restart, check the reported version and confirm that pings resume.
 
-If handoff is unavailable, use **Download update** while online. Select the private `.rpu` file in **Firmware** on the rover, or **Menu → Firmware → Choose a private .rpu file** on Android. The Android app also offers its bundled WROOM image. The file contains pair credentials.
+If handoff is unavailable, use **Download update** while online. Select the private `.rpu` file in **Firmware** on the rover, or **Menu → Firmware → Choose a private .rpu file** on Android. The Android app also offers the firmware bundled for its own board target. The file contains pair credentials.
 
 ### Copy firmware between boards
 
@@ -262,7 +262,9 @@ Choose **Menu → Status LEDs** on Android, **Hardware → Status LEDs** in the 
 
 - **Single LED** defaults to GPIO 2 and blinks on confirmed pings. Change its pin in **Pins & USB**. **PWM brightness** retains the paired brightness control and the rover override. Use a series resistor with an external LED.
 - **Addressable RGB pixel** uses the ESP32 RMT peripheral for one WS2812-compatible LED. The S3 N16R8 profile starts with signal strength, GPIO 48, GRB and 5% brightness. Other profiles start with no pixel. Check your board before enabling a pin. [Espressif's DevKitC-1 revisions](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html) use GPIO 48 or 38. Third-party boards can differ. Choose **No RGB pixel** to release the pin.
-- **Save** on the selected board, then choose **Test saved LEDs**. For three seconds the PWM LED lights and the pixel cycles red, green and blue. If red and green are swapped, change GRB to RGB. Zero brightness stays dark. Power and USB activity LEDs are wired to hardware.
+- **Flash over colour** adds an independent 90 ms white flash (cyan over white). Choose **Confirmed ping** for a heartbeat, **Packet received** for all accepted ESP-NOW traffic including telemetry, or **Off**. At most four flashes per second leave the underlying colour visible. Set **Base brightness** and **Flash brightness** separately in 0.1% steps. The new N16R8 default is a 5% ping flash. Existing saved LED settings keep the overlay off until you enable it.
+- **Colour order** supports GRB, RGB, RBG, GBR, BRG and BGR. Use the test sequence to identify the correct order for each board.
+- **Save** on the selected board, then choose **Test saved LEDs**. For three seconds the PWM LED lights and the pixel cycles red, green and blue. If red and green are swapped, change GRB to RGB. Zero brightness disables that layer. Power and USB activity LEDs are wired to hardware.
 
 | Mode | RGB indication | Single LED |
 | --- | --- | --- |
@@ -290,7 +292,7 @@ Android uses the dashboard's light and dark themes. Use the sun or moon in the h
 
 The preview apps use synthetic board addresses and disposable identities. They cannot authenticate to a real pair. The Android preview has a separate package name and an ephemeral signing key. Remove only the previous **RangePair Demo** before installing a newer demo. To control your boards, [build a private copy](#provision-a-new-pair) with their own keys. Keep the Android signing key for in-place upgrades.
 
-The Android app can control the rover over its hotspot or a supported CP210x USB bridge. Connect one board at a time over USB. Serial control alone does not provide an IP route for tunnel tests. Use the rover hotspot or a supported S3 USB Ethernet connection for those tests. Windows uses the base COM port.
+Both Android builds use the rover hotspot. The WROOM build also supports a CP210x USB bridge. Connect one board at a time over USB. Serial control alone does not provide an IP route for tunnel tests. Use the rover hotspot or a supported S3 USB Ethernet connection for those tests. Windows uses the base COM port.
 
 The source build tools create a new identity when you run `tools/provision.py`. They do not import an installer JSON backup. Use the rover web dashboard for a browser-provisioned pair. If you need paired native apps, [provision from source](#provision-a-new-pair) and build the firmware and apps with the same private headers.
 
@@ -445,7 +447,7 @@ python tools/sign_update.py
 python tools/clients.py
 ```
 
-The commands above target WROOM. For other boards, skip the WROOM packaging and app steps and specify the environment on both build and upload, for example `pio run -e s3-n16r8` and `pio run -e s3-n16r8 -t upload --upload-port BASE_PORT`. Package it with `python tools/sign_update.py --target s3-n16r8 --image .pio/build/s3-n16r8/firmware.bin`. To verify, supply just the target. Use wired flashing for mixed-target pairs or changing profiles. The bundled Android and Windows updater assets are for the original range target.
+The commands above target WROOM. For other boards, skip the WROOM packaging and app steps and specify the environment on both build and upload, for example `pio run -e s3-n16r8` and `pio run -e s3-n16r8 -t upload --upload-port BASE_PORT`. Package it with `python tools/sign_update.py --target s3-n16r8 --image .pio/build/s3-n16r8/firmware.bin`. To verify, supply just the target. Use wired flashing for mixed-target pairs or changing profiles. Choose the same target when staging Android and Windows below so their update packages match.
 
 Keep `src/pair_config.h`, `src/update_key.h` and `src/management_key.h` backed up privately. The hotspot details are in `pair_config.h`. Builds and staged apps live in the ignored `dist/` directory. Rerun `python tools/embed.py` before compiling after web changes.
 
@@ -463,7 +465,7 @@ Select the file in [Firmware](https://192.168.4.1/#update). Never send a factory
 
 ### Build the paired apps
 
-For WROOM, `python tools/clients.py` stages the apps after verifying the matching firmware. The scripts below run on Windows from the repository root.
+Run `python tools/clients.py` for WROOM or `python tools/clients.py --target s3-n16r8` for the S3 N16R8 pair after packaging the matching firmware. The S3 Android app installs alongside the original and uses the rover hotspot. Its walks and maps are separate. Use the browser installer for S3 USB flashing. The Windows app connects to the base UART port. The scripts below run on Windows from the repository root.
 
 | App | Build | Output |
 | --- | --- | --- |

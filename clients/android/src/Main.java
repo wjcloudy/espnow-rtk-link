@@ -63,11 +63,11 @@ public class Main extends Activity {
             }
         });
         view.loadUrl(ORIGIN+"index.html");
-        if(bundle==null)usb.attached(getIntent());
+        if("range".equals("@APP_TARGET@"))if(bundle==null)usb.attached(getIntent());
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
-        usb.attached(intent);
+        if("range".equals("@APP_TARGET@"))usb.attached(intent);
     }
     protected void onResume(){super.onResume();Link.visible=true;}
     protected void onPause(){photos.paused();Link.visible=false;super.onPause();}
@@ -211,7 +211,7 @@ public class Main extends Activity {
         @JavascriptInterface public void wireless(int target){
             if(usb.busy()||target<1||target>3||Survey.current!=null)return;
             runOnUiThread(()->new AlertDialog.Builder(Main.this).setTitle("Wireless firmware update")
-                .setMessage("Install v6.17 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
+                .setMessage("Install v6.18 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target,null)).show());
         }
@@ -234,8 +234,8 @@ public class Main extends Activity {
             try{return new JSONObject().put("busy",Wireless.active.get()).put("note",Wireless.note)
                 .put("probeAge",Wireless.probeAge()).put("roverIP",Wireless.roverIP).put("masterIP",Wireless.masterIP).put("pct",Wireless.percent).toString();}catch(Exception e){return "{}";}
         }
-        @JavascriptInterface public void flashUsb(){runOnUiThread(usb::flash);}
-        @JavascriptInterface public void serialConnect(){runOnUiThread(usb::connectDashboard);}
+        @JavascriptInterface public void flashUsb(){if("range".equals("@APP_TARGET@"))runOnUiThread(usb::flash);}
+        @JavascriptInterface public void serialConnect(){if("range".equals("@APP_TARGET@"))runOnUiThread(usb::connectDashboard);}
         @JavascriptInterface public String transport(){
             try{return new JSONObject().put("usb",Link.usb!=null).put("busy",usb.busy()).put("note",Link.serialNote).toString();}
             catch(Exception e){return "{}";}

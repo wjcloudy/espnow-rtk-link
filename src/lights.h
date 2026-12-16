@@ -6,6 +6,14 @@ Config config{50,48,Ping,Signal,0};
 #else
 Config config{50,0,Ping,Off,0};
 #endif
+#if RANGE_N16R8
+Overlay overlay{50,1};
+#else
+Overlay overlay{50,0};
+#endif
+Overlay remoteOverlay{};
+Flash flash;
+void received(){if(overlay.mode==2)flash.trigger(millis());}
 Gga gga;
 Report remote{};
 uint32_t rgbLast=UINT32_MAX,confirmed=0,activity=0,testStart=0,msmAt=0,dataAt=0;
@@ -16,33 +24,39 @@ Report report();
 void draw();
 void ping(int db){
     confirmed=millis();signalDb=db;
+    if(overlay.mode==1)flash.trigger(confirmed);
     ledUntil=confirmed+120;ledOn=true;
     draw();
 }
 bool available(uint8_t pin){
     return !pin||(pinAllowed(pin)&&pin!=gpsRx&&pin!=gpsTx&&pin!=ledPin);
 }
-void writePixel(uint32_t color){
-    if(!config.pin||rgbLast==color)return;
-    auto level=config.level;
-    rgbLedWriteOrdered(config.pin,config.order?LED_COLOR_ORDER_RGB:LED_COLOR_ORDER_GRB,
-        scale(color>>16,level),scale(color>>8,level),scale(color,level));
-    rgbLast=color;
+void writePixel(uint32_t color,unsigned level=0){
+    if(!config.pin)return;
+    static constexpr decltype(LED_COLOR_ORDER_RGB) orders[]={
+        LED_COLOR_ORDER_GRB,LED_COLOR_ORDER_RGB,LED_COLOR_ORDER_RBG,
+        LED_COLOR_ORDER_GBR,LED_COLOR_ORDER_BRG,LED_COLOR_ORDER_BGR};
+    uint8_t r=scale(color>>16,level),g=scale(color>>8,level),b=scale(color,level);
+    uint32_t value=(r<<16)|(g<<8)|b;
+    if(rgbLast==value)return;
+    rgbLedWriteOrdered(config.pin,orders[config.order],r,g,b);
+    rgbLast=value;
 }
 // One NVS record keeps UART, PWM and RGB assignments consistent on power loss.
 struct Hardware {
     PinMap pins;
     uint8_t schema;
     Config pixel;
+    Overlay extra;
     bool valid() const {
         auto p=pixel.pin;
-        return schema==1&&pins.valid()&&pixel.valid()&&
+        return schema==2&&extra.valid()&&pins.valid()&&pixel.valid()&&
                (!p||(pinAllowed(p)&&pins.rx!=p&&pins.tx!=p&&pins.led!=p));
     }
 };
 PinMap currentPins(){return {uint8_t(gpsRx),uint8_t(gpsTx),uint8_t(ledPin)};}
-bool install(Config next,bool save,PinMap pins=currentPins()){
-    Hardware hardware{pins,1,next};
+bool install(Config next,bool save,PinMap pins=currentPins(),Overlay extra=overlay){
+    Hardware hardware{pins,2,next,extra};
     if(!hardware.valid())return false;
     bool move=next.pin!=config.pin;
     auto release=[](unsigned pin){rmtDeinit(pin);gpio_reset_pin(gpio_num_t(pin));};
@@ -52,7 +66,7 @@ bool install(Config next,bool save,PinMap pins=currentPins()){
         return false;
     }
     if(move&&config.pin){writePixel(0);release(config.pin);}
-    config=next;rgbLast=UINT32_MAX;testing=false;
+    config=next;overlay=extra;flash={};rgbLast=UINT32_MAX;testing=false;
     // Do not send a black frame immediately before the new colour.
     // Adjacent WS2812 frames need a low reset interval between them.
     if(!save)writePixel(0);
@@ -60,8 +74,15 @@ bool install(Config next,bool save,PinMap pins=currentPins()){
 }
 void load(){
     Hardware h{};
-    if(prefs.getBytesLength("hardware")==sizeof(h)&&prefs.getBytes("hardware",&h,sizeof(h))==sizeof(h)&&h.valid()){
-        config=h.pixel;gpsRx=h.pins.rx;gpsTx=h.pins.tx;ledPin=h.pins.led;return;
+    const auto size=prefs.getBytesLength("hardware");
+    constexpr auto oldSize=offsetof(Hardware,extra);
+    static_assert(oldSize==10);
+    if((size==oldSize||size==sizeof(h))&&prefs.getBytes("hardware",&h,size)==size){
+        if(size==oldSize&&h.schema==1){h.schema=2;h.extra={50,0};}
+        else if(size!=sizeof(h))h.schema=0;
+    }
+    if(h.valid()){
+        overlay=h.extra;config=h.pixel;gpsRx=h.pins.rx;gpsTx=h.pins.tx;ledPin=h.pins.led;return;
     }
     // Upgrade pre-v6.15 wiring without writing or resetting user settings.
     PinMap pins{};
@@ -69,7 +90,7 @@ void load(){
         gpsRx=pins.rx;gpsTx=pins.tx;ledPin=pins.led;
     }
     Config saved{};
-    if(prefs.getBytesLength("lights")==sizeof(saved)&&prefs.getBytes("lights",&saved,sizeof(saved))==sizeof(saved)&&saved.valid())config=saved;
+    if(prefs.getBytesLength("lights")==sizeof(saved)&&prefs.getBytes("lights",&saved,sizeof(saved))==sizeof(saved)&&saved.valid()){config=saved;overlay.mode=0;}
 }
 void begin(){
     if(!install(config,false)){config.pin=0;logLineUSB("RGB disabled: check pins or RMT");}
@@ -92,7 +113,8 @@ void draw(){
     if(config.pin){
         uint32_t color=render(config.rgb,r,ledOn,traffic).color;
         if(testing)color=now-testStart<1000?red:now-testStart<2000?green:0x0000ff;
-        writePixel(color);
+        bool pulse=flash.lit(now)&&overlay.level&&!testing;
+        writePixel(pulse?(color==white?cyan:white):color,pulse?overlay.level:config.level);
     }
 }
 }

@@ -12,6 +12,7 @@ src = root / "src"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--overview", type=Path, help="Optional local north-up PNG in geographic coordinates")
 parser.add_argument("--bounds", nargs=4, type=float, metavar=("WEST","SOUTH","EAST","NORTH"))
+parser.add_argument("--target",choices=("range","s3-n16r8"),default="range")
 args = parser.parse_args()
 if bool(args.overview) != bool(args.bounds):
     parser.error("Use --overview and --bounds together")
@@ -19,7 +20,7 @@ if args.bounds:
     west,south,east,north = args.bounds
     if not (-180 <= west < east <= 180 and -85 <= south < north <= 85):
         parser.error("Invalid map bounds")
-subprocess.run([sys.executable, str(root/"tools/sign_update.py")], check=True)
+subprocess.run([sys.executable, str(root/"tools/sign_update.py"),"--target",args.target], check=True)
 config = (src / "pair_config.h").read_text()
 
 
@@ -27,7 +28,7 @@ def string(name):
     return re.search(name+r'\[\]\s*=\s*"([^"]+)"', config)[1]
 
 
-values = {"@SSID@": string("SSID"), "@PASSWORD@": string("PASS")}
+values = {"@APP_TARGET@": args.target, "@SSID@": string("SSID"), "@PASSWORD@": string("PASS")}
 for name in ("MASTER", "ROVER"):
     parts = re.search(name+r"\[\]\s*=\s*\{(.*?)\}", config)[1].split(",")
     mac = ":".join(f"{int(x, 0):02X}" for x in parts)
@@ -64,7 +65,7 @@ values.update({
     "@DASH_PIN@": base64.b64encode(digest).decode(),
     "@DASH_FINGERPRINT@": digest.hex(":").upper(),
 })
-image = (root / "dist/range.bin").read_bytes()
+image = (root / f"dist/{args.target}.bin").read_bytes()
 if (values["@DASH_AUTH@"].encode() not in image or digest not in image or
         cert.public_bytes(encoding=serialization.Encoding.PEM) not in image):
     raise ValueError("Firmware was built with a different management identity")
@@ -77,6 +78,14 @@ for f in (root / "clients").rglob("*"):
     if f.suffix.lower() not in {".js",".css",".java",".html",".cs",".xml",".ps1",".cmd"}:
         continue
     s = f.read_text("utf8")
+    if args.target=="s3-n16r8" and f.name=="AndroidManifest.xml":
+        # Isolate saved walks and certificate pins from the CP210x app.
+        s=s.replace('package="uk.rangepair.field"', 'package="uk.rangepair.field.s3"')
+        s=s.replace('android:name=".', 'android:name="uk.rangepair.field.')
+        s=s.replace('android:label="RangePair"', 'android:label="RangePair S3"')
+        s=re.sub(r'<intent-filter>\s*<action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED".*?<meta-data [^>]+/>','',s,flags=re.S)
+        if 'USB_DEVICE_ATTACHED' in s:
+            raise ValueError("Unexpected USB intent in S3 companion")
     if f.name == "map.js" and args.bounds:
         s = s.replace("const overview=null;", "const overview="+json.dumps(args.bounds)+";")
     for k, v in values.items():
@@ -92,7 +101,7 @@ pages.write_text((root/"web/setup.js").read_text("utf8")+"\n"+pages.read_text("u
 (stage/"android/rtk.html").write_text(receivers.panel((root/"web/rtk.html").read_text("utf8")),encoding="utf8")
 (stage/"desktop/receivers.tsv").write_text("".join("\t".join(row)+"\n" for row in receivers.items),encoding="utf8")
 for ext in ("bin", "sig", "sha256"):
-    shutil.copy(root / f"dist/range.{ext}", stage / "android/assets")
+    shutil.copy(root / f"dist/{args.target}.{ext}", stage / f"android/assets/range.{ext}")
 overview = stage / "android/assets/overview.png"
 if args.overview:
     shutil.copy(args.overview, overview)
