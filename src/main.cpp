@@ -505,7 +505,7 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=636 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u routeflags=%u transport=%s wifimax=%u\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=637 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u routeflags=%u transport=%s wifimax=%u\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi",unsigned(buffers::expanded),
@@ -845,6 +845,13 @@ void command(char *line) {
         if(fleet::parseChange(line,j))fleet::applyChange(j);
         else {logLineUSB("Use wifimax 0, 11 or 54");return;}
         logfUSB("WIFIMAX %s\n",fleet::reason);return;
+    }
+    if(!strcmp(line,"tlsstats")){
+        logfUSB("TLS running=%u slots=%u active=%u opened=%u records_psram=%u fallbacks=%u heap=%u largest=%u\n",
+            unsigned(server!=nullptr),management::tlsCapacity.load(),management::tlsActive.load(),
+            management::tlsOpened.load(),buffers::tlsRecords.load(),buffers::tlsFallbacks.load(),
+            ESP.getFreeHeap(),ESP.getMaxAllocHeap());
+        return;
     }
     if(!strcmp(line,"linkstats")){fleet::reader::print();return;}
     if(master&&!strcmp(line,"link wifi")){

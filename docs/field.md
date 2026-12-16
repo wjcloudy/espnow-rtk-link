@@ -14,7 +14,7 @@ You can test the radio link with just the two ESP32 boards before connecting GNS
 
 For a first walk, leave the base stationary and choose **Range walk → Start walk**. Use **Mark point** at landmarks. Select **Finish walk** and **Download walk CSV** before restarting or starting another walk. The rover keeps the most recent 1,024 samples in RAM. Set LED brightness under **Status LEDs**.
 
-**When routing is on**, use the local board or the base dashboard on home Wi-Fi. On S3 N16R8 v6.36, starting a board walk or speed test asks permission to pause the IP tunnel for everyone. The base restores it after the test or when you finish the walk. Closing the page leaves the walk running. Return to the same board to finish. A page reached through the tunnel cannot pause its own connection. For an uninterrupted IP connection, use the phone's GPS walk instead.
+**When routing is on**, use the local board or the base dashboard on home Wi-Fi. On S3 N16R8 v6.36 and later, starting a board walk or speed test asks permission to pause the IP tunnel for everyone. The base restores it after the test or when you finish the walk. Closing the page leaves the walk running. Return to the same board to finish. A page reached through the tunnel cannot pause its own connection. For an uninterrupted IP connection, use the phone's GPS walk instead.
 
 ### Read more than one value on the RGB LED
 

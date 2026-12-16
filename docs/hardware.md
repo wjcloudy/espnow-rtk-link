@@ -121,7 +121,7 @@ The live diagram shows the two endpoints, ESP-NOW signal, the one-way correction
 
 ## S3 N16R8 memory profile
 
-The [N16R8 module](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf) has 16 MB of flash and 8 MB of octal PSRAM. The N16R8 target checks PSRAM at startup. It moves the correction queue, IP packet buffers, rover log and CSV snapshot to external memory. The ESP-IDF build still uses internal RAM for TLS. See [Espressif’s external RAM guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/external-ram.html).
+The [N16R8 module](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf) has 16 MB of flash and 8 MB of octal PSRAM. The N16R8 target checks PSRAM at startup. It moves the correction queue, IP packet buffers, rover log and CSV snapshot to external memory. From v6.37, the N16R8 profile also puts the large TLS record buffers in PSRAM. Small TLS allocations and handshake state still use internal RAM. See [Espressif’s external RAM guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/external-ram.html).
 
 | Capacity | Standard | N16R8 with PSRAM |
 |---|---:|---:|
@@ -129,6 +129,12 @@ The [N16R8 module](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u
 | Rover UART queue, frames | 4 | 12 |
 | Rover UART RX buffer | 4 KiB | 16 KiB |
 | IP transmit queue, packets | 6 | 24 |
-| HTTPS client sessions | 1 | Up to 2 |
+| HTTPS client sessions | 1 | Up to 5 |
 
-The N16R8 layout has two 6.25 MiB application slots. The 8 MB S3 can now use both full 3.1875 MiB slots. Use USB for the first upgrade from an older build if the application exceeds its previous 1.25 MiB limit. The original 4 MB ESP32 keeps two 1.25 MiB slots. The boot console reports **expanded=1** when allocation succeeds. Otherwise the standard limits apply. A second TLS session requires at least 160 KiB of internal free memory and an 80 KiB contiguous block when the server starts. Extra buffering helps absorb bursts. The radio rate and the 1.5-second correction expiry remain unchanged.
+The N16R8 layout has two 6.25 MiB application slots. The 8 MB S3 can now use both full 3.1875 MiB slots. Use USB for the first upgrade from an older build if the application exceeds its previous 1.25 MiB limit. The original 4 MB ESP32 keeps two 1.25 MiB slots. The boot console reports **expanded=1** when allocation succeeds. Otherwise the standard limits apply. Extra buffering helps absorb bursts. The radio rate and the 1.5-second correction expiry remain unchanged.
+
+### Check HTTPS connections
+
+Each open browser tab can use several HTTPS connections, especially during navigation. If all slots are in use, the server can close the least recently used connection. The N16R8 selects five slots with at least 112 KiB free internal RAM or two with 88 KiB. Both need a 24 KiB internal block and a 256 KiB PSRAM block when the server starts. Other configurations use one slot. Hidden browser tabs pause dashboard polling to leave room for active users.
+
+On an N16R8, send `tlsstats` over the USB serial console at 115200 baud. Compare `active` with `slots` and check the cumulative number of successful sessions in `opened`. The `records_psram` counter tracks large buffer allocations. A rising `fallbacks` count means PSRAM requests failed and the firmware tried internal RAM. These counters describe dashboard connections. They do not measure IP tunnel traffic.

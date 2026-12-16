@@ -123,7 +123,7 @@
   if(initial){initial=false;slot();if(s.caster){$('castMount').value=s.mount;$('castUser').value=s.user}}
  }
  async function read(){
-  if(reading||panel.hidden)return;
+  if(reading||panel.hidden||document.hidden)return;
   reading=true;
   const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),6000);
   try{const r=await fetch('/fleet',{cache:'no-store',signal:abort.signal});if(!r.ok)throw Error();render(await r.json())}

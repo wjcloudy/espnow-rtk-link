@@ -93,15 +93,28 @@ inline esp_err_t guard(httpd_req_t *r){
     return reinterpret_cast<Handler>(r->user_ctx)(r);
 }
 
+#if RANGE_N16R8
+inline std::atomic<unsigned> tlsCapacity{0},tlsActive{0},tlsOpened{0};
+inline void sessionEvent(esp_https_server_user_cb_arg_t *event){
+    if(event->user_cb_state==HTTPD_SSL_USER_CB_SESS_CREATE){
+        ++tlsActive;
+        ++tlsOpened;
+    }else if(event->user_cb_state==HTTPD_SSL_USER_CB_SESS_CLOSE)--tlsActive;
+}
+#endif
+
 template<size_t N>
 bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N],bool base){
     httpd_ssl_config_t cfg=HTTPD_SSL_CONFIG_DEFAULT();
     cfg.httpd.max_uri_handlers=N;
     cfg.httpd.stack_size=12288;
     cfg.httpd.lru_purge_enable=true;
-    // Each TLS session needs two contiguous 16 KiB buffers. Evict the
-    // previous idle client before accepting a new handshake.
+    // Reserve enough sessions for polling alongside page loads and commands.
     cfg.httpd.max_open_sockets=buffers::tlsSlots();
+#if RANGE_N16R8
+    cfg.user_cb=sessionEvent;
+    tlsCapacity=cfg.httpd.max_open_sockets;
+#endif
     cfg.httpd.recv_wait_timeout=5;
     cfg.httpd.send_wait_timeout=5;
     cfg.tls_handshake_timeout_ms=7000;

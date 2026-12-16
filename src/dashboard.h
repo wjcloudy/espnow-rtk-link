@@ -93,7 +93,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <p>To turn Wi-Fi back on, hold BOOT on the running rover for 2 seconds, then release. Holding for 10 seconds resets this board on release. You can also use the Windows app.</p><p id="apWhy"></p></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.36 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.37 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250','Wi-Fi'];
@@ -213,7 +213,7 @@ function offlineControls(){
  text('walkWhy','Reconnect to start or finish a walk.');text('walkinfo','Reconnect to check recording status.');
 }
 offlineControls();
-async function poll(){if(window.uploadingNow?.()){setTimeout(poll,900);return}try{update(JSON.parse(await request('/state')))}catch(e){
+async function poll(){if((document.hidden&&!window.Phone)||window.uploadingNow?.()){setTimeout(poll,900);return}try{update(JSON.parse(await request('/state')))}catch(e){
  online=false;offlineControls();text('lampHelp','Connect to the rover hotspot or Android USB dashboard to save.');$('switchEnc').disabled=true;text('link',window.baseDashboard?'Base offline':'Rover offline');$('link').style.color='var(--amber)';
  ['down','up','rtt','quality'].forEach(k=>text(k,'—'));warn(window.baseDashboard?'Base offline. Check home Wi-Fi.':window.Phone?'No board connected. Open Connections to choose USB or Wi-Fi.':'Rover offline. Check the hotspot or USB connection.')
 }finally{setTimeout(poll,last&&last.busy?1300:600)}}

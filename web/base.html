@@ -73,7 +73,7 @@ function paint(s){
  }
 }
 async function poll(){
- if(!working)try{let r=await fetch('/base');if(!r.ok)throw Error();let s=await r.json();paint(s.rev?s:null)}catch{paint(null)}
+ if(!working&&!document.hidden)try{let r=await fetch('/base');if(!r.ok)throw Error();let s=await r.json();paint(s.rev?s:null)}catch{paint(null)}
  setTimeout(poll,1200)
 }
 async function submit(body,target=0){
