@@ -1,0 +1,41 @@
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+namespace usb_routes {
+// DHCP options 3 (router) and 6 (DNS) default to the board on ESP-IDF.
+// On isolated USB links replace them with one RFC 3442 route, option 121.
+// Keep BOOTP, client addressing, lease time and server ID unchanged.
+inline bool localOnly(uint8_t* msg,size_t size,bool base){
+    constexpr size_t options=240;
+    if(size<=options||msg[0]!=2||msg[236]!=99||msg[237]!=130||msg[238]!=83||msg[239]!=99)return false;
+    size_t out=options;
+    bool offer=false;
+    for(size_t i=options;i<size;){
+        uint8_t code=msg[i];
+        if(code==255){
+            if(offer){
+                const uint8_t route[]={121,8,24,192,168,uint8_t(base?4:5),192,168,uint8_t(base?5:4),1};
+                if(size-out<sizeof(route)+1)return false;
+                memcpy(msg+out,route,sizeof(route));
+                out+=sizeof(route);
+            }
+            msg[out++]=255;
+            memset(msg+out,0,size-out);
+            return true;
+        }
+        if(!code){++i;continue;}
+        if(i+1>=size)return false;
+        size_t n=2u+msg[i+1];
+        if(n>size-i)return false;
+        if(code==53&&n==3)offer=msg[i+2]==2||msg[i+2]==5;
+        if(code!=3&&code!=6&&code!=121){
+            if(out!=i)memmove(msg+out,msg+i,n);
+            out+=n;
+        }
+        i+=n;
+    }
+    return false;
+}
+}

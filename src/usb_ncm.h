@@ -4,8 +4,10 @@
 #include <USBCDC.h>
 #include <esp32-hal-tinyusb.h>
 #include <tusb.h>
+#include <class/net/ncm.h>
 #include <device/usbd_pvt.h>
 #include <lwip/etharp.h>
+#include "usb_routes.h"
 extern "C" {
 #include <dhcpserver/dhcpserver.h>
 }
@@ -16,8 +18,11 @@ extern "C" {
 // One local Ethernet segment per board. Only the remote /24 uses the radio.
 namespace UsbLan {
 // CDC and NCM share the OTG connector. The UART0 bridge stays independent.
+static uint8_t ncmInterface=0xff;
+static bool baseSide=false;
 static USBCDC serial;
-inline bool terminal(){return bool(serial);}
+// A CDC host may assert DTR alone. Arduino's bool conversion needs RTS too.
+inline bool terminal(){return tud_cdc_connected();}
 void prepare(){
     serial.setRxBufferSize(4096);
     serial.setTxTimeoutMs(10);
@@ -39,6 +44,7 @@ static uint8_t device[6];
 bool mounted(){return frames && tud_mounted();}
 
 uint16_t descriptor(uint8_t* out,uint8_t* itf){
+    ncmInterface=*itf;
     uint8_t label=tinyusb_add_string_descriptor("RangePair Ethernet");
     uint8_t mac=tinyusb_add_string_descriptor(host);
     uint8_t io=tinyusb_get_free_duplex_endpoint();
@@ -82,10 +88,14 @@ err_t init(netif* n){
     return ERR_OK;
 }
 bool begin(bool base,const uint8_t* sta){
+    baseSide=base;
     memcpy(device,sta,6);device[0]|=2;device[5]^=0x80;
     snprintf(host,sizeof(host),"%02X%02X%02X%02X%02X%02X",
         device[0],sta[1],sta[2],sta[3],sta[4],sta[5]^0x40);
     USB.productName(base?"RangePair Base Serial + Ethernet":"RangePair Rover Serial + Ethernet");
+    // Match Espressif's TinyUSB default for one CDC and NCM. Arduino's
+    // 1001:MI_02 is also the hardware USB-JTAG interface on these boards.
+    USB.PID(0x4001);
     USB.serialNumber(host);
     if(tinyusb_enable_interface(USB_INTERFACE_CUSTOM,TUD_CDC_NCM_DESC_LEN,descriptor)!=ESP_OK)return false;
     frames=xQueueCreate(4,sizeof(Frame));
@@ -96,16 +106,47 @@ bool begin(bool base,const uint8_t* sta){
     LOCK_TCPIP_CORE();
     bool added=netif_add(&lan,&ip,&mask,&gw,nullptr,init,tcpip_input)!=nullptr;
     if(added){netif_set_up(&lan);netif_set_link_up(&lan);leases=dhcps_new();}
-    bool serving=leases&&dhcps_start(leases,&lan,ip)==ERR_OK;
+    // ESP-IDF calls this hook unconditionally after sending a DHCP ACK.
+    // This raw lwIP netif has no esp_netif event dispatcher to notify.
+    auto assigned=[](void*,uint8_t*,uint8_t*){};
+    bool serving=leases&&dhcps_set_new_lease_cb(leases,assigned,nullptr)==ERR_OK&&
+                 dhcps_start(leases,&lan,ip)==ERR_OK;
     UNLOCK_TCPIP_CORE();
     if(serving&&USB.begin())return true;
     LOCK_TCPIP_CORE();
     if(serving)dhcps_stop(leases,&lan);
-    if(leases)dhcps_delete(leases);
+    if(leases){dhcps_delete(leases);leases=nullptr;}
     if(added){netif_set_down(&lan);netif_remove(&lan);}
     UNLOCK_TCPIP_CORE();
     vQueueDelete(frames);frames=nullptr;return false;
 }
+}
+// Only adjust the USB DHCP server's own replies before lwIP computes
+// checksums. Never take the host default route on a local-only link.
+namespace {bool usbSharesInternet();}
+extern "C" err_t __real_udp_sendto(udp_pcb*,pbuf*,const ip_addr_t*,uint16_t);
+extern "C" err_t __wrap_udp_sendto(udp_pcb* pcb,pbuf* p,const ip_addr_t* dest,uint16_t port){
+    if(port==68&&pcb&&pcb->local_port==67&&UsbLan::leases&&p&&!usbSharesInternet()){
+        if(p->len!=p->tot_len||!usb_routes::localOnly(static_cast<uint8_t*>(p->payload),p->len,UsbLan::baseSide))
+            return ERR_VAL;
+    }
+    return __real_udp_sendto(pcb,p,dest,port);
+}
+// The bundled TinyUSB already pads datagrams to four bytes, but reports
+// divisors of one. Windows UsbNcm rejects that response (TinyUSB #3913).
+// Use a persistent copy for EP0 and leave all other interfaces untouched.
+extern "C" bool __real_tud_control_xfer(uint8_t,const tusb_control_request_t*,void*,uint16_t);
+extern "C" bool __wrap_tud_control_xfer(uint8_t port,const tusb_control_request_t* req,void* data,uint16_t len){
+    if(req->bmRequestType==0xa1&&req->bRequest==NCM_GET_NTB_PARAMETERS&&
+       req->wIndex==UsbLan::ncmInterface&&len==sizeof(ntb_parameters_t)&&data){
+        alignas(4) static ntb_parameters_t p;
+        memcpy(&p,data,sizeof(p));
+        if(p.wNdbInDivisor==1&&p.wNdbOutDivisor==1){
+            p.wNdbInDivisor=p.wNdbOutDivisor=4;
+            data=&p;
+        }
+    }
+    return __real_tud_control_xfer(port,req,data,len);
 }
 extern "C" uint16_t tud_network_xmit_cb(uint8_t* dst,void* ref,uint16_t size){
     memcpy(dst,ref,size);return size;

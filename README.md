@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.18.0">v6.18 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.19.0">v6.19 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** takes RTCM3 corrections from a fixed GNSS receiver. The **rover** delivers them to a mobile receiver over serial or to a local TCP client on port 2101. An optional IPv4 tunnel shares the ESP-NOW radio link, with corrections taking priority.
 
@@ -347,7 +347,15 @@ Choose an image for the chip and flash layout. The 16 MB S3 build also enables o
 - Prefer flashing through the separate **UART** port. Close the serial monitor and select the bridge COM port. If only the native **USB** port is available, hold BOOT, tap and release RESET or EN, release BOOT, then select the newly enumerated ROM download port. Flash the matching image, then tap RESET. The application COM port can have a different number from the download port. Do not select an Ethernet adapter as a serial device. See the [Espressif DevKitC guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
 - BOOT reset on a running board selects Wi-Fi recovery. Use a USB data cable, verify the board markings, and leave the boot straps at valid levels.
 
-A board uses one local interface at a time. The other end can use either transport. The base can still join upstream Wi-Fi. CDC-NCM requires host driver support. The rover serves DHCP and the dashboard at [192.168.4.1](https://192.168.4.1/). The base serves DHCP at 192.168.5.1. Use separate hosts to test the link. Start the tunnel and check TCP/UDP port 5090 on the opposite board. A host with another default gateway may need a route for the opposite /24 via its local board. USB connected indicates enumeration only. Verify the DHCP lease and bidirectional traffic separately. The native device implementation needs physical testing on each hardware and OS combination.
+A board uses one local interface at a time. The other end can use either transport. The base can still join upstream Wi-Fi. CDC-NCM requires host driver support. The rover serves DHCP and the dashboard at [192.168.4.1](https://192.168.4.1/). The base serves DHCP at 192.168.5.1. Use separate hosts to test the link. Start the tunnel and check TCP/UDP port 5090 on the opposite board. A host with another default gateway may need a route for the opposite /24 via its local board. USB connected indicates enumeration only. Verify the DHCP lease and bidirectional traffic separately. On Windows 11, v6.19 was tested with two S3 N16R8 boards, connecting one native cable at a time. Both directions passed DHCP, authenticated rover HTTPS and TCP/UDP echo over the radio. Other hosts may handle DHCP routes differently.
+
+**Quick USB test on Windows**
+
+1. Choose **USB Ethernet** on the base. Keep the rover on its hotspot. Plug the base’s native USB/OTG connector into the laptop. The UART cable is optional. The COM number may change when switching USB mode.
+2. Check for **RangePair Ethernet** and a DHCP address such as 192.168.5.2. Use the Windows console on the base serial port to start the tunnel. Open [the rover dashboard](https://192.168.4.1/). A 12 Mbps adapter speed describes the USB connection. Use TCP or UDP echo to measure the radio.
+3. For the opposite direction, select USB Ethernet on the rover and plug only its native port into the laptop. The local dashboard is on 192.168.4.1 and the remote base echoes on 192.168.5.1 port 5090 with the tunnel running. Keeping both native ports on the same laptop can bypass the radio.
+4. For an isolated USB network, DHCP supplies the opposite /24 as a classless static route (option 121) and leaves the laptop’s default gateway and DNS alone. When the rover shares an active base uplink, renew the rover USB lease to get its gateway. Renew again when sharing stops. Hosts ignoring option 121 may need a route added manually.
+5. For older builds showing WinUSB or Code 10, update both boards via UART to v6.19 or later. Ethernet mode uses the Espressif TinyUSB CDC product ID and reports four-byte NCM alignment. Keep the USB Serial/JTAG driver for recovery.
 
 ### S3 N16R8 memory profile
 

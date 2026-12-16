@@ -1,0 +1,27 @@
+#include "../src/usb_routes.h"
+#include <cassert>
+#include <initializer_list>
+
+int main(){
+    for(bool base:{false,true}){
+        uint8_t p[300]={2};
+        const uint8_t options[]={99,130,83,99,53,1,5,1,4,255,255,255,0,
+           3,4,192,168,4,1,6,4,192,168,4,1,51,4,0,0,0,90,255};
+        memcpy(p+236,options,sizeof(options));
+        assert(usb_routes::localOnly(p,sizeof(p),base));
+        const uint8_t expected[]={53,1,5,1,4,255,255,255,0,51,4,0,0,0,90,
+            121,8,24,192,168,uint8_t(base?4:5),192,168,uint8_t(base?5:4),1,255};
+        assert(!memcmp(p+240,expected,sizeof(expected)));
+        assert(usb_routes::localOnly(p,sizeof(p),base));
+        assert(!memcmp(p+240,expected,sizeof(expected)));
+        for(unsigned i=0;i<240+sizeof(expected);++i){
+            uint8_t copy[300];
+            memcpy(copy,p,sizeof(copy));
+            assert(!usb_routes::localOnly(copy,i,base));
+        }
+        p[241]=255;
+        assert(!usb_routes::localOnly(p,sizeof(p),base));
+        p[0]=1;
+        assert(!usb_routes::localOnly(p,sizeof(p),base));
+    }
+}

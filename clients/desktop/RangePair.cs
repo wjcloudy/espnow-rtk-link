@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.18.0.0")]
-[assembly: AssemblyFileVersion("6.18.0.0")]
+[assembly: AssemblyVersion("6.19.0.0")]
+[assembly: AssemblyFileVersion("6.19.0.0")]
 sealed class ConsoleButton:Button {
     protected override void OnPaint(PaintEventArgs e){
         if(Enabled){base.OnPaint(e);return;}
@@ -138,7 +138,7 @@ partial class Dashboard:Form {
         return number;
     }
     public Dashboard() {
-        Text="RangePair 6.18  /  ESP-NOW field console";
+        Text="RangePair 6.19  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -146,7 +146,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.18",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.19",135,17,38,24,12,Style.dim,true);
         B(this,"Setup wizard",433,14,110,SetupWizard);
         usbState=L(this,"Disconnected",550,13,134,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
@@ -239,12 +239,29 @@ partial class Dashboard:Form {
         minutes.Enabled=!recording;
         landmark.Enabled=landmark.Parent.Controls["Mark"].Enabled=recording;
     }
+    // Native USB CDC requires DTR. Keep both control lines low on UART
+    // bridges, where they are wired to reset and boot selection.
+    static bool IsS3Cdc(string port) {
+        try{
+            foreach(string pid in new[]{"4001","1001"}){
+                using(var devices=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Enum\USB\VID_303A&PID_"+pid+"&MI_00")){
+                    if(devices==null)continue;
+                    foreach(string id in devices.GetSubKeyNames())
+                        using(var settings=devices.OpenSubKey(id+@"\Device Parameters")){
+                            if(settings!=null&&string.Equals(port,settings.GetValue("PortName") as string,StringComparison.OrdinalIgnoreCase))return true;
+                        }
+                }
+            }
+        }catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}catch(IOException){}
+        return false;
+    }
     void Toggle() {
         if(usb.IsOpen) {Disconnect();return;}
         if(ports.SelectedIndex<0) {Note("No port selected. Plug in the master and refresh.",true);return;}
         try {
             usb.PortName=ports.Text;usb.BaudRate=115200;usb.WriteTimeout=400;
-            usb.DtrEnable=usb.RtsEnable=false;
+            usb.DtrEnable=usb.RtsEnable=IsS3Cdc(usb.PortName);
             usb.Open();buffer="";lastLine=lastPing=DateTime.Now;
             usbState.Text="Listening on "+ports.Text;usbState.ForeColor=Style.amber;
             Note("Waiting for a RangePair master heartbeat…");ControlsState();
@@ -627,7 +644,7 @@ partial class Dashboard:Form {
                 var g=Regex.Match(s,"\"gps"+i+"\":\\[([0-9,]+),").Groups[1].Value.Split(',');
                 var a=Regex.Match(s,"\"light"+i+"\":\\[([-0-9,]+)\\]").Groups[1].Value.Split(',');
                 if(g.Length!=7||g[0]=="0"||(a.Length!=11&&a.Length!=13)||!s.Contains("\"enc\":1")||s.Contains("\"io\":2")){
-                    saved=null;key=token="";controls();status.Text="Needs v6.18 on both boards, encryption on and USB injection off.";return;
+                    saved=null;key=token="";controls();status.Text="Needs v6.19 on both boards, encryption on and USB injection off.";return;
                 }
                 seen=DateTime.Now;token=g[0];
                 status.Text="PWM GPIO "+g[5]+"   /   "+(a[8]=="0"?"No ping":a[8]+" dBm")+"   /   GGA "+(a[6]=="-1"?"—":a[6]+" used")+"   /   MSM "+(a[7]=="-1"?"—":a[7]);
