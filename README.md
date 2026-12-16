@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.11.0">v6.11 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.12.0">v6.12 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** ESP32 reads RTCM3 corrections from a fixed GNSS receiver and sends them over ESP-NOW to the **rover** ESP32. The rover delivers the corrections to a mobile GNSS receiver over serial, or to a local TCP client on port 2101.
 
@@ -19,6 +19,8 @@ The **TCP/IP tunnel** shares the same ESP-NOW link, with priority given to RTK c
 - **Give the rover internet access.** Connect the base to a [Wi-Fi network with internet access](#configure-the-base-from-either-end). The rover and devices on its hotspot can then reach the internet through the base.
 
 ![RTK diagram showing the base and rover, radio path, UARTs, Wi-Fi uplink and tunnel](docs/screens/link.png)
+
+**Updating to v6.12?** [Check both board versions first](#choose-the-right-update-path). Upgrade both for confirmed rate changes. If an older base does not report its revision to Android, check it over USB and use the appropriate update file. The bundled installer stays disabled for unverified targets.
 
 **Start with the browser installer** for a new pair. The rover hosts its own dashboard, so no app or home Wi-Fi is required. Public Android and Windows downloads are demos. [Private app builds](#configuration-apps) use your pair’s credentials.
 
@@ -67,7 +69,7 @@ Open the dashboard directly over the rover hotspot or S3 USB Ethernet. With the 
 
 The dashboard shows signal strength in both directions, round-trip time and the percentage of confirmed pings. Both screenshots use simulated data.
 
-![RangePair v6.11 dashboard with simulated signal readings, reply rate and round-trip time](docs/screens/signal.png)
+![RangePair dashboard with simulated signal readings, reply rate and round-trip time](docs/screens/signal.png)
 
 ### Test range and speed
 
@@ -77,7 +79,7 @@ For a first walk, leave the base stationary and choose **Range walk → Start wa
 
 For a raw radio test, stop walks and the tunnel, switch off RTCM, then set the duration and packet size in **Speed test**. Pings pause during a transfer. Compare delivered kilobits per second and packet loss at the same locations. Try **LR 250 kbps** for distance and a faster mode at short range.
 
-For routed throughput, start **IP tunnel**, then use **TCP echo** or **UDP echo** in Android **Tunnel** or Windows **Tunnel + OTA**. These five-second checks use 480-byte messages. [Check both networks](#configure-the-base-from-either-end) before interpreting the results.
+Finish any rover walk before enabling the tunnel. To measure raw ESP-NOW throughput, pause RTCM first. For routed throughput, start **IP tunnel**, then use **TCP echo** or **UDP echo** in Android **Tunnel** or Windows **Tunnel + OTA**. These five-second checks use 480-byte messages. [Check both networks](#configure-the-base-from-either-end) before interpreting the results.
 
 ## Browser setup and updates
 

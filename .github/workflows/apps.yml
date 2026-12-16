@@ -31,6 +31,7 @@ jobs:
           pio run -e range
           python tools/sign_update.py --image .pio/build/range/firmware.bin
           python tools/clients.py
+          cp tests/windows.ps1 dist/clients/windows.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: disposable-preview-inputs
@@ -63,6 +64,8 @@ jobs:
         run: |
           ./dist/clients/desktop/build.cmd
           if ($LASTEXITCODE) { throw "Windows build failed" }
+          powershell.exe -NoProfile -File dist/clients/windows.ps1 -Exe dist/clients/RangePair.exe
+          if ($LASTEXITCODE) { throw "Diagnostics checks failed" }
           Copy-Item dist/clients/RangePair.exe RangePair-Windows-demo.exe
       - name: Build and verify the Android configuration app
         shell: pwsh

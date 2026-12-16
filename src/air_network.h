@@ -188,7 +188,11 @@ void echoTick(){
         }
     }
 }
+bool routeStarting(){return tunnelActive||(requestTunnel&&wantTunnel);}
 void setTunnelRequest(bool enabled){
+    if(!master&&!fieldPolicy::allowRoute(enabled,book->running)){
+        message("Finish the rover walk before starting the tunnel.");return;
+    }
     if((enabled&&stationBusy())||!encrypted||updating()||runUntil||switching||alternate||trial||(!master&&!hotspot&&!usbLan)){
         if(!enabled)disableTunnel();
         else message("Tunnel needs encryption, rover LAN and idle link");

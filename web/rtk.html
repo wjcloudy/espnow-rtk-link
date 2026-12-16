@@ -338,7 +338,7 @@ get('Move').onclick=async()=>{
 };
 function render(s){
  if(!s||!('uartFrames' in s))throw Error('Install v6.5 on the rover');
- latest=s;diagram(s);refreshWan(s);updateGps();
+ latest=s;receivedAt=performance.now();diagram(s);refreshWan(s);updateGps();
  if(s.setup){
   get("Tabs").hidden=true;get("Normal").hidden=false;get("Gps").hidden=true;panel.classList.add('setup');get('Recovery').hidden=get('WifiBox').hidden=false;
   document.querySelector('h1').textContent='Base recovery';
@@ -351,7 +351,10 @@ function render(s){
    set('TunnelNote',s.tunnel===tunnelWant?'Confirmed.':'Check the link and retry.');tunnelWant=null;
  }
  set('Toggle',s.tunnel?'Stop IP tunnel':'Start IP tunnel');
- get('Toggle').disabled=tunnelWant!==null||!s.enc||(!s.paired&&!s.tunnel);
+ const walking=!!s.logging&&!s.tunnel;
+ if(walking)set('TunnelNote','Finish the rover walk before starting the tunnel.');
+ else if(get('TunnelNote').textContent.startsWith('Finish the rover'))set('TunnelNote','');
+ get('Toggle').disabled=walking||tunnelWant!==null||!s.enc||(!s.paired&&!s.tunnel);
  set('Status',!s.enc?'Encryption required':!s.paired?'Waiting for base':s.pending?'Saving…':!s.sync?'Synchronising':!s.baud?'RTCM off':s.age<0?'Waiting for RTCM':s.age>3000?'Corrections stale':'Receiving RTCM');
  get('Status').style.color=s.sync&&s.baud&&s.age>=0&&s.age<=3000?'#23b88d':'var(--rfg)';
  set('Radio',s.mode.toUpperCase()+' · CH '+s.ch+' · IP '+(s.tunnel?'on':'off'));
@@ -373,9 +376,13 @@ async function request(body){
   if(body){if(!Phone.rtkSet(body))throw Error('Check Wi-Fi, USB or the installed app version');return}
   const raw=Phone.rtkState();if(!raw)throw Error('Waiting for rover');return JSON.parse(raw);
  }
- const resp=await fetch(body?'/rtk':'/rtk/state',body?{method:'POST',body,headers:{'X-RangePair':'1'}}:{cache:'no-store'});
+ const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),3000);
+ try{
+ const resp=await fetch(body?'/rtk':'/rtk/state',body?{signal:ac.signal,method:'POST',body,headers:{'X-RangePair':'1'}}:{signal:ac.signal,cache:'no-store'});
  if(!resp.ok)throw Error('Rover unavailable');
- if(!body)return resp.json();
+ if(!body)return await resp.json();
+ }catch(e){if(ac.signal.aborted)throw Error('Rover timed out. Reconnecting…');throw e}
+ finally{clearTimeout(timer)}
 }
 get('Baud').onchange=get('Rb').onchange=get('Limit').oninput=()=>{dirty=true;set('Saved','')};
 get('Io').onchange=()=>{dirtyOut=true;set('Applied','')};
@@ -484,12 +491,26 @@ window.openReceiver=key=>{
 for(const b of get('Tabs').children)b.onclick=()=>{if(app)window.openReceiver(b.dataset.view);else location.hash=b.dataset.view};
 buildChoices();window.openReceiver('rtk');
 
+let receivedAt=0;
+function stale(reason){
+ get('Diagram').hidden=true;get('Offline').hidden=false;latest=prev=null;refreshWan(null);updateGps();
+ set('Status',reason);get('Status').style.color='var(--rfg)';
+ for(const id of ['Toggle','Save','Apply','Finish'])get(id).disabled=true;
+ ['Rate','Age','Radio','Type','Sats','Summary','Stats','IP'].forEach(id=>set(id,'—'));
+}
+setInterval(()=>{
+ if(!latest||latest.setup||!panel.getClientRects().length)return;
+ const elapsed=performance.now()-receivedAt;
+ if(elapsed>3000)return stale('Telemetry stale. Reconnecting…');
+ if(latest.baud&&latest.age>=0&&latest.sync&&latest.paired&&!latest.pending){
+  const age=latest.age+elapsed;set('Age',(age/1000).toFixed(1)+' s');
+  if(age>3000){set('Status','Corrections stale');get('Status').style.color='var(--rfg)'}
+ }
+},250);
 async function poll(){
  if(!document.hidden&&panel.getClientRects().length){
   try{render(await request())}catch(e){
-   get('Diagram').hidden=true;get('Offline').hidden=false;latest=prev=null;refreshWan(null);updateGps();
-   set('Status',e.message);get('Status').style.color='var(--rfg)';get('Toggle').disabled=get('Save').disabled=get('Apply').disabled=true;
-   ['Rate','Age','Radio','Type','Sats','Summary','Stats','IP'].forEach(id=>set(id,'—'));
+   stale(e.message);
   }
  }
  setTimeout(poll,800);

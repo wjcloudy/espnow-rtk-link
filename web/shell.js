@@ -33,7 +33,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.11</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.12</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -83,7 +83,7 @@ if(!rtk){
  const version=n=>'v'+Math.floor(n/100)+'.'+n%100;
  const active=s=>s&&((s.ota>=1&&s.ota<=5)||s.ota===8||s.bootPending);
  function controls(s){
-  const lock=!!(uploading||receiving||watch||active(s));
+  const lock=!!(!s||uploading||receiving||watch||active(s));
   el('file').disabled=el('target').disabled=lock;
   el('install').disabled=lock||!file;
  }
@@ -135,12 +135,19 @@ if(!rtk){
    watch={v,dest,boot,start:Date.now()};file=null;el('file').value='';msg('Package verified. Waiting for the selected boards…');
   }catch(e){msg('Upload unconfirmed. '+e.message,true)}finally{uploading=false;controls(last)}
  };
+ function overdue(){
+  if(!watch||Date.now()-watch.start<=120000)return false;
+  msg('Update unconfirmed. Reconnect and check both firmware versions before retrying.',true);
+  return true;
+ }
+ setInterval(overdue,1000);
  window.showOta=s=>{
-  el('version').textContent='Rover · '+version(s.rev);
+  el('version').textContent='Rover '+version(s.rev)+' · Base '+(s.baseRev&&s.age<5000?version(s.baseRev):'unconfirmed');
   if(uploading)return;
   const bar=el('progress');
   bar.hidden=!active(s);bar.value=s.pct||0;
   if(active(s)){
+   if(overdue())return controls(s);
    const names=['','Uploading','Sending to base','Checking base restart','Installing on rover','Restarting rover','','','Receiving from base'];
    msg(s.bootPending?'Checking the new boot…':names[s.ota]+' · '+(s.pct||0)+'%');
   }else if(watch){
@@ -149,11 +156,12 @@ if(!rtk){
    else if(s.boot!==watch.boot&&(watch.dest&2)){
     const ok=s.rev===watch.v;
     msg(ok?(watch.dest===3?'Both boards':'Rover')+' verified · '+version(s.rev):'Rover restarted on a different version. Check for rollback.',!ok);watch=null;
-   }else if(Date.now()-watch.start>120000){msg('Restart unconfirmed. Check the installed version before retrying.',true);watch=null}
+   }else if(overdue()){watch=null}
   }
   else if(previouslyActive){msg(s.ota===7?'Update failed. Check the link.':s.ota===6?'Peer verified.':'Rover online · '+version(s.rev),s.ota===7)}
   previouslyActive=!!active(s);controls(s);
  };
+ window.otaOffline=()=>controls(null);
  window.uploadingNow=()=>uploading;
 }
 function show(){

@@ -8,7 +8,7 @@ function Assert-Step {if($LASTEXITCODE -ne 0){throw "Build step failed: $LASTEXI
 $utf=[Text.UTF8Encoding]::new($false)
 $html=((Get-Content "$PSScriptRoot\..\src\dashboard.h" -Raw -Encoding utf8) -split 'R"RP\(')[1].Split(')RP";',[StringSplitOptions]::None)[0]
 $html=$html.Replace('</head>','<link rel="stylesheet" href="map.css"><link rel="stylesheet" href="pages.css"></head>').Replace('href="#live" class="active"','href="#live"').Replace('<nav>','<nav><a href="#gps" class="active">GPS</a>').Replace('<main>','<main>'+(Get-Content "$PSScriptRoot\gps.html" -Raw -Encoding utf8))
-$html=$html.Replace('async function request(path,init){','async function request(path,init){if(path==="/state"){const s=Phone.state();if(!s)throw Error("offline");return s}if(path==="/cmd")return Phone.command(init.body);')
+$html=$html.Replace('async function request(path,init){','async function request(path,init){if(path==="/state"){const s=Phone.state();if(!s)throw Error("offline");return s}if(path==="/cmd"){if(!Phone.command(init.body))throw Error("Command unavailable");return "OK"}')
 $html=$html.Replace('</body>','<script src="map.js"></script><script src="align.js"></script><script src="station.js"></script><script>document.getElementById("csv").onclick=e=>{e.preventDefault();Phone.export("rover.csv")}</script><script src="pages.js"></script></body>')
 $rtk=Get-Content "$PSScriptRoot\rtk.html" -Raw -Encoding utf8
 $panel=($rtk -split '<!-- PANEL -->')[1].Split('<!-- END PANEL -->',[StringSplitOptions]::None)[0]

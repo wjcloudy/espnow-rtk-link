@@ -108,7 +108,7 @@ $('legacy').onchange=()=>run(refresh);
 $('refresh').onclick=()=>run(refresh);
 $('target').onchange=()=>run(async()=>{boards=['',''];await refresh()});
 $('restore').onchange=()=>run(async()=>{
- step=0;installed.fill(false);
+ step=0;installed.fill(false);$('saved').checked=false;
  for(const i of [0,1])$('flash'+i).textContent='Install on '+role(i);
  pair=prepared=envelope=rover=null;boards=['',''];clearTimeout(timeout);
  $('transferHint').textContent='Select a valid pair backup first.';
@@ -127,6 +127,7 @@ $('restore').onchange=()=>run(async()=>{
  await refresh();
 });
 $('create').onclick=()=>run(async()=>{
+ $('saved').checked=false;
  pair=await createPair(meta.target,...boards);backup();tell('Store the JSON privately. Confirm the backup before flashing.');
 });
 $('backup').onclick=backup;$('saved').onchange=draw;

@@ -37,7 +37,7 @@ void remote(const Header &h){
     if(settings){
         prevMode=mode;prevPower=powerIdx;prevInterval=intervalMs;
         if(!configure(h.mode,h.power)){configure(prevMode,prevPower);return;}
-        intervalMs=ms;storeTrial=h.count>>16;trial=true;misses=0;
+        trialRequest=h.id;intervalMs=ms;storeTrial=h.count>>16;trial=true;misses=0;
         nextPing=millis()+50;attempts=successes=0;status();
     }else{
         delay(25);benchmark(h.count,h.seq);

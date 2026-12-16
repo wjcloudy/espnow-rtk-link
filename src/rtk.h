@@ -178,13 +178,13 @@ void refresh(){
     xSemaphoreTake(rtkLock,portMAX_DELAY);
     snprintf(rtkJson,sizeof(rtkJson),
      "{\"baud\":%u,\"roverBaud\":%u,\"limit\":%u,\"paired\":%d,\"sync\":%d,\"pending\":%d,\"expired\":%d,"
-     "\"enc\":%d,\"tunnel\":%d,\"mode\":\"%s\",\"ch\":%u,\"age\":%ld,"
+     "\"enc\":%d,\"tunnel\":%d,\"logging\":%d,\"mode\":\"%s\",\"ch\":%u,\"age\":%ld,"
      "\"input\":%u,\"output\":%u,\"inBps\":%u,\"outBps\":%u,\"bytes\":%u,"
      "\"bad\":%u,\"drop\":%u,\"type\":%u,\"sats\":%d,\"queue\":%u,\"retries\":%u,"
      "\"acks\":%u,\"rtt\":%u,\"testIn\":%u,\"testOut\":%u,\"left\":%u,"
      "\"errors\":%u,\"ipTx\":%u,\"ipRx\":%u,\"ipDrop\":%u}",
      local.config.baud,local.config.roverBaud,local.config.limit,linked(),ready(),waitingForConfig,timedOut,
-     encrypted,tunnelActive,modes[mode].name,CHANNEL,local.frames?long(millis()-lastData):-1L,
+     encrypted,tunnelActive,book&&book->running,modes[mode].name,CHANNEL,local.frames?long(millis()-lastData):-1L,
      a.frames,b.frames,a.rate,b.rate,b.bytes,a.bad+b.bad,a.drops+b.drops,b.type,b.sats,a.queued,
      a.retries,a.acks,a.rtt,a.sims,b.sims,a.simLeft,a.errors+b.errors,ipTx.load(),ipRx.load(),ipDrops.load());
     size_t n=strlen(rtkJson)-1;

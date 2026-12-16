@@ -88,7 +88,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <article><h2>RTK corrections</h2><a style="color:#61e5c5" href="/rtk">Open RTCM dashboard &rarr;</a></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.11 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.12 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250'];
@@ -143,8 +143,8 @@ function update(s){
  $('hotspotPanel').hidden=!!s.usbLan||(!window.Phone&&location.hash!=='#hotspot');
  text('clients',s.ap===0?'Off':s.clients+' connected');text('saved','After restart: '+(s.saved?'on':'off'));
  text('details','Channel '+s.ch+' · '+Math.floor(s.ms/1000)+' s uptime · '+Math.round(s.heap/1024)+' KiB free · LED GPIO '+(s.ledPin??2)+(s.lamp==null?'':' at '+s.lamp/10+'% PWM'));
- $('apply').disabled=s.busy||s.pending||!live;$('run').disabled=!!s.pending||(!live&&!s.busy);
- text('run',s.busy?'Stop transfer':'Run test');text('speednote',s.busy?'Receiving packets…':'Pings pause during a transfer. Results show delivered payload.');
+ $('apply').disabled=s.busy||s.pending||!live;$('run').disabled=!!s.pending||(!s.busy&&(!live||!!s.correcting||!!s.logging));
+ text('run',s.busy?'Stop transfer':'Run test');text('speednote',s.busy?'Receiving packets…':s.correcting?'Pause RTCM in RTK corrections for a raw test. To keep corrections running, use TCP or UDP echo in the tunnel from Android or Windows.':s.logging?'Finish the rover walk first.':'Pings pause during a transfer. Results show delivered payload.');
  if(s.test&&s.elapsed&&s.sent&&lastTest!==s.boot+'/'+s.test){
    lastTest=s.boot+'/'+s.test;$('results').hidden=false;
    const row=$('rows').insertRow(0);
@@ -157,20 +157,31 @@ function update(s){
  text('airCounts',s.fw===6?'IP packets · '+s.iptx+' sent / '+s.iprx+' received / '+s.ipdrop+' dropped':'');
  text('airInfo',s.fw!==6?'Update both boards to v6.':!s.enc?'Enable ESP-NOW encryption first.':s.tunnel?'IPv4 routing enabled. Stop it before a radio change or update.':s.note&&s.note.toLowerCase().includes('tunnel')?s.note:'Transport for TCP, UDP and ping between the two local networks.');
  $('airSwitch').disabled=s.fw!==6||upgrading||s.busy||s.pending||s.logging||!s.enc||(!live&&!s.tunnel);
- if(upgrading||s.tunnel)for(const id of ['move','apply','run','switchEnc','off','saveoff','saveon','record','mark'])$(id).disabled=true;
+ if(upgrading||s.tunnel)for(const id of ['move','apply','run','switchEnc','off','saveoff','saveon'])$(id).disabled=true;
+ if(upgrading||s.tunnel&&!s.logging)$('record').disabled=$('mark').disabled=true;
  if(upgrading)for(const id of ['lampSave','lampLocal','blink'])$(id).disabled=true;
+ if($('warning').textContent.startsWith('Rover offline.'))hold=0;
  if(Date.now()>hold){text('note',s.note);$('warning').hidden=true}
 }
 function warn(t){text('warning',t);$('warning').hidden=false;hold=Date.now()+3500}
 async function request(path,init){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),3500);try{
  const res=await fetch(path,{...init,signal:ac.signal,cache:'no-store'});if(!res.ok)throw Error(await res.text());return await res.text()
 }finally{clearTimeout(tm)}}
+function offlineControls(){
+ window.otaOffline?.();
+ for(const id of ['airSwitch','lampSave','lampLocal','switchEnc','move','apply','run','record','mark','blink','off','saveoff','saveon'])$(id).disabled=true;
+ $('csv').setAttribute('aria-disabled','true');
+ text('details','Offline · reconnect to refresh device settings.');
+ text('speednote','Reconnect to check the current test.');
+ text('walkinfo','Reconnect to check recording status.');
+}
+offlineControls();
 async function poll(){if(window.uploadingNow?.()){setTimeout(poll,900);return}try{update(JSON.parse(await request('/state')))}catch(e){
- online=false;$('airSwitch').disabled=true;$('lampSave').disabled=true;$('lampLocal').disabled=true;text('lampHelp','Connect to the rover hotspot or Android USB dashboard to save.');$('switchEnc').disabled=true;text('link','Rover offline');$('link').style.color='var(--amber)';
+ online=false;offlineControls();text('lampHelp','Connect to the rover hotspot or Android USB dashboard to save.');$('switchEnc').disabled=true;text('link','Rover offline');$('link').style.color='var(--amber)';
  ['down','up','rtt','quality'].forEach(k=>text(k,'—'));warn('Rover offline. Check the hotspot or USB connection.')
 }finally{setTimeout(poll,last&&last.busy?1300:600)}}
 async function cmd(op,a=0,b=0,c=0,d=0){
- if(!online||busy)return;busy=true;
+ if(!online||busy)return warn(online?'Please wait for the current request.':'Rover offline. Reconnect and retry.');busy=true;
  try{await request('/cmd',{method:'POST',headers:{'X-RangePair':'1'},body:[op,a,b,c,d].join(' ')});
  text('note','Request queued');hold=Date.now()+420;
  if(op==11||op==12)text('lampHelp','Saving LED brightness…');

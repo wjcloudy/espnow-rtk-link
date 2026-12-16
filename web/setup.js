@@ -30,7 +30,7 @@ function setupWizard(host,go,phone){
  const find=id=>host.querySelector('#'+id), steps=[...host.querySelectorAll('article>div:not(.guideFoot)')];
  const choices=[...host.querySelectorAll('.goals button')],rate=find('pickRate'),remember=find('keepRate'),next=find('nextStep');
  rate.innerHTML=$('mode').innerHTML;
- let step=0,goal=-1,pending=null,picked=false;
+ let step=0,goal=-1,pending=null,confirmed=null,picked=false;
  const put=(n,t)=>{if(n.textContent!==t)n.textContent=t};
  const key=()=>goals[goal]?.[0], needsKey=()=>['rtk','tunnel'].includes(key());
  const label=()=>key()==='walk'&&phone?'GPS map':goals[goal]?.[1];
@@ -38,6 +38,7 @@ function setupWizard(host,go,phone){
   const s=last;
   if(!online||!s)return phone?'Connect the rover by USB or join its hotspot.':'Join the rover hotspot and reopen this page.';
   if(s.busy||s.logging||window.gpsBusy||s.bootPending||[1,2,3,4,5,8].includes(s.ota)||window.uploadingNow?.())return 'Finish the active test, walk or update first.';
+  if(key()==='speed'&&s.correcting)return 'Pause RTCM in RTK corrections for a raw speed test, or use TCP or UDP echo in the tunnel to keep corrections running.';
   if(s.tunnel&&key()!=='tunnel')return 'Stop the IP tunnel before configuring this task.';
   if(busy||s.pending)return 'Waiting for the boards…';
   if(!(s.age>=0&&s.age<=Math.max(1300,s.interval*2.5)))return 'Waiting for a fresh reply from the base.';
@@ -54,11 +55,17 @@ function setupWizard(host,go,phone){
   find('secureLink').disabled=$('switchEnc').disabled||!!busy;
   find('testLight').disabled=!s||!!busy||$('blink').disabled||!s.lamp;
   put(find('linkHelp'),s&&!s.lamp?'The LED is off. You can adjust brightness in Device settings.':'The optional LED check flashes for three seconds.');
+  const matches=p=>s&&s.boot===p.boot&&s.baseBoot===p.baseBoot&&s.mode===p.rate&&s.power===p.before.power&&s.interval===p.before.interval;
+  if(confirmed&&s&&!matches(confirmed)){
+   confirmed=null;put(find('rateNote'),'The radio settings changed or a board restarted. Check the current rate.');
+  }
   if(pending){
-   if(s&&last!==pending.before&&!s.pending&&s.mode===pending.rate&&s.boot===pending.boot){
-    put(find('rateNote'),'Rate confirmed by the rover.');pending=null;remember.checked=false;picked=false;
-   }else if(Date.now()>pending.end){
-    pending=null;put(find('rateNote'),'Change unconfirmed. Check the live rate before retrying.');
+   const fresh=matches(pending)&&!s.pending&&!why&&s.confirmedSeq&&s.confirmedSeq!==pending.before.confirmedSeq;
+   if(fresh&&s.rateRequest&&s.rateRequest!==pending.before.rateRequest){
+    confirmed=pending;pending=null;remember.checked=false;picked=false;
+    put(find('rateNote'),!confirmed.save?'Rate confirmed until restart.':s.rateSaved===1?'Rate confirmed and saved on the base.':'Rate active. Saving failed or was not confirmed. Check before restarting.');
+   }else if(Date.now()>pending.end||s&&(s.boot!==pending.boot||s.baseBoot!==pending.baseBoot)){
+    pending=null;put(find('rateNote'),'Change unconfirmed. Check the live rate and both firmware versions before retrying.');
    }
   }
   if(s&&!picked)rate.selectedIndex=s.mode;
@@ -88,7 +95,7 @@ function setupWizard(host,go,phone){
  choices.forEach((b,i)=>b.onclick=()=>{
   goal=i;choices.forEach(c=>c.setAttribute('aria-pressed',String(c===b)));refresh();
  });
- rate.onchange=()=>{picked=true;remember.checked=false;put(find('rateNote'),'');refresh()};
+ rate.onchange=()=>{confirmed=null;picked=true;remember.checked=false;put(find('rateNote'),'');refresh()};
  find('testLight').onclick=()=>{if(online&&last?.lamp)$('blink').click()};
  find('secureLink').onclick=()=>{if(online&&last?.enc===0)$('switchEnc').click()};
  find('prevStep').onclick=()=>step?show(step-1):go('live');
@@ -96,12 +103,16 @@ function setupWizard(host,go,phone){
   refresh();if(next.disabled)return;
   if(step===2&&rate.selectedIndex!==last.mode){
    const s=last,i=rate.selectedIndex;
+   if(!s.baseRev||s.baseRev<612){
+    put(find('rateNote'),'Update both boards to v6.12 or later for verified setup, or use Radio to change rate manually.');return;
+   }
    if(!confirm('Apply '+rate.options[i].textContent+' on both boards'+(remember.checked?' and save these radio settings':' until restart')+'? The link may pause.'))return;
-   pending={before:s,boot:s.boot,rate:i,end:Date.now()+12000};
+   confirmed=null;put(find('rateNote'),'');
+   pending={before:s,boot:s.boot,baseBoot:s.baseBoot,rate:i,save:remember.checked,end:Date.now()+12000};
    cmd(1,i,s.power,s.interval,+remember.checked);refresh();return;
   }
   if(step===3){const dest=phone&&goal===0?'gps':key();
-   go(dest);step=0;goal=-1;picked=false;remember.checked=false;
+   go(dest);confirmed=null;step=0;goal=-1;picked=false;remember.checked=false;
    choices.forEach(b=>b.setAttribute('aria-pressed','false'));put(find('rateNote'),'');put(find('blocker'),'');show(0);return}
   show(step+1);
  };

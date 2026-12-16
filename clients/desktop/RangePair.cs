@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.11.0.0")]
-[assembly: AssemblyFileVersion("6.11.0.0")]
+[assembly: AssemblyVersion("6.12.0.0")]
+[assembly: AssemblyFileVersion("6.12.0.0")]
 sealed class ConsoleButton:Button {
     protected override void OnPaint(PaintEventArgs e){
         if(Enabled){base.OnPaint(e);return;}
@@ -138,7 +138,7 @@ partial class Dashboard:Form {
         return number;
     }
     public Dashboard() {
-        Text="RangePair 6.11  /  ESP-NOW field console";
+        Text="RangePair 6.12  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -146,7 +146,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.11",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.12",135,17,38,24,12,Style.dim,true);
         B(this,"Setup wizard",433,14,110,SetupWizard);
         usbState=L(this,"Disconnected",550,13,134,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
@@ -666,6 +666,11 @@ partial class Dashboard:Form {
             draw();update.Tick+=(o,e)=>draw();update.Start();dialog.ShowDialog(this);update.Stop();
         }
     }
+    static string FirmwareLabel(string status){
+        var revision=Num(status,"rev");
+        string major=Field(status,"build");
+        return "v"+(revision>0?Revision(revision):major==""?"2":major);
+    }
     void Diagnostics(){
         using(var window=new Form())
         using(var update=new Timer{Interval=200}){
@@ -691,7 +696,7 @@ partial class Dashboard:Form {
                 state.Text=ready?link.Text:"Disconnected";state.ForeColor=ready?link.ForeColor:Style.red;
                 check.Enabled=refresh.Enabled=ready;
                 if(!ready){foreach(var f in fields)f.Text="—";return;}
-                fields[0].Text=Field(lastStatus,"mac")+"    /    "+usb.PortName+"    /    v"+(Field(lastStatus,"build")==""?"2":Field(lastStatus,"build"));
+                fields[0].Text=Field(lastStatus,"mac")+"    /    "+usb.PortName+"    /    "+FirmwareLabel(lastStatus);
                 fields[1].Text=Field(lastStatus,"peer").ToUpperInvariant();
                 fields[2].Text=Field(lastStatus,"ch")+"    /    2.4 GHz    /    ESP-NOW unicast";
                 fields[3].Text=lastRate==""?"Waiting for reply":lastRate;

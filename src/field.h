@@ -1,5 +1,9 @@
 // Included inside the firmware namespace. The HTTP task exchanges snapshots
 // and bounded requests with the Arduino loop. It never changes the radio directly.
+#include "field_policy.h"
+LinkInfo baseInfo{};
+uint32_t confirmedSeq=0;
+bool routeStarting();
 constexpr uint8_t BGN=WIFI_PROTOCOL_11B|WIFI_PROTOCOL_11G|WIFI_PROTOCOL_11N;
 bool hotspot=false, savedAP=true;
 httpd_handle_t server=nullptr;
@@ -26,6 +30,8 @@ struct View {
     uint32_t boot,n,time,age,confirmed,missed,timeout,uptime,heap,lastTest,bytes,sent,rx,elapsed;
     int down,up,us,interval,m,p,cap,clients,testMode,ch,lamp;
     bool saved,busy,waiting,secure,testSecure,local,ap;
+    LinkInfo base;
+    uint32_t confirmSeq,baseBoot;
     char note[84];
     Sample trail[45];
     unsigned cnt;
@@ -50,6 +56,7 @@ void refreshView() {
     if (millis()-lastWeb<100) return;
     lastWeb=millis();
     View v{};
+    v.base=baseInfo;v.confirmSeq=confirmedSeq;v.baseBoot=lastId;
     v.local=localLamp;v.ap=hotspot;v.ch=CHANNEL;v.lamp=brightness;v.boot=bootId;v.n=lastSeq;v.time=millis();
     v.age=lastOk?millis()-lastOk:UINT32_MAX;
     v.confirmed=successes;v.missed=lost+attempts-successes;
@@ -92,12 +99,14 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":611,\"board\":\"" RP_TARGET "\",\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":612,\"board\":\"" RP_TARGET "\",\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
+      "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
       "\"testmode\":%d,\"test\":%lu,\"bytes\":%lu,\"sent\":%lu,\"rx\":%lu,\"elapsed\":%lu,"
       "\"logging\":%d,\"count\":%lu,\"mark\":%u,\"note\":\"%s\",\"history\":[",
       phaseCode(),int(pendingBoot()),otaProgress(),int(tunnelActive),ipTx.load(),ipRx.load(),ipDrops.load(),ledPin,v.local,v.ap,int(usbLan),v.ch,v.lamp,v.secure,v.testSecure,v.boot,v.n,v.time,v.age,v.confirmed,v.missed,v.down,v.up,v.us,v.interval,v.m,v.p,
+      v.base.revision,v.baseBoot,v.confirmSeq,v.base.request,v.base.saved,v.base.correcting,
       v.cap,v.clients,v.saved,v.busy,v.waiting,v.heap,v.testMode,v.lastTest,v.bytes,v.sent,v.rx,v.elapsed,
       logging,count,mark,v.note);
     for(unsigned i=0;i<v.cnt && n<int(5400-100);i++){
@@ -164,7 +173,7 @@ bool queueJob(const char* body){
        (j.op==2 && (j.a<1||j.a>60||j.b<1||j.b>230))||
        (j.op==7 && ((j.a!=0&&j.a!=1)||(j.b!=0&&j.b!=1))))
         return false;
-    if(updating()||(tunnelActive&&j.op!=13&&j.op!=6&&j.op!=11&&j.op!=12))return false;
+    if(updating()||(tunnelActive&&!fieldPolicy::allowedInTunnel(j.op)))return false;
     return xQueueSend(jobs,&j,0);
 }
 // Separate browser handoff key. Never expose the signing or radio keys.
@@ -230,6 +239,7 @@ void roverService(){
     Job j;
     if(xQueueReceive(jobs,&j,0)){
         if(j.op==13)setTunnelRequest(j.a);
+        else if(j.op==3&&(routeStarting()||book->running))message("Finish the walk or stop the tunnel first.");
         else if(j.op==12){
             if(saveBrightness(j.a)&&(localLamp||prefs.putBool("lampLocal",true)==1)){
                 localLamp=true;message("Rover LED saved independently");
@@ -245,10 +255,11 @@ void roverService(){
             if(j.op==5&&book->running){book->mark++;message("Waypoint added");}
             xSemaphoreGive(lockData);
         }else if(j.op==6){pulse(3000);message("Rover LED on for 3 seconds");}
-        else if(waiting||runUntil)message("Busy. Wait for the current action.");
+        else if(j.op==8&&!runUntil)message("Test already finished.");
+        else if(fieldPolicy::remoteBusy(j.op,waiting,runUntil!=0))message("Busy. Wait for the current action.");
         else{
             pending=frame(j.op==11?LED_REQ:j.op==1?REMOTE_SET:j.op==2?REMOTE_TEST:(j.op==9||j.op==10)?CH_REQ:REMOTE_STOP,esp_random()|1);
-            if(j.op==1){pending.mode=j.a;pending.power=j.b;pending.count=j.c|(j.d<<16);}
+            if(j.op==1){baseInfo.request=0;baseInfo.saved=0;pending.mode=j.a;pending.power=j.b;pending.count=j.c|(j.d<<16);}
             else if(j.op==11){pending.seq=j.a;pending.count=lastId;}
             else if(j.op==9)pending.seq=j.a;
             else if(j.op==10){pending.seq=j.a?ENC_ON:ENC_OFF;pending.count=lastId;}

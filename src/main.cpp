@@ -73,6 +73,13 @@ struct Header {
 };
 struct Packet {Header h; uint8_t bytes[MAX_DATA];};
 static_assert(sizeof(Header)==20 && offsetof(Packet,bytes)+MAX_DATA<=250);
+// Optional heartbeat metadata. Older boards exchange header-only confirmations.
+struct LinkInfo {
+    uint32_t request;
+    uint16_t revision;
+    uint8_t saved,correcting;
+};
+static_assert(sizeof(LinkInfo)==8);
 struct Event {Header h; int8_t signal; uint8_t length; uint8_t tag[230];};
 constexpr uint8_t ENC_OFF=128, ENC_ON=129;
 volatile bool encrypted=true;
@@ -159,6 +166,7 @@ void received(const esp_now_recv_info_t *info, const uint8_t *buf, int len) {
     if (e.h.magic!=linkMagic() || !valid(e.h.mode,e.h.power)) return;
     e.signal=info->rx_ctrl->rssi;
     e.length=len-sizeof(Header);
+    if(e.h.kind==CONFIRM&&e.length==sizeof(LinkInfo))memcpy(e.tag,buf+sizeof(Header),e.length);
     if(signedChange(e.h)){
         if(e.length<16)return;
         memcpy(e.tag,buf+sizeof(Header),e.length);
@@ -214,6 +222,8 @@ bool sendFrame(Header h, unsigned length=0,const void* extra=nullptr) {
         if(length)memcpy(packet.bytes+16,extra,length);
         if(!controlTag(h,packet.bytes,packet.bytes+16,length))return false;
         length+=16;
+    }else if(h.kind==CONFIRM&&extra&&length==sizeof(LinkInfo)){
+        memcpy(packet.bytes,extra,length);
     }else if (length) {
         for(unsigned i=0;i<length;i++) packet.bytes[i]=uint8_t(i+h.seq);
     }
@@ -242,6 +252,7 @@ bool exchange(Header request,Kind reply,Event &out,unsigned ms=180) {
 }
 #include "field.h"
 bool trial=false,storeTrial=false;
+uint32_t trialRequest=0;
 uint8_t prevMode,prevPower;
 uint16_t prevInterval;
 unsigned misses=0;
@@ -257,7 +268,7 @@ bool persistRadio(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=611 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=612 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -272,7 +283,14 @@ void heartbeat() {
         successes++;
         pulse();
         int tx=lastRate;
-        bool confirm=sendFrame(frame(CONFIRM,bootId,seq,elapsed,e.signal));
+        // Repeat the result on later confirmations in case the first is lost.
+        if(trial){
+            baseInfo.request=trialRequest;
+            baseInfo.saved=storeTrial?(persistRadio()?1:2):0;
+        }
+        baseInfo.revision=RELEASE_ID;
+        baseInfo.correcting=correctionsEnabled();
+        bool confirm=sendFrame(frame(CONFIRM,bootId,seq,elapsed,e.signal),sizeof(baseInfo),&baseInfo);
         logfUSB("PING %lu OK %s %s down=%ddBm up=%ddBm rtt=%.2fms confirm=%u ok=%lu/%lu last_tx=%s rover_cap=%.2fdBm ap=%u ap_saved=%u clients=%u rover_ledpermil=%d enc=%s ch=%u tunnel=%u iptx=%u iprx=%u ipdrop=%u probe=%u\n",
             seq,modes[mode].name,powers[powerIdx].name,e.h.rssi,e.signal,elapsed/1000.,confirm,successes,attempts,rateName(tx),(e.h.count&255)*0.25,(e.h.count>>8)&1,(e.h.count>>9)&1,(e.h.count>>10)&63,int(e.h.count>>16)-1,encName(),CHANNEL,tunnelActive,ipTx.load(),ipRx.load(),ipDrops.load(),int(probing.load()));
         // Only send a separate setting when the rover reports a different duty.
@@ -280,7 +298,7 @@ void heartbeat() {
             sendFrame(frame(LED_SET,bootId,seq,brightness));
         if(trial){
             trial=false;
-            if(storeTrial)logLineUSB(persistRadio()?"Saved on master":"ERROR save failed");
+            if(storeTrial)logLineUSB(baseInfo.saved==1?"Saved on master":"ERROR save failed");
             status();
         }
     } else {
@@ -304,7 +322,7 @@ void receiveRover(const Event &e) {
     if(h.kind==ACCEPT){
         if(waiting&&h.id==pending.id){
             waiting=false;
-            if(h.count==0)message("Master rejected the request");
+            if(h.count==0)message(pending.kind==REMOTE_TEST&&baseInfo.correcting?"Pause RTCM or use TCP/UDP echo in the tunnel.":"Master rejected the request");
             else if(pending.kind==LED_REQ){
                 if(localLamp&&prefs.putBool("lampLocal",false)!=1){message("LED follow setting failed");return;}
                 localLamp=false;message(saveBrightness(pending.seq)?"LED brightness saved on both boards":"LED save failed");
@@ -339,7 +357,7 @@ void receiveRover(const Event &e) {
     case PING: {
         finishPoint();
         uint32_t gap=0;
-        if(lastId!=h.id){attempts=successes=lost=0;lastSeq=0;lastId=h.id;}
+        if(lastId!=h.id){baseInfo={};confirmedSeq=lastOk=0;attempts=successes=lost=0;lastSeq=0;lastId=h.id;}
         if(lastSeq && h.seq>lastSeq)gap=h.seq-lastSeq-1;
         lost+=gap;lastSeq=h.seq;
         if(h.count>=250&&h.count<=2000)intervalMs=h.count;
@@ -355,11 +373,14 @@ void receiveRover(const Event &e) {
     case CONFIRM:
         if (h.id==pingId && h.seq==pingSeq && !due(deadline)) {
             deadline=millis(); pulse(); successes++;
+            confirmedSeq=h.seq;
+            if(e.length==sizeof(baseInfo))memcpy(&baseInfo,e.tag,sizeof(baseInfo));
+            else baseInfo={};
             lastOk=millis();down=point.down;up=h.rssi;rtt=h.count;
             point.up=h.rssi;point.us=h.count;finishPoint();
             if(pending.kind==REMOTE_SET&&!waiting){
                 if(h.mode==pending.mode&&h.power==pending.power&&intervalMs==(pending.count&65535))
-                    message("Radio link confirmed");
+                    message(baseInfo.saved==2?"Rate active, but the base could not save it.":"Radio link confirmed");
                 else message("Requested settings not active. Check the current rate.");
                 pending.kind=0;
             }
