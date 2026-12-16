@@ -21,7 +21,7 @@ canvas{width:100%;height:148px;display:block;margin:12px 0}
 .line{border-top:1px solid var(--line);padding-top:12px;margin-top:13px}
 .flex,.form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:13px}
 .form select,.form input{font-size:16px;width:100%;min-width:0;margin-top:6px;background:#0e1a27;border:1px solid #33485e}
-.form label{min-width:0}button.primary{background:var(--mint);color:#0c2627}button.danger{color:#ffc59c;background:#413331}button.wide{display:block;width:100%;margin-top:10px}
+.form label{min-width:0}button.primary{background:var(--mint);color:#0c2628}button.danger{color:#ffc59c;background:#413331}button.wide{display:block;width:100%;margin-top:10px}
 #note{font-size:13px;color:var(--mint);padding:0 1px 12px;min-height:29px}#warning{background:#442b21;color:#ffdfbb;padding:10px;border-radius:10px;margin-bottom:12px}
 #results{margin-top:12px;border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:right;padding:7px 0;border-top:1px solid var(--line)}td:first-child,th:first-child{text-align:left}th{font-weight:500;color:var(--dim)}
 footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
@@ -92,7 +92,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <article><h2>RTK corrections</h2><a style="color:#61e5c5" href="/rtk">Open RTCM dashboard &rarr;</a></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.27 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.28 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250'];
@@ -211,7 +211,7 @@ function off(save){if(confirm('This will disconnect your phone. Hold BOOT for 2 
 $('off').onclick=()=>off(0);$('saveoff').onclick=()=>off(1);
 $('airSwitch').onclick=()=>{
  if(!online||!last)return;
- if(last.tunnel||confirm('Connect both networks? USB Ethernet may reconnect and take over internet traffic when the base has Wi-Fi.'))cmd(13,last.tunnel?0:1)
+ if(confirm(last.tunnel?'Stop routing? Remote clients will disconnect.':'Connect both networks? USB Ethernet may reconnect and take over internet traffic when the base has Wi-Fi.'))cmd(13,last.tunnel?0:1)
 };
 $('lampLocal').onclick=()=>saveLamp(12);
 $('lampSave').onclick=()=>saveLamp(11);

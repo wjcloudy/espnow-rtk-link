@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.27.0">v6.27 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.28.0">v6.28 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** takes RTCM3 corrections from a fixed GNSS receiver. The **rover** delivers them to a mobile receiver over serial or to a local TCP client on port 2101. An optional IPv4 tunnel shares the ESP-NOW radio link, with corrections taking priority.
 
@@ -40,7 +40,7 @@ Use a laptop at the base to open the rover dashboard, or let equipment in the fi
 | --- | --- | --- |
 | Walk with the rover | [Range walk](#test-range-and-speed) or [Android map](#map-a-walk-offline-on-android) | Signal readings and sample count update |
 | Send corrections | [Wire the receivers](#connect-the-receivers) and set both serial speeds | The rover counts received RTCM frames |
-| Open the rover dashboard from the base | In [RTK + IP tunnel](https://192.168.4.1/rtk#rtk), select **Start IP tunnel**. Join `RangePair-Base` with the hotspot password. | [192.168.4.1](https://192.168.4.1/) opens across the radio link |
+| Open the rover dashboard from the base | In [IP routing](https://192.168.4.1/#tunnel) choose **On → Save on base** on N16R8, or **Start tunnel** on earlier boards. Join `RangePair-Base` with the hotspot password. | [192.168.4.1](https://192.168.4.1/) opens across the radio link |
 | Give rover devices home or internet access | [Join base Wi-Fi](#configure-the-base-from-either-end) with the tunnel off. Then start the tunnel. | The uplink changes from **Base only** to **Shared**. Test a known service by IP. |
 | Reach a field device from home Wi-Fi | [Set up access from home](#access-a-rover-device-from-home) | Connect to the selected service from a second device on your home network |
 
@@ -64,7 +64,7 @@ On an installed pair, open [Setup wizard](https://192.168.4.1/#setup) from the d
 1. Choose **Link → Settings** on Android or [RTK + IP tunnel](https://192.168.4.1/rtk#rtk) in the rover dashboard. From Windows open **Tunnel + OTA → RTK + IP tunnel**.
 2. Set **Base RX** and **Rover TX** to their receivers’ serial speeds. Choose **Save on both boards**. Open **Rover output** for TCP-only delivery or USB injection on the rover.
 3. For internet access, configure **Base Wi-Fi** before starting the tunnel. You can skip this for local access between the two ends.
-4. Choose **Start IP tunnel** and confirm. The RTK status and IP status are independent. You can change baud rates with the tunnel running. To change the radio rate or join a different Wi-Fi network, stop the tunnel first.
+4. Open **IP routing** and confirm the tunnel setting. The RTK status and IP status are independent. You can change baud rates with the tunnel running. Use **Radio settings** to change the radio rate while connected. Pause routing before joining another Wi-Fi network.
 5. On Android or web, check **Diagram** for the live path and **Statistics** for frame counts and packet drops. **IP bandwidth limit** under the tunnel has its own save button. Corrections retain priority.
 
 On Windows, **Setup wizard** lets you select the base COM port, checks the rover reply and opens the relevant monitor, RTK or tunnel controls. Apply radio changes in **Monitor**.
@@ -97,15 +97,35 @@ For example, a rover phone at `192.168.4.2` can open a home service at `192.168.
 
 The base connects to the router as an ordinary Wi-Fi station. [Standard three-address Wi-Fi frames](https://help.mikrotik.com/docs/spaces/ROS/pages/122388518/Wireless%20Station%20Modes) cannot preserve the individual Ethernet source addresses of multiple devices behind that station. A true transparent bridge would need a compatible uplink at both ends, such as a wired bridge or four-address Wi-Fi. An IPv4 proxy could relay DHCP and answer ARP for rover clients, but it would have different broadcast and discovery behaviour. RangePair does not implement either mode. For access without router changes, use the base hotspot directly or forward selected ports.
 
+## Switch dashboards and save routing
+
+On S3 N16R8 pairs running v6.28 or later, open the **Base** or **Rover** menu at the top of a dashboard page. The menu marks the current board. Selecting the other one opens the same page there. The browser may ask for the login again. Check the certificate for each address.
+
+| Connected network | Base dashboard | Rover dashboard |
+| --- | --- | --- |
+| Home Wi-Fi | Base’s home IP with home access enabled | Same IP with the saved HTTPS forwarding port and the tunnel active |
+| Rover hotspot or USB Ethernet | [192.168.5.1](https://192.168.5.1/) through the tunnel | [192.168.4.1](https://192.168.4.1/) directly |
+| Base USB Ethernet or running base hotspot | [192.168.5.1](https://192.168.5.1/) directly | [192.168.4.1](https://192.168.4.1/) through the tunnel |
+
+The switcher shows **Unavailable** when the required path is missing. The base hotspot is created by the tunnel in Wi-Fi mode. Base USB Ethernet can serve the local page independently. Local access uses the pair login. Home access requires separate opt-in. Change passwords on the rover.
+
+**IP routing → On → Save on base** remembers the choice on the base. The rover can request it over encrypted ESP-NOW. After either end restarts or the radio link recovers, the base requests a new tunnel lease. **Off → Save on base** disables reconnect. Both changes ask for confirmation. New pairs start with routing off.
+
+**Pause for 5 minutes** keeps the saved setting. Use it from a direct connection before a speed test or firmware transfer. A paused tunnel resumes after the test or update, on restart, or when the pause expires and the link is idle. **Resume now** ends a pause early. A forwarded page shows a link to the local dashboard for changes that would disconnect it. On Windows use **Tunnel + OTA**. The N16R8 serial commands are `tunnel enable`, `tunnel disable`, `tunnel pause` and `tunnel resume`. Older profiles retain session controls.
+
+### Multiple rovers
+
+RangePair currently pairs **one base and one rover**. ESP-NOW supports [several peers](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/network/esp_now.html), but copying the same configuration onto another board will not add a rover. Supporting several encrypted correction receivers would require per-peer scheduling and acknowledgements. Independent IP tunnels would also require separate networks, forwarding rules and traffic queues for each rover.
+
 ## S3 base dashboard on home Wi-Fi
 
-The S3 base can host its own dashboard. From v6.26 the N16R8 with working PSRAM serves the same pages as the rover, including setup, the live diagram, radio, tunnel, GPS, pins, LEDs, diagnostics and firmware. Other S3 builds have a compact control page. It runs independently of the IP tunnel and serves only clients on the home Wi-Fi subnet. This is optional and off by default.
+The S3 base can host its own dashboard. From v6.26 the N16R8 with working PSRAM serves the same pages as the rover, including setup, the live diagram, radio, tunnel, GPS, pins, LEDs, diagnostics and firmware. Other S3 builds have a compact control page. Home access runs independently of the tunnel, accepts clients on the home subnet and is off by default.
 
 1. Save a trusted router in **Base Wi-Fi**. Change the public default passwords on the rover and let the boards synchronise over encrypted ESP-NOW.
 2. Connect to the S3 base serial console at 115200 baud. Send `homeweb on`. The base remembers the choice for this Wi-Fi network. Send `homeweb off` to disable it. A saved forwarding rule is a separate setting.
 3. Use the base address shown under **Base Wi-Fi**, for example `https://192.168.10.20/`. Include `https://`. Check the pair’s certificate fingerprint before entering the same admin login as on the rover. A browser may warn because this address was assigned by your router.
 4. **Radio settings** sets the data rate, transmit power limit and ping interval. These sync over ESP-NOW with or without the IP tunnel. From v6.24 both boards can keep the tunnel up during a trial. Four missed pings restore the previous radio settings. With home Wi-Fi connected, the router controls the channel. Without an uplink, the N16R8 rover can pause the tunnel for a manual channel change and request it again after the pair confirms a link. Stop the tunnel before disabling encryption. An unencrypted link cannot carry the tunnel.
-5. **Wireless update** accepts the private `.rpu` for this pair. Stop the tunnel on the base page and choose **Base only**, **Rover only** or **Both**. The base receives the file over Wi-Fi. With **Both**, it sends the update to the rover over ESP-NOW and verifies the rover restart before updating itself. Keep power connected. Restart the tunnel here when the boards have rejoined.
+5. **Wireless update** accepts the private `.rpu` for this pair. Pause the tunnel on the base page and choose **Base only**, **Rover only** or **Both**. The base receives the file over Wi-Fi. With **Both**, it sends the update to the rover over ESP-NOW and verifies the rover restart before updating itself. Keep power connected. Restart the tunnel here when the boards have rejoined.
 
 | Example URL | Served by | Available when |
 | --- | --- | --- |
@@ -158,7 +178,7 @@ Stop the tunnel to suspend forwarding immediately. Choose **Remove rule** to del
 | Base joins a router | Give devices at the rover outbound IPv4 access to home services or the internet | Configure [Base Wi-Fi](#configure-the-base-from-either-end) with the tunnel off, then start it. Requires a compatible 2.4 GHz network on the pair's channel and an upstream route. Works with either local interface. |
 | Receiver UART | Read corrections at their source | Fixed receiver TX to base RX. Enable RTCM3 output and select the matching **Base RX** speed. Add the return wire for receiver commands. |
 
-The base address **192.168.5.1** is the local gateway. Its [recovery page](https://192.168.5.1/) runs only in [setup mode](#reset-and-recovery), which uses the same hotspot name. The full dashboard lives on the rover. Joining a home router provides outbound sharing through NAT. For connections initiated from home, see [Access a rover device from home](#access-a-rover-device-from-home).
+The base address **192.168.5.1** is the local gateway. Its [recovery page](https://192.168.5.1/) runs only in [setup mode](#reset-and-recovery), which uses the same hotspot name. From v6.28 the N16R8 also serves the base dashboard here when the base local network is active. Joining a home router provides outbound sharing through NAT. For connections initiated from home, see [Access a rover device from home](#access-a-rover-device-from-home).
 
 ### At the rover
 
@@ -407,7 +427,7 @@ The diagram also shows both USB ports and their modes. Select **Pins & USB** on 
 2. Check **Base Wi-Fi**. Once connected, start **IP tunnel**. Both functions are needed for internet access. The status strip shows **Base Wi-Fi · Sharing** when the base reports routing enabled. This does not test the provider’s internet service.
 3. Leave the cable connected. With v6.21 on both boards the rover briefly reconnects USB Ethernet to refresh DHCP. It advertises gateway `192.168.4.1` and the DNS server learned by the base. With a serial terminal or USB bridge active, renew the lease manually. In Windows run `ipconfig /renew "Ethernet 2"` with the correct adapter name. A new default route can change which connection your PC uses.
 4. For a phone test, temporarily turn off Wi-Fi and mobile data. Open a small web page using its name and check the tunnel counters in both directions. Try a known home LAN service by IP to distinguish a DNS issue from a routing issue. Restore the other connections after the test.
-5. Unplugging the only cable restarts the rover when power returns. Start the tunnel again after boot. Leave it off for standalone RTCM, local configuration and range walks. An isolated USB link deliberately has no default gateway.
+5. Unplugging the only cable restarts the rover when power returns. The saved On setting restores routing when the pair reconnects. With session-only routing start it again after boot. Leave it off for standalone RTCM, local configuration and range walks. An isolated USB link deliberately has no default gateway.
 
 Choose an image for the chip and flash layout. The 16 MB S3 build also enables octal PSRAM. Base and rover use the same image. Switching between Wi-Fi and Ethernet needs a restart, with no change of firmware.
 
@@ -498,7 +518,7 @@ The live diagram shows the two endpoints, ESP-NOW signal, the one-way correction
 * Correction input has a 16 KiB UART driver buffer. The base queues 8 complete frames, or 24 in the expanded N16R8 profile. Overflow replaces the oldest. The rover has a 4-frame output queue (12 with expanded buffers) and a 4 KiB UART TX buffer. Frames older than 1.5 seconds are discarded before dispatch. Age on the rover page measures time since local CRC validation, independent of GNSS epoch time.
 * The decoder checks sync, reserved bits, length and CRC-24Q. Frames up to 1029 bytes travel in signed fragments carrying up to 212 RTCM bytes. The rover verifies the assembled frame again. The acknowledgement timer includes queueing and return transit. Acknowledgements cover reassembly, not physical serial delivery.
 * Under sustained correction load the base offers the IP queue one send after four correction fragments. Idle correction slots are available to IP. This policy assigns opportunities, with no guaranteed bandwidth ratio. Each direction has its own 6-packet IP queue (24 with expanded buffers). The optional IP limit paces 208-byte slices per direction, including small packets at a full slot cost. Zero disables the cap. Return traffic, acknowledgements, radio retransmissions and both Wi-Fi APs share the same channel.
-* Start or stop routing under **IP routing** on the web, **Link → Settings** on Android or **Tunnel + OTA** on Windows. The base AP is 192.168.5.1 and the rover AP is 192.168.4.1. TCP/UDP echo runs on port 5090 while routing. The local rover dashboard uses HTTPS on port 443. The tunnel joins the two LANs. Use trusted clients and keep the pair password private. Turning off ESP-NOW encryption suspends corrections and routing. Raw benchmarks require RTCM and the tunnel off. Firmware updates interrupt radio service.
+* Start or stop routing under **IP routing** on the web, **Menu → Tunnel & IP tests** on Android or **Tunnel + OTA** on Windows. The base AP is 192.168.5.1 and the rover AP is 192.168.4.1. TCP/UDP echo runs on port 5090 while routing. The local rover dashboard uses HTTPS on port 443. The tunnel joins the two LANs. Use trusted clients and keep the pair password private. Turning off ESP-NOW encryption suspends corrections and routing. Raw benchmarks require RTCM and the tunnel off. Firmware updates interrupt radio service.
 * The rover reports the UART backlog, UART drops and frames accepted by the driver separately. Radio ACKs confirm frame reassembly. Only the receiver can confirm correction use and an RTK fix.
 * Counters are per boot. The base and rover can restart independently. Compare deltas across a test window. Simulation counters are separate from real data. The drop count covers local queue, transmit and assembly failures. Check both frame totals too.
 

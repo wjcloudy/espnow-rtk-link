@@ -36,7 +36,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.27</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.28</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -85,7 +85,7 @@ if(!rtk){
   <article><div class="eyebrow">03 / Review</div><h2>Choose where to install</h2>
    <div class="form"><label>Install on<select id="target"><option value="3">Both boards · base first</option><option value="1">Base over ESP-NOW</option><option value="2">Rover only</option></select></label>
    <button id="install" class="primary" disabled>Review update</button></div>
-   <p>Save any walks, stop tests and the tunnel, and keep both boards powered. For both boards, the base must restart and verify its image before the rover restarts.</p>
+   <p>Export walks, stop tests and pause routing, and keep both boards powered. For both boards, the base must restart and verify its image before the rover restarts.</p>
    <output id="report" role="status">Waiting for an update package.</output><progress id="progress" max="100" hidden></progress>
   </article>
  </section>`);
@@ -149,7 +149,7 @@ if(!rtk){
  el('install').onclick=async()=>{
   if(!file||el('install').disabled)return;
   const {v,body}=file,dest=Number(el('target').value);
-  if(!online||!last||last.busy||last.pending||last.tunnel||last.logging||active(last))return msg('Connect and stop tests, walks and the tunnel.',true);
+  if(!online||!last||last.busy||last.pending||last.tunnel||last.logging||active(last))return msg('Connect, finish tests and walks, and pause IP routing.',true);
   if((dest&(base?2:1))&&(!last.enc||last.age>5000||last.roverWalk))return msg('Check encryption, range and walks on the other board.',true);
   if(v<last.rev)return msg('This package is older than local firmware.',true);
   if(!confirm('Install '+version(v)+' on '+el('target').selectedOptions[0].textContent+'? Unsaved walks will be lost. Keep both boards powered.'))return;
@@ -201,7 +201,7 @@ function show(){
   if(['diagram','stats'].includes(key))key='rtk';
  }
  else {if(!Object.prototype.hasOwnProperty.call(views,key))key='live';for(const [k,nodes] of Object.entries(views))for(const n of nodes)n.hidden=k!==key;requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))}
- const recovery=rtk&&location.hostname==='192.168.5.1';
+ const recovery=rtk&&!base&&location.hostname==='192.168.5.1';
  body.classList.toggle('recovery',recovery);
  const [group,name]=recovery?['Recovery','Base Wi-Fi setup']:labels[key]||['Connections','Base Wi-Fi'];
  document.querySelectorAll('aside a').forEach(a=>{if(a.dataset.key===key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});

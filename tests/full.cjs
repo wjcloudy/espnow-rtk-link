@@ -19,14 +19,14 @@ const dir=process.env.TEMPLATES;
   identity=require('crypto').createHash('sha256').update(factory.slice(start,start+32+Object.values(meta.fields).reduce((a,b)=>a+b,0))).digest();
  }
  for(const base of [true,false]){
-  const s={fw:6,rev,roverRev:rev,baseRev:rev,age:100,enc:1,boot:1,ch:6,interval:1000,cap:44,ok:12,miss:1,ms:9000,heap:89000,up:-70,down:-65,us:900,history:[],mode:0,power:1,note:'',factoryAccess:1,forward:8443,isBase:+base,board:'s3-n16r8',tunnel:0,ota:0,pct:0};
+  const s={fw:6,rev,roverRev:rev,baseRev:rev,age:100,enc:1,boot:1,ch:6,interval:1000,cap:44,ok:12,miss:1,ms:9000,heap:89000,up:-70,down:-65,us:900,history:[],mode:0,power:1,note:'',factoryAccess:1,routeFlags:28,forward:8443,isBase:+base,board:'s3-n16r8',tunnel:0,ota:0,pct:0};
   const p=await b.newPage({viewport:{width:390,height:840}}),errors=[];p.setDefaultTimeout(5000);
-  let ready=false,uploaded=false,cancelled=false;
+  let ready=false,uploaded=false,cancelled=false;const actions=[];
   p.on('pageerror',e=>{errors.push(e);console.error(e.message)});
   p.on('dialog',d=>d.accept());
   await p.route('**/*',route=>{
    const req=route.request(),u=new URL(req.url()),path=u.pathname;
-   if(u.host!=='test.invalid'){
+   if(!['test.invalid','test.invalid:8443','192.168.4.1','192.168.5.1'].includes(u.host)){
     assert.equal(req.method(),'GET');assert(!req.headers().authorization&&!req.headers().referer);
     const headers={'Access-Control-Allow-Origin':'*'};
     if(u.host==='api.github.com')return route.fulfill({headers,json:{tag_name:ready?tag:'v1.0.0'}});
@@ -36,10 +36,16 @@ const dir=process.env.TEMPLATES;
     throw Error('Unexpected remote request');
    }
    if(path==='/'||path==='/rtk'){
-    const html=(path==='/'?home:read('web/rtk.html')).replace('/*THEME*/',read('web/style.css')).replace('</head>','<style>'+read('web/layout.css')+'</style></head>').replace('</body>','<script>'+read('web/setup.js')+'</script><script src="/shell.js"></script></body>');
+    const html=(path==='/'?home:read('web/rtk.html')).replace('/*THEME*/',read('web/style.css')).replace('</head>','<style>'+read('web/layout.css')+read('web/boards.css')+'</style></head>').replace('</body>','<script>'+read('web/setup.js')+'</script><script src="/shell.js"></script></body>');
     return route.fulfill({contentType:'text/html',body:html});
    }
-   if(path==='/shell.js')return route.fulfill({contentType:'text/javascript',body:['package.mjs','releases.js',...(base?['home.js']:[]),'status.js','shell.js'].map(f=>read('web/'+f).replace('export async function','async function')).join('\n')});
+   if(path==='/shell.js')return route.fulfill({contentType:'text/javascript',body:['package.mjs','releases.js',...(base?['home.js']:[]),'status.js','shell.js','boards.js','routing.js'].map(f=>read('web/'+f).replace('export async function','async function')).join('\n')});
+   if(path==='/cmd'){
+    actions.push(req.postData());
+    const v=+req.postData().split(' ')[1];
+    s.tunnel=v&1;s.routeFlags=28+(v===4?3:v===2?0:1);
+    return route.fulfill({body:'Queued'});
+   }
    if(path==='/state')return route.fulfill({json:s});
    if(path==='/rtk/state')return route.fulfill({json:{...s,uartFrames:0,paired:1,wan:1,wRows:[],mode:'1m',baud:0,roverBaud:9600,sync:1,io:1,baseRSSI:-70,roverRSSI:-65}});
    if(path==='/identity')return route.fulfill({body:identity});
@@ -55,6 +61,29 @@ const dir=process.env.TEMPLATES;
   await p.waitForFunction(()=>window.showOta&&document.getElementById('version').textContent.includes(' · '));
   assert((await p.title()).startsWith(base?'Base':'Rover'));
   assert((await p.textContent('#target')).includes(base?'rover first':'base first'));
+  await p.click('#boardButton');
+  assert.equal(await p.getAttribute('#otherBoard','aria-disabled'),base?'true':'false');
+  await p.click('#boardButton');
+  await p.evaluate(()=>location.hash='tunnel');
+  await p.waitForSelector('#routeChoice');
+  assert(!await p.isVisible('#airSwitch'));
+  await p.selectOption('#routeChoice','1');await p.click('#saveRoute');
+  await p.waitForFunction(()=>document.getElementById('routeResult').textContent.includes('saved'));
+  await p.click('#boardButton');
+  assert.equal(await p.getAttribute('#otherBoard','href'),base?'https://test.invalid:8443/#tunnel':'https://test.invalid/#tunnel');
+  await p.click('#boardButton');
+  s.viaPeer=1;
+  await p.waitForSelector('#localRoute');
+  assert(await p.isDisabled('#pauseRoute'));
+  assert(await p.isDisabled('#routeChoice'));
+  s.viaPeer=0;await p.waitForSelector('#localRoute',{state:'hidden'});
+  await p.click('#pauseRoute');
+  await p.waitForFunction(()=>document.getElementById('pauseRoute').textContent==='Resume now');
+  await p.click('#pauseRoute');await p.waitForFunction(()=>document.getElementById('routeResult').textContent.includes('resumed'));
+  await p.selectOption('#routeChoice','0');await p.click('#saveRoute');
+  await p.waitForFunction(()=>document.getElementById('routeResult').textContent.includes('saved'));
+  assert.deepEqual(actions,[3,4,5,2].map(v=>'13 '+v+' 0 0 0'));
+  await p.evaluate(()=>location.hash='update');
   await p.click('#checkRelease');
   await p.waitForFunction(()=>document.getElementById('releaseNote').textContent.includes('differ'));
   ready=true;await p.click('#checkRelease');await p.waitForSelector('#backup');
@@ -74,6 +103,14 @@ const dir=process.env.TEMPLATES;
   }
   await p.goto('https://test.invalid/rtk#diagram');await p.waitForSelector('#rDiagram');
   assert((await p.title()).startsWith(base?'Base':'Rover'));
+  const here=base?'192.168.5.1':'192.168.4.1',there=base?'192.168.4.1':'192.168.5.1';
+  s.tunnel=1;
+  await p.goto('https://'+here+'/rtk#diagram');
+  await p.waitForFunction(()=>document.getElementById('otherBoard')?.hasAttribute('href'));
+  assert.equal(await p.getAttribute('#otherBoard','href'),'https://'+there+'/rtk#diagram');
+  s.tunnel=0;
+  await p.waitForFunction(()=>!document.getElementById('otherBoard').hasAttribute('href'));
+  assert.match(await p.textContent('#otherBoard'),/Unavailable/);
   assert.deepEqual(errors,[]);await p.close();
  }
  console.log('Full dashboard roles, release checks and responsive layouts passed'+(dir?' with private package parity, incorrect identity rejection and cancel':''));

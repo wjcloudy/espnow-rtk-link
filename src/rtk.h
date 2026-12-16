@@ -238,6 +238,8 @@ void refresh(){
         (!master||RANGE_N16R8)&&!accessConfig.generation&&!strcmp(PASS,setupWifi)?1u:0u);
     // Both pages draw base-to-rover first.
 #if RANGE_N16R8
+    n=strlen(rtkJson)-1;
+    snprintf(rtkJson+n,sizeof(rtkJson)-n,",\"routeFlags\":%u}",routeFlags.load());
     if(master){
         n=strlen(rtkJson)-1;
         snprintf(rtkJson+n,sizeof(rtkJson)-n,",\"isBase\":1,\"forward\":%u}",dashboardPort);
@@ -406,6 +408,12 @@ esp_err_t correctionGet(httpd_req_t* r){
     char copy[sizeof(rtkJson)];
     xSemaphoreTake(rtkLock,portMAX_DELAY);memcpy(copy,rtkJson,sizeof(copy));xSemaphoreGive(rtkLock);
     responseHeaders(r,"application/json");
+#if RANGE_N16R8
+    size_t used=strlen(copy);
+    uint32_t net=ntohl(management::socketIP(httpd_req_to_sockfd(r),true))>>8;
+    if(used>1&&copy[used-1]=='}'&&used+18<sizeof(copy))
+        snprintf(copy+used-1,sizeof(copy)-used+1,",\"viaPeer\":%u}",unsigned(master?net==0xc0a804u:net!=0xc0a804u));
+#endif
     return httpd_resp_sendstr(r,copy);
 }
 esp_err_t correctionPost(httpd_req_t* r){
@@ -424,7 +432,7 @@ esp_err_t correctionPost(httpd_req_t* r){
         return httpd_resp_sendstr(r,"Queued");
     }
 #if RANGE_N16R8
-    if(master&&management::homeIP){
+    if(master&&!setupAP){
         if(!strncmp(buf,"wifi ",5)){
             if(strlen(buf)==r->content_len&&stationQueue(buf+5))return httpd_resp_sendstr(r,"Queued");
             return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Check Wi-Fi settings");

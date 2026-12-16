@@ -67,8 +67,8 @@ void service(Job j,bool busy,bool connected){
         xSemaphoreGive(lockData);return;
     }
     if(j.op==13){
-        if(j.a&&(book->running||roverStatus.walking)){message("Finish the walk first.");return;}
-        setTunnelRequest(j.a);return;
+        if((j.a&1)&&(book->running||roverStatus.walking)){message("Finish the walk first.");return;}
+        routeCommand(j.a);return;
     }
     if(!connected){message("Waiting for rover");return;}
     if(j.op==9){
@@ -110,10 +110,18 @@ void tick(){
     }
     bool on=network[0]&&uplink&&WiFi.status()==WL_CONNECTED;
     uint32_t addr=on?uint32_t(WiFi.localIP()):0,mask=on?uint32_t(WiFi.subnetMask()):0;
-    if(!addr||!mask||addr!=management::homeIP||mask!=management::homeMask){
+    bool local=false;
+#if RANGE_N16R8
+    local=jobs&&(usbLan||apMaster);
+    management::airAccess=encrypted&&tunnelActive;
+#endif
+    if(!mask)addr=0;
+    if(addr!=management::homeIP||mask!=management::homeMask||local!=management::localBase){
+        // Stop before clearing access constraints, including on DHCP changes.
         if(server)management::stop(&server);
         management::homeIP=management::homeMask=0;
-        job={};
+        management::localBase=false;
+        portENTER_CRITICAL(&lock);job={};portEXIT_CRITICAL(&lock);
 #if !RANGE_N16R8
         if(!addr||!mask)return;
 #endif
@@ -133,7 +141,13 @@ void tick(){
     if(j.op){
         result=0;request=0;
         if(busy||(!live&&(j.op==1||j.a)))result=3;
-        else if(j.op==2)setTunnelRequest(j.a);
+        else if(j.op==2){
+#if RANGE_N16R8
+            routeCommand(j.a);
+#else
+            setTunnelRequest(j.a);
+#endif
+        }
         else{
             request=esp_random()|1;
             if(!beginRadioTrial(j.a,j.b,j.c,j.d,request)){request=0;result=3;}
@@ -165,8 +179,9 @@ void tick(){
     portENTER_CRITICAL(&lock);
     memcpy(snapshot,buf,sizeof(snapshot));
     portEXIT_CRITICAL(&lock);
-    if(!addr||!mask)return;
+    if(!addr&&!local)return;
     if(!server){
+        management::localBase=local;
         management::homeIP=addr;management::homeMask=mask;
         httpd_uri_t routes[]={
 #if RANGE_N16R8
@@ -196,6 +211,7 @@ void tick(){
 #endif
         if(management::start(&server,routes,true))return;
         management::homeIP=management::homeMask=0;
+        management::localBase=false;
         refreshAt=millis()+7000;
     }
 }

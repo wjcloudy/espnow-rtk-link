@@ -46,6 +46,9 @@ netif* oldDefault=nullptr;
 void disableTunnel(){
     if(!tunnelActive)return;
     tunnelActive=false;
+#if RANGE_N16R8
+    management::airAccess=false;
+#endif
     UsbLan::setResolver(0);
     LOCK_TCPIP_CORE();
     if(netif_default==&air)netif_set_default(oldDefault);
@@ -206,9 +209,84 @@ void setTunnelRequest(bool enabled){
     if(!enabled)disableTunnel();
     message(enabled?"Starting encrypted tunnel":"Stopping tunnel");
 }
+#if RANGE_N16R8
+// Base owns the preference. A lost lease never changes NVS. A pause ends on
+// reboot, after a benchmark/update, or on its deadline if no task was started.
+bool savedRoute=false,pausedRoute=false;
+uint32_t pauseUntil=0,autoAt=0,routeRetry=0,routeTimeout=0;
+unsigned askRoute=0;
+void publishRoute(){
+    routeFlags=16u|(savedRoute?1u:0u)|(pausedRoute?2u:0u)|
+        (management::localBase&&server?4u:0u)|(management::homeIP&&server?8u:0u);
+}
+void routeAfterTask(){
+    if(master&&pausedRoute){
+        pausedRoute=false;autoAt=millis()+2500;publishRoute();
+    }
+}
+void routeCommand(unsigned action){
+    if(action>5||setupAP||updating()||switching||trial||alternate||runUntil||pendingBoot()){
+        message("Tunnel busy. Wait and retry.");return;
+    }
+    if(!master){
+        if(action<=1){setTunnelRequest(action);return;}
+        if(!encrypted||!lastOk||millis()-lastOk>5000||!(routeFlags.load()&16)){
+            message("Connect the updated base first.");return;
+        }
+        askRoute=action;routeRetry=millis();routeTimeout=millis()+12000;
+        message("Requesting tunnel setting from base");return;
+    }
+    bool start=action&1;
+    if(start&&(!encrypted||(book&&book->running)||roverStatus.walking)){
+        message("Enable encryption and finish walks first.");return;
+    }
+    if(action==2||action==3){
+        if(savedRoute!=start&&prefs.putBool("routeAuto",start)!=1){
+            message("Tunnel preference could not be saved");return;
+        }
+        savedRoute=start;
+    }
+    pausedRoute=!start&&savedRoute;
+    pauseUntil=millis()+300000;
+    autoAt=millis()+3500;publishRoute();
+    setTunnelRequest(start);
+}
+void routeTick(){
+    if(!master){
+        if(!askRoute)return;
+        unsigned mode=routeFlags.load()&3;
+        bool done=askRoute==2?!mode&&!tunnelActive:askRoute==3?mode==1&&tunnelActive:
+            askRoute==4?!tunnelActive&&(mode==0||mode==3):tunnelActive&&!(mode&2);
+        if(done||due(routeTimeout)){
+            askRoute=0;message(done?"Tunnel setting confirmed":"Tunnel change unconfirmed");return;
+        }
+        if(!requestTunnel&&lastId&&due(routeRetry)){
+            sendFrame(frame(IP_REQUEST,bootId,askRoute,lastId));routeRetry=millis()+1600;
+        }
+        return;
+    }
+    if(pausedRoute&&due(pauseUntil))routeAfterTask();
+    if(!savedRoute||pausedRoute||tunnelActive||requestTunnel||pendingBoot()||
+       stationBusy()||setupAP||switching||trial||alternate||runUntil||!due(autoAt)||
+       (book&&book->running)||roverStatus.walking||!lastOk||millis()-lastOk>4500)return;
+    autoAt=millis()+5000;
+    setTunnelRequest(true);
+}
+#endif
 void tunnelControl(const Header& h,uint32_t dns=0){
     if((stationBusy()&&!tunnelActive&&!(master&&h.kind==IP_REQUEST&&!h.seq))||!encrypted||updating()||switching||trial||alternate||runUntil)return;
     if(master&&h.kind==IP_REQUEST&&h.count==bootId){
+#if RANGE_N16R8
+        if(h.seq>=2){if(h.seq<=5)routeCommand(h.seq);return;}
+        // Ignore stale renewal packets while waiting for the stop acknowledgement.
+        if(h.seq==1&&requestTunnel&&!wantTunnel)return;
+        if(!h.seq){
+            autoAt=millis()+10000;
+            if(savedRoute&&!requestTunnel&&!pausedRoute){
+                pausedRoute=true;pauseUntil=millis()+300000;publishRoute();
+            }
+        }else if(pausedRoute){pausedRoute=false;publishRoute();}
+#endif
         if(h.seq==0){disableTunnel();requestTunnel=wantTunnel=false;}
         else if(h.seq==1&&!enableTunnel(uplink&&WiFi.status()==WL_CONNECTED))return;
         leaseExpiry=millis()+15000;
@@ -226,7 +304,15 @@ void tunnelControl(const Header& h,uint32_t dns=0){
     }
 }
 void tunnelTick(){
+#if RANGE_N16R8
+    static bool wasUpdating=false;
+    if(updating())wasUpdating=true;
+    else if(wasUpdating){wasUpdating=false;routeAfterTask();}
+#endif
     if(!encrypted||updating())return;
+#if RANGE_N16R8
+    routeTick();
+#endif
     if(requestTunnel&&due(requestLimit)){
         requestTunnel=wantTunnel=false;disableTunnel();message("IP tunnel request expired. Check both boards.");return;
     }

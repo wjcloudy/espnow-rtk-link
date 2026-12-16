@@ -43,6 +43,7 @@ inline bool browser(httpd_req_t *r){
 }
 #if RANGE_USB_NCM
 static uint32_t homeIP,homeMask;
+static std::atomic<bool> localBase{false},airAccess{false};
 inline uint32_t socketIP(int fd,bool remote){
     sockaddr_storage addr{};socklen_t len=sizeof(addr);
     auto* p=reinterpret_cast<sockaddr*>(&addr);
@@ -61,10 +62,19 @@ inline uint32_t socketIP(int fd,bool remote){
 #endif
 inline esp_err_t guard(httpd_req_t *r){
 #if RANGE_USB_NCM
-    if(homeIP){
+    if(homeIP||localBase){
         int fd=httpd_req_to_sockfd(r);
         uint32_t peerIP=socketIP(fd,true);
-        if(!homeMask||socketIP(fd,false)!=homeIP||!peerIP||((peerIP^homeIP)&homeMask))return ESP_FAIL;
+        uint32_t local=socketIP(fd,false);
+        bool home=homeIP&&homeMask&&local==homeIP&&peerIP&&!((peerIP^homeIP)&homeMask);
+        bool lan=false;
+#if RANGE_N16R8
+        // Local S3 console is independent of the opt-in home subnet listener.
+        uint32_t net=ntohl(peerIP)>>8;
+        lan=localBase&&ntohl(local)==0xc0a80501u&&
+            (net==0xc0a805u||(airAccess&&net==0xc0a804u));
+#endif
+        if(!home&&!lan)return ESP_FAIL;
     }
 #endif
     char key[sizeof(device)]{};
@@ -108,7 +118,7 @@ bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N],bool base){
         }
     }
 #if RANGE_USB_NCM
-    if(homeIP)return true; // Direct base console is HTTPS only.
+    if(homeIP||localBase)return true; // Direct base console is HTTPS only.
 #endif
     // Keep HTTPS reachable even if the optional redirect cannot bind.
     if(!redirector::start(base))log_e("HTTP redirect unavailable");

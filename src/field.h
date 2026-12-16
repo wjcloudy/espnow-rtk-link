@@ -53,6 +53,8 @@ bool apWanted=false,apStore=false;
 #if RANGE_N16R8
 uint8_t roverFlags=0;
 unsigned dashboardPort=0;
+std::atomic<unsigned> routeFlags{0};
+void routeCommand(unsigned);
 #endif
 uint32_t apFlags(){
     return (hotspot?1:0)|(savedAP?2:0)|((hotspot?WiFi.softAPgetStationNum():0)<<2);
@@ -102,7 +104,7 @@ esp_err_t shellScript(httpd_req_t *r){
     responseHeaders(r,"text/javascript; charset=utf-8");
     httpd_resp_set_hdr(r,"Content-Encoding","gzip");
 #if RANGE_N16R8
-    if(master&&management::homeIP)return httpd_resp_send(r,(const char*)homeShellJS,sizeof(homeShellJS));
+    if(master&&!setupAP)return httpd_resp_send(r,(const char*)homeShellJS,sizeof(homeShellJS));
 #endif
     return httpd_resp_send(r,(const char*)shellJS,sizeof(shellJS));
 }
@@ -132,7 +134,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":627,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":628,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
@@ -147,12 +149,16 @@ esp_err_t getState(httpd_req_t *r){
         n+=snprintf(json+n,5400-n,"%s[%d,%d,%lu,%lu,%lu,%lu,%u,%u,%u,%d]",i?",":"",s.down,s.up,s.us,s.gap,s.n,s.stamp,s.rate,s.pwr,s.channel,int(s.secure));
     }
 #if RANGE_N16R8
+    uint32_t net=r?ntohl(management::socketIP(httpd_req_to_sockfd(r),true))>>8:0;
+    n+=snprintf(json+n,5400-n,"],\"routeFlags\":%u,\"viaPeer\":%u",routeFlags.load(),
+        unsigned(r&&(master?net==0xc0a804u:net!=0xc0a804u)));
     if(master){
-        n+=snprintf(json+n,5400-n,"],\"isBase\":1,\"roverRev\":%u,\"forward\":%u,\"roverWalk\":%u}",
+        n+=snprintf(json+n,5400-n,",\"isBase\":1,\"roverRev\":%u,\"forward\":%u,\"roverWalk\":%u}",
           unsigned(roverStatus.revision),dashboardPort,unsigned(roverStatus.walking));
-    }else
-#endif
+    }else{strcpy(json+n,"}");n++;}
+#else
     {strcpy(json+n,"]}");n+=2;}
+#endif
     esp_err_t err=ESP_OK;
     if(r){responseHeaders(r,"application/json");err=httpd_resp_send(r,json,n);}
     else logfUSB("RP %s\n",json);
@@ -207,7 +213,7 @@ esp_err_t controlWeb(httpd_req_t *r){
 bool queueJob(const char* body){
     Job j{};
     if(sscanf(body,"%d %d %d %d %d",&j.op,&j.a,&j.b,&j.c,&j.d)!=5 ||
-       j.op<1||j.op>13||(j.op==13&&(j.a<0||j.a>1||j.b||j.c||j.d))||(j.op==12&&(j.a<0||j.a>1000||j.b||j.c||j.d))||(j.op==11&&(j.a<0||j.a>1000||j.b||j.c||j.d))||(j.op==10&&((j.a!=0&&j.a!=1)||j.b!=1||j.c||j.d))||(j.op==9&&(j.a<1||j.a>11||j.b!=1))||
+       j.op<1||j.op>13||(j.op==13&&(j.a<0||j.a>(RANGE_N16R8?5:1)||j.b||j.c||j.d))||(j.op==12&&(j.a<0||j.a>1000||j.b||j.c||j.d))||(j.op==11&&(j.a<0||j.a>1000||j.b||j.c||j.d))||(j.op==10&&((j.a!=0&&j.a!=1)||j.b!=1||j.c||j.d))||(j.op==9&&(j.a<1||j.a>11||j.b!=1))||
        (j.op==1 && (j.a<0||j.a>=5||j.b<0||j.b>=4||j.c<250||j.c>2000||(j.d!=0&&j.d!=1)))||
        (j.op==2 && (j.a<1||j.a>60||j.b<1||j.b>230))||
        (j.op==7 && ((j.a!=0&&j.a!=1)||(j.b!=0&&j.b!=1))))
@@ -344,7 +350,13 @@ void roverService(){
 #else
     if(xQueueReceive(jobs,&j,0)){
 #endif
-        if(j.op==13)setTunnelRequest(j.a);
+        if(j.op==13){
+#if RANGE_N16R8
+            routeCommand(j.a);
+#else
+            setTunnelRequest(j.a);
+#endif
+        }
         else if(j.op==3&&(routeStarting()||book->running))message("Finish the walk or stop the tunnel first.");
         else if(j.op==12){
             if(saveBrightness(j.a)&&(localLamp||prefs.putBool("lampLocal",true)==1)){

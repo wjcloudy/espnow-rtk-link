@@ -595,7 +595,7 @@ get('Limit').oninput=()=>{limitDirty=true;set('LimitNote','')};
 get('Baud').onchange=get('Rb').onchange=()=>{get('Rb').disabled=!+get('Baud').value;dirty=true;set('Saved','')};
 get('Io').onchange=()=>{dirtyOut=true;set('Applied','')};
 get('Toggle').onclick=async()=>{
- if(!latest||(!latest.tunnel&&!confirm('Connect both networks? USB Ethernet may reconnect and take over internet traffic when the base has Wi-Fi.')))return;
+ if(!latest||(!confirm(latest.tunnel?'Stop routing? Remote clients will disconnect.':'Connect both networks? USB Ethernet may reconnect and take over internet traffic when the base has Wi-Fi.')))return;
  tunnelWant=latest.tunnel?0:1;tunnelUntil=Date.now()+15000;get('Toggle').disabled=true;set('TunnelNote','Waiting for radios…');
  const body='13 '+tunnelWant+' 0 0 0';
  try{

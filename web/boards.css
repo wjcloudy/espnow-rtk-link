@@ -1,0 +1,23 @@
+.console .topline #boardButton{display:flex;align-items:center;gap:8px;width:auto;border-radius:11px;padding:0 13px;font-size:14px;font-weight:600;background:var(--surface3);color:var(--text);border:1px solid var(--line)}
+.console #boards{position:relative}
+.console #boardMenu{position:absolute;right:0;top:calc(100% + 9px);width:min(276px,calc(100vw - 78px));background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:0 20px 50px #0005}
+.console #boardMenu .eyebrow{padding:6px 10px}
+.console #boardMenu :is(a,.selected){display:grid;gap:4px;color:var(--text);font-size:14px;padding:12px;border-radius:10px}
+.console #boardMenu .selected{background:color-mix(in srgb,var(--mint) 8%,var(--card));color:var(--mint)}
+.console #boardMenu span,.console #boardMenu a[aria-disabled=true]{font-size:13px;color:var(--dim)}
+.console #boardMenu a[href]{color:var(--sky)}
+.console #boardMenu a[href]:hover,.console #boardButton:hover{background:var(--surface3);outline:1px solid var(--line)}
+.console #boardMenu a:last-child{border-top:1px solid var(--line);font-size:13px}
+.console .topline>div:nth-child(2){min-width:0}
+#routeOptions:not([hidden]){display:grid;gap:12px;border-top:1px solid var(--line);margin-top:14px;padding-top:16px}
+#routeOptions :is(button,p){margin:0}
+#routeOptions #routeResult:empty{display:none}
+#routeResult{color:var(--sky)}
+#routeOptions[hidden],#boards[hidden],#boardMenu[hidden],#localRoute[hidden],#airSwitch[hidden],#rToggle[hidden],#pauseRoute[hidden]{display:none!important}
+@media(max-width:680px){
+.console .topline #link{display:none}
+.console .topline #boardButton{font-size:13px;padding:0 8px;gap:4px}
+.console #crumb{display:none}
+.console .topline h1{margin:0;font-size:17px;line-height:1.15}
+.console .topline .tools{gap:6px}
+}

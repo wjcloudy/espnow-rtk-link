@@ -330,7 +330,7 @@ void syncAccess(const Event& e){
            prefs.putBytes("access",&change,sizeof(change))==sizeof(change)){
             bool rotate=apMaster&&strcmp(accessConfig.wifi,change.wifi);
 #if RANGE_USB_NCM
-            if(management::homeIP)management::stop(&server);
+            if(management::homeIP||management::localBase)management::stop(&server);
 #endif
             accessConfig=change;management::initial=false;
             memcpy(management::expected,change.web,32);
@@ -359,10 +359,16 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=627 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=628 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u routeflags=%u\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
-        tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi",unsigned(buffers::expanded));
+        tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi",unsigned(buffers::expanded),
+#if RANGE_N16R8
+        routeFlags.load()
+#else
+        0u
+#endif
+    );
 }
 void heartbeat() {
     nextPing=millis()+intervalMs;
@@ -392,7 +398,13 @@ void heartbeat() {
         }
         baseInfo.revision=RELEASE_ID;
         baseInfo.correcting=correctionsEnabled();
-        bool confirm=sendFrame(frame(CONFIRM,bootId,seq,elapsed,e.signal),sizeof(baseInfo),&baseInfo);
+        LinkInfo report=baseInfo;
+#if RANGE_N16R8
+        // Only new peers understand the upper bits. Keep the heartbeat eight bytes.
+        publishRoute();
+        if(roverStatus.revision>=628&&encrypted)report.correcting|=uint8_t(routeFlags.load()<<1);
+#endif
+        bool confirm=sendFrame(frame(CONFIRM,bootId,seq,elapsed,e.signal),sizeof(report),&report);
         logfUSB("PING %lu OK %s %s down=%ddBm up=%ddBm rtt=%.2fms confirm=%u ok=%lu/%lu last_tx=%s rover_cap=%.2fdBm ap=%u ap_saved=%u clients=%u rover_ledpermil=%d enc=%s ch=%u tunnel=%u iptx=%u iprx=%u ipdrop=%u probe=%u\n",
             seq,modes[mode].name,powers[powerIdx].name,e.h.rssi,e.signal,elapsed/1000.,confirm,successes,attempts,rateName(tx),(e.h.count&255)*0.25,(e.h.count>>8)&1,(e.h.count>>9)&1,(e.h.count>>10)&63,int(e.h.count>>16)-1,encName(),CHANNEL,tunnelActive,ipTx.load(),ipRx.load(),ipDrops.load(),int(probing.load()));
         // Only send a separate setting when the rover reports a different duty.
@@ -488,6 +500,10 @@ void receiveRover(const Event &e) {
             confirmedSeq=h.seq;
             if(e.length==sizeof(baseInfo))memcpy(&baseInfo,e.tag,sizeof(baseInfo));
             else baseInfo={};
+#if RANGE_N16R8
+            routeFlags=encrypted?baseInfo.correcting>>1:0;
+            baseInfo.correcting&=1;
+#endif
             lastOk=millis();down=point.down;up=h.rssi;rtt=h.count;
             point.up=h.rssi;point.us=h.count;finishPoint();
             if(pending.kind==REMOTE_SET&&!waiting){
@@ -559,6 +575,9 @@ void benchmark(unsigned seconds,unsigned size) {
         elapsed=micros()-begin;
     } while (elapsed<seconds*1000000UL);
     lights::benchmarkActive=false;
+#if RANGE_N16R8
+    routeAfterTask();
+#endif
     int tx=lastRate;
     if (!control(frame(FINISH,id,n,elapsed),REPORT) || e.h.count>n || !n) {
         logfUSB("ERROR no valid receiver report. sent=%lu mac_ack=%lu\n",n,acks);
@@ -655,6 +674,12 @@ void command(char *line) {
     if (!strcmp(cmd,"help") || !strcmp(cmd,"?")) {help();return;}
     if (!strcmp(cmd,"led")) {pulse(3000);logLineUSB("LED test 3s");return;}
     if (!strcmp(cmd,"resetstats")) {attempts=successes=0;status();return;}
+#if RANGE_N16R8
+    if(!strcmp(cmd,"tunnel")&&arg&&!arg2){
+        const char* options[]={"off","on","disable","enable","pause","resume"};
+        for(unsigned i=0;i<6;i++)if(!strcmp(arg,options[i])){routeCommand(i);status();return;}
+    }
+#endif
     if(!strcmp(cmd,"tunnel")&&arg&&(!strcmp(arg,"on")||!strcmp(arg,"off"))){
         setTunnelRequest(!strcmp(arg,"on"));return;
     }
@@ -860,6 +885,9 @@ void setup() {
     ESP_ERROR_CHECK(esp_now_register_send_cb(sent));
     bootId=esp_random();
 
+#if RANGE_N16R8
+    if(master&&storage)savedRoute=prefs.getBool("routeAuto",false);
+#endif
     if (master && storage) {
         uint16_t saved=prefs.getUShort("radio",1);
         if (valid(saved>>8,saved&255)) {mode=saved>>8;powerIdx=saved&255;}

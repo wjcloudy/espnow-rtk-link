@@ -20,7 +20,7 @@ function installStatus(anchor,go){
    ['Radio',link?'CH '+s.ch:'Lost',link?1:-1],
    ['Encryption',s.enc?'On':'Off',s.enc?1:-1],
    ['RTCM',s.baud==null?(s.correcting?'On':'Off'):!s.baud?'Off':s.age>=0&&s.age<=3000?'Live':'Waiting',s.baud?Number(s.age>=0&&s.age<=3000):s.correcting],
-   ['Tunnel',s.tunnel?(link?'On':'Lost'):'Off',s.tunnel?(link?1:-1):0],
+   ['Tunnel',s.tunnel?(link?'On':'Lost'):s.routeFlags&2?'Paused':s.routeFlags&1?'Waiting':'Off',s.tunnel?(link?1:-1):0],
    ['Base Wi-Fi',up?(s.tunnel&&s.wShare?'Sharing':'On'):!link||s.wState<0||s.wan===0?'—':s.wState===2?'Joining':'Off',up?1:0],
    ['Rover',usb?'Ethernet':(s.ap??s.roverAP)?'Hotspot':'Local',usb||s.ap||s.roverAP?1:0]
   ];
