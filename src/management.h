@@ -72,7 +72,7 @@ inline esp_err_t guard(httpd_req_t *r){
         // Local S3 console is independent of the opt-in home subnet listener.
         uint32_t net=ntohl(peerIP)>>8;
         lan=localBase&&ntohl(local)==0xc0a80501u&&
-            (net==0xc0a805u||(airAccess&&net==0xc0a804u));
+            (net==0xc0a805u||(airAccess&&fieldNet(net)));
 #endif
         if(!home&&!lan)return ESP_FAIL;
     }

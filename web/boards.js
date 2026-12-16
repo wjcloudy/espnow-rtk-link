@@ -2,7 +2,7 @@
 // from a query parameter or forward credentials between origins.
 ;(()=>{
  const el=id=>document.getElementById(id),base=!!window.baseDashboard;
- const local=location.hostname===(base?'192.168.5.1':'192.168.4.1');
+ const local=base?location.hostname==='192.168.5.1':/^192\.168\.[4678]\.1$/.test(location.hostname);
  const role=base?'Base':'Rover',peer=base?'Rover':'Base';
  const picker=document.createElement('div');
  picker.id='boards';
@@ -20,6 +20,17 @@
  let timer,snapshot,back='';
  function render(s){
   snapshot=s;
+  if(s?.subnet>4&&!base){
+   const name='Rover '+(s.subnet-4);
+   button.firstChild.nodeValue=name+' ';panel.querySelector('.selected b').textContent=name+' · Current';
+   const localLink=document.querySelector('#routes a[href="https://192.168.4.1/"]');
+   if(localLink){localLink.href='https://192.168.'+s.subnet+'.1/';localLink.textContent=localLink.hostname+' ↗'}
+   for(const id of ['saveRoute','pauseRoute','routeChoice','airSwitch'])if(el(id))el(id).disabled=true;
+   if(el('routeInfo'))el('routeInfo').textContent='Routing follows the base. Manage all rovers there.';
+   if(el('target')){el('target').value='2';for(const opt of el('target').options)opt.disabled=opt.value!=='2'}
+  }
+  if(s?.wifiLink&&el('settings'))el('settings').textContent='Direct Wi-Fi · automatic rate · channel '+s.ch;
+
   const f=s?.routeFlags||0;
   const live=s&&(s.paired??(s.age<5000));
   let why='',host='';
@@ -40,7 +51,7 @@
   other.setAttribute('aria-disabled',String(!host));
   other.querySelector('b').textContent=host?'Open '+peer+' ↗':peer+' · Unavailable';
   other.querySelector('span').textContent=host||why;
-  if(host)other.href='https://'+host+(location.pathname==='/rtk'?'/rtk':'/')+location.hash;
+  if(host)other.href='https://'+host+(location.pathname==='/rtk'?'/rtk':'/')+(location.hash==='#fleet'?'#live':location.hash);
   else other.removeAttribute('href');
   if(el('roverPage')){
    el('roverPage').hidden=!host;

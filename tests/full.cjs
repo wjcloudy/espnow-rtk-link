@@ -39,12 +39,17 @@ const dir=process.env.TEMPLATES;
     const html=(path==='/'?home:read('web/rtk.html')).replace('/*THEME*/',read('web/style.css')).replace('</head>','<style>'+read('web/layout.css')+read('web/boards.css')+'</style></head>').replace('</body>','<script>'+read('web/setup.js')+'</script><script src="/shell.js"></script></body>');
     return route.fulfill({contentType:'text/html',body:html});
    }
-   if(path==='/shell.js')return route.fulfill({contentType:'text/javascript',body:['package.mjs','releases.js',...(base?['home.js']:[]),'status.js','shell.js','boards.js','routing.js'].map(f=>read('web/'+f).replace('export async function','async function')).join('\n')});
+   if(path==='/shell.js')return route.fulfill({contentType:'text/javascript',body:['package.mjs','releases.js',...(base?['home.js']:[]),'status.js','shell.js','boards.js','routing.js',...(base?['fleet.js']:[])].map(f=>read('web/'+f).replace('export async function','async function')).join('\n')});
    if(path==='/cmd'){
     actions.push(req.postData());
     const v=+req.postData().split(' ')[1];
     s.tunnel=v&1;s.routeFlags=28+(v===4?3:v===2?0:1);
     return route.fulfill({body:'Queued'});
+   }
+   if(path==='/fleet'&&base){
+    if(req.method()==='POST'){actions.push(req.postData());return route.fulfill({body:'Queued'})}
+    return route.fulfill({json:{wired:1,wifi:0,seconds:0,packets:0,notice:'Ready',caster:0,listening:0,clients:0,sent:0,drops:0,uart:0,input:0,
+      peers:[0,1,2,3].map(i=>({mac:'02000000000'+(i+1),up:true,port:8443+i,rssi:-70,route:true,ack:10,lost:0,tx:22,rx:33}))}});
    }
    if(path==='/state')return route.fulfill({json:s});
    if(path==='/rtk/state')return route.fulfill({json:{...s,uartFrames:0,paired:1,wan:1,wRows:[],mode:'1m',baud:0,roverBaud:9600,sync:1,io:1,baseRSSI:-70,roverRSSI:-65}});
@@ -96,6 +101,19 @@ const dir=process.env.TEMPLATES;
    await p.waitForFunction(()=>!document.getElementById('install').disabled);
    assert(!uploaded);await p.click('#install');
    await p.click('#cancelRelay');await p.waitForTimeout(160);assert(uploaded&&cancelled);s.ota=0;
+  }
+  if(base){
+   await p.evaluate(()=>location.hash='fleet');
+   await p.waitForSelector('#roster a');
+   assert.equal(await p.locator('#roster a').count(),4);
+   assert.equal(await p.locator('#roster a').nth(1).getAttribute('href'),'https://test.invalid:8444/');
+   await p.click('#compare');await p.waitForTimeout(180);
+   assert(actions.includes('wifi 60'));
+   await p.fill('#castPass','test-only-random-input');await p.click('#castSave');await p.waitForTimeout(180);
+   assert(actions.includes('caster RTCM mower test-only-random-input'));
+   assert.equal(await p.inputValue('#castPass'),'');
+   await p.click('#fleetPanel summary');await p.selectOption('#slot','3');await p.click('#register');await p.waitForTimeout(180);
+   assert(actions.includes('peer 3 020000000003 8445'));
   }
   for(const width of [390,1280]){
    await p.setViewportSize({width,height:845});

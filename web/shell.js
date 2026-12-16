@@ -27,6 +27,7 @@ const groups=[
  ['Hardware',['radio','Radio settings'],['receiver','GPS receiver'],['pins','Pins & USB'],['indicators','Status LEDs']],
  ['System',['diagnose','Diagnostics'],['update','Firmware']]
 ];
+if(base){icons.fleet=icons.tunnel;groups[2].push(['fleet','Rovers & caster'])}
 const labels={};
 let links='';
 for(const [group,...pages] of groups){
@@ -36,7 +37,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.28</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.29</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -61,7 +62,7 @@ window.showSecurity=s=>{
  if(el('publicAccess'))el('publicAccess').hidden=!s.factoryAccess;
  window.baseStatus?.(s);
  if(!rtk){
-  const local=location.hostname==='192.168.4.1';
+  const local=location.hostname==='192.168.'+(s.subnet||4)+'.1';
   el('thisBoard').textContent=(base?'Base':'Rover')+' · this page';
   el('thisPath').textContent=location.host+(base||local?' · direct access':' · forwarded access needs the tunnel');
   el('localPath').textContent=s.usbLan?'USB / OTG Ethernet active. The hotspot is off.':s.ap?'Join the rover hotspot.':'Hotspot off. Use serial to restore access.';
@@ -103,6 +104,9 @@ if(!rtk){
  card('lamp').hidden=true;
  main.replaceChildren(card('lamp'),...Object.values(views).flat(),el('note'));
 
+ if(base){
+  const panel=document.createElement('section');panel.id='fleetPanel';main.append(panel);views.fleet=[panel];
+ }
  let uploading=false,watch=null,file=null,receiving=false,previouslyActive=false;
  const msg=(t,bad=false)=>{el('report').textContent=t;el('report').classList.toggle('error',bad)};
  const version=n=>'v'+Math.floor(n/100)+'.'+n%100;

@@ -21,3 +21,15 @@
 .console .topline h1{margin:0;font-size:17px;line-height:1.15}
 .console .topline .tools{gap:6px}
 }
+
+#fleetPanel{display:grid;gap:16px;max-width:1080px}
+#fleetPanel[hidden]{display:none}
+#fleetPanel article{margin:0}
+#fleetPanel .form{align-items:end}
+#fleetPanel .form>*{min-width:0}
+#fleetPanel input{width:100%}
+#fleetPanel details,#roster>div{border-top:1px solid var(--line,#414145);padding:16px 0}
+#roster p{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#fleetFeedback{margin:0 4px;font-weight:600}
+#fleetPanel summary{cursor:pointer;font-weight:650}
+@media(max-width:640px){#fleetPanel .form{display:grid;grid-template-columns:1fr}}

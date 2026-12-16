@@ -228,7 +228,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="uplinkPort" id="rWanPort"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8Q12 -1 22 8M5 12Q12 5 19 12M8 16Q12 12 16 16M12 20h.1"/></svg><div><b id="rWanTitle">Wi-Fi uplink</b><span id="rWanPath">Checking base…</span><span id="rHomeUrl"></span></div></div></div>
 <div class="wire" id="rAir">
 <div class="linkPayload">
-<div class="linkHead"><b>ESP-NOW</b><span id="rAirText"></span></div>
+<div class="linkHead"><b id="rMedium">ESP-NOW</b><span id="rAirText"></span></div>
 <div class="airStats">
 <span><em>To rover</em><strong id="rToRover">—</strong></span>
 <span><em>To base</em><strong id="rToBase">—</strong></span>
@@ -325,7 +325,7 @@ function diagram(s){
  on('Base',joined||s.isBase);on('Rover',joined||!s.isBase);
  set('BaseSignal',joined&&s.baseRSSI?s.baseRSSI+' dBm':s.isBase?'Local':'No telemetry');
  set('RoverSignal',joined&&s.roverRSSI?s.roverRSSI+' dBm':s.isBase?'No telemetry':'Local');
- set('Input',!joined?'Unknown':!s.sync?'Syncing…':s.baud?s.baud+' baud':'Off');
+ set('Input',s.isBase?(s.baud?s.baud+' baud':'Off'):!joined?'Unknown':!s.sync?'Syncing…':s.baud?s.baud+' baud':'Off');
  set('InputBytes',joined&&s.baud?(s.inBps??'—')+' B/s valid':'GNSS → base');
  set('Output',s.baud&&s.io?s.roverBaud+' baud':'Off');
  set('OutputBytes',s.baud&&s.io?s.uartFrames+' to UART':'Rover → GNSS');
@@ -335,6 +335,7 @@ function diagram(s){
 
  on('Air',joined);
  const phy={'1m':'1 Mbit/s','6m':'6 Mbit/s','18m':'18 Mbit/s',lr500:'LR 500 kbit/s',lr250:'LR 250 kbit/s'};
+ set('Medium',s.wifiLink?'Wi-Fi':'ESP-NOW');
  set('AirText',!s.enc?'Encryption off':joined?(phy[s.mode]||s.mode)+' · CH '+s.ch:'Offline');
  const v=s.air,p=prev?.air;
  const dt=v&&p&&v[0]===p[0]?v[1]-p[1]:0;
@@ -374,14 +375,15 @@ const fromHex=t=>new TextDecoder().decode(Uint8Array.from((t||'').match(/../g)||
 let scanKey='',choice=null,waitingWifi=0,scanStart=-1,scanWait=false;
 const reasons=['','Stop the tunnel and wait for other operations.','Network not found on this channel.','Join or scan failed. Check the password and signal.','Use a different subnet from 192.168.4.x and 192.168.5.x.','Could not save the profile.','Channel move failed. Check that both boards are in range and idle.','No reply from the base.','Requires a supported personal Wi-Fi network.'];
 let portKey='',expectedRule=null;
-const describePort=([proto,out,host,inside],ip)=> (proto===6?'TCP ':'UDP ')+(ip&&ip!=='0.0.0.0'?ip:'Base')+':'+out+' → 192.168.4.'+host+':'+inside;
+const portNet=p=>(p>>6)?5+(p>>6):4;
+const describePort=([proto,out,host,inside],ip)=> ((proto&63)===6?'TCP ':'UDP ')+(ip&&ip!=='0.0.0.0'?ip:'Base')+':'+out+' → 192.168.'+portNet(proto)+'.'+host+':'+inside;
 function ports(s,locked){
  const rules=s?.pf,ok=rules?.length===4&&s.wSaved;
  const i=get('Slot').selectedIndex,f=rules?.[i];
  const key=JSON.stringify([i,f]);
  if(portKey!==key&&f){
-  portKey=key;get('Protocol').value=f[0]||6;
-  get('Outside').value=f[1]||'';get('Host').value=f[2]?'192.168.4.'+f[2]:'';get('Inside').value=f[3]||'';
+  portKey=key;get('Protocol').value=(f[0]&63)||6;
+  get('Outside').value=f[1]||'';get('Host').value=f[2]?'192.168.'+portNet(f[0])+'.'+f[2]:'';get('Inside').value=f[3]||'';
  }
  const list=rules?.map((r,k)=>r[0]?(k+1)+' · '+(s.pfActive&(1<<k)?'Active':s.wShare?'Unavailable':'Saved')+' · '+describePort(r,s.wIP):'').filter(Boolean);
  set('Mappings',!ok?'Save base Wi-Fi on v6.17 or later to configure rules.':list.length?list.join('\n'):'Off · No rules saved');
@@ -399,12 +401,14 @@ function editPort(remove){
  const s=latest,i=get('Slot').selectedIndex;
  if(!s||s.tunnel||!s.pf?.[i]||expectedRule)return;
  const proto=+get('Protocol').value,out=+get('Outside').value,inside=+get('Inside').value;
- const host=Number(/^192\.168\.4\.([1-9]\d{0,2})$/.exec(get('Host').value.trim())?.[1]);
- const rule=remove?[0,0,0,0]:[proto,out,host,inside];
+ const addr=/^192\.168\.([4678])\.([1-9]\d{0,2})$/.exec(get('Host').value.trim());
+ const host=Number(addr?.[2]),slot=addr&&addr[1]!=='4'?+addr[1]-5:0;
+ const rule=remove?[0,0,0,0]:[proto+(slot<<6),out,host,inside];
  if(!remove){
   if(!Number.isInteger(out)||out<1024||out>49151||out===5090)return set('PortNote','Base port must be 1024–49151, excluding 5090.');
+  if(slot&&(!('subnet' in s)||host===1))return set('PortNote','Use a registered rover network and host 2–253. Set its dashboard port in Rovers & caster.');
   if(!host||host>253||!Number.isInteger(inside)||inside<1||inside>65535||host===1&&(proto!==6||inside!==443))return set('PortNote','Use 192.168.4.2–253 and port 1–65535. The rover itself supports TCP 443 only.');
-  if(s.pf.some(([p,o,h,d],k)=>k!==i&&p===proto&&(out===o||host===h&&inside===d)))return set('PortNote','This protocol already has a rule for the base port or destination.');
+  if(s.pf.some(([p,o,h,d],k)=>k!==i&&(p&63)===proto&&(out===o||(p>>6)===slot&&host===h&&inside===d)))return set('PortNote','This protocol already has a rule for the base port or destination.');
   if(JSON.stringify(rule)===JSON.stringify(s.pf[i]))return set('PortNote','Already saved.');
  }
  if(!confirm(remove?'Remove rule '+(i+1)+'?':'Allow the home subnet to connect when the tunnel starts?\n'+describePort(rule,s.wIP)))return;
@@ -563,8 +567,8 @@ function render(s){
  set('Summary',(s.baud?s.baud+' → '+s.roverBaud+' baud':'Serial off')+' · '+label(s.io)+' · '+(s.limit?s.limit+' kbit/s IP limit':'IP uncapped'));
  rows('Stats',[['Base / rover frames',(s.paired?s.input:'—')+' / '+s.output],['UART frames queued to driver',s.uartFrames],['UART pending / dropped',(s.uartQueue||0)+' / '+(s.uartDrop||0)],['Base queue',s.paired?s.queue+' / '+(s.radioSlots||8):'—'],['Invalid / dropped',s.bad+' / '+s.drop],['Radio retries',s.retries],['Last acknowledgement',s.acks?s.rtt+' ms':'—'],['USB → GPS bytes',s.hostBytes],['GPS → USB bytes',s.gpsBytes],['Setup errors',s.errors],['Test frames in / out',s.testIn+' / '+s.testOut]]);
  rows('IP',[['RTCM client',s.tcp?'Connected':s.baud?'Listening':'Off'],['TCP frames / errors',s.netFrames+' / '+s.netDrop],['IP sent / received',s.ipTx+' / '+s.ipRx],['IP drops',s.ipDrop]]);
- if(want&&s.sync&&!s.pending&&s.baud===want[0]&&s.limit===want[1]&&s.roverBaud===want[2]){if(want.limitOnly)limitDirty=false;else dirty=false;
-  set(want.limitOnly?'LimitNote':'Saved','Confirmed on both boards.');want=null;}
+ if(want&&(s.sync||s.isBase)&&!s.pending&&s.baud===want[0]&&s.limit===want[1]&&s.roverBaud===want[2]){if(want.limitOnly)limitDirty=false;else dirty=false;
+  set(want.limitOnly?'LimitNote':'Saved',s.sync?'Confirmed on both boards.':'Saved on base. Rovers follow when connected.');want=null;}
  if(want&&Date.now()>until){set(want.limitOnly?'LimitNote':'Saved','No confirmation. Check the base and retry.');want=null}
  if(desired===s.io){desired=-1;dirtyOut=false;set('Applied',s.io===2?'Active until restart.':'Output saved.')}
  if(desired>=0&&Date.now()>outUntil){desired=-1;set('Applied','Output unchanged. Enable RTCM and check the link.')}
@@ -572,7 +576,7 @@ function render(s){
  if(!limitDirty)get('Limit').value=s.limit||0;
  get('Rb').disabled=!+get('Baud').value;
  if(!dirtyOut)get('Io').value=s.io;
- get('SaveLimit').disabled=get('Save').disabled=!s.enc||!s.paired||!!s.pending||!!want;
+ get('SaveLimit').disabled=get('Save').disabled=!s.enc||(!s.paired&&!s.isBase)||s.subnet>4||!!s.pending||!!want;
  get('SaveLimit').disabled||=!s.sync;
  get('Baud').disabled=get('Limit').disabled=!!want;
  get('Rb').disabled||=!!want;

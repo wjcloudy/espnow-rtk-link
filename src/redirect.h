@@ -19,7 +19,7 @@ inline void stop(){
 inline bool start(bool recovery){
     base=recovery;
     ip_addr_t addr;
-    IP_ADDR4(&addr,192,168,(base?5:4),1);
+    IP_ADDR4(&addr,192,168,(base?5:roverNet),1);
     listener=netconn_new(NETCONN_TCP);
     if(!listener)return false;
     if(netconn_bind(listener,&addr,80)!=ERR_OK ||
@@ -39,6 +39,8 @@ inline void reply(){
         !browse?"405 Method Not Allowed\r\nAllow: GET, HEAD":
         base?"302 Found\r\nLocation: https://192.168.5.1/":
              "302 Found\r\nLocation: https://192.168.4.1/");
+    char* dest=strstr(response,"192.168.4.1");
+    if(dest)dest[8]=char('0'+roverNet);
     size_t sent=0;
     netconn_write_partly(client,response,n,NETCONN_COPY|NETCONN_DONTBLOCK,&sent);
 }

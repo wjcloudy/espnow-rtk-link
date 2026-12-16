@@ -36,7 +36,7 @@
    link.href=other.origin+'/#tunnel';
    link.textContent='Manage routing on the '+(state.isBase?'rover':'base')+' →';
   }
-  const locked=remote||!current||waitFor!=null||state.pending||state.busy||state.logging||state.bootPending||[1,2,3,4,5,8].includes(state.ota);
+  const locked=state.subnet>4||remote||!current||waitFor!=null||state.pending||state.busy||state.logging||state.bootPending||[1,2,3,4,5,8].includes(state.ota);
   choice.disabled=!!locked;
   el('saveRoute').disabled=!!locked||(!state.isBase&&!live)||(+choice.value===+on&&(on||!active))||(+choice.value&&!live);
   const pause=el('pauseRoute');
@@ -86,7 +86,7 @@
     else if(state.viaPeer&&el('otherBoard')?.hasAttribute('href'))location.href=el('otherBoard').origin+'/'+location.hash;
    };
    setInterval(()=>{
-    b.hidden=!(online&&state?.tunnel&&(state.routeFlags&1));
+    b.hidden=state?.subnet>4||!(online&&state?.tunnel&&(state.routeFlags&1));
     b.disabled=(!direct()&&!(state.viaPeer&&el('otherBoard')?.hasAttribute('href')))||waitFor!=null;
     if(!b.hidden)b.textContent=direct()?'Pause tunnel for '+(id==='speed'?'speed test':'firmware update'):'Use the local dashboard to pause routing';
    },500);

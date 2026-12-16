@@ -1,6 +1,6 @@
 import {ESPLoader,Transport} from 'esptool-js';
 import SparkMD5 from 'spark-md5';
-import {createPair,checkPair,assemble,profiles} from './core.js';
+import {createRover,createPair,checkPair,assemble,profiles} from './core.js';
 const $=id=>document.getElementById(id),tell=(s,error=false)=>{$('status').classList.toggle('error',error);$('status').textContent=s};
 const roverOrigin='https://192.168.4.1';
 let prepared=null,envelope=null,rover=null,timeout;
@@ -45,19 +45,24 @@ $('advance').onclick=()=>{if(!$('advance').disabled&&step<3)move(step+1)};
 function draw(){
  showStep(step);
  const target=$('target').value;
+ const slot=pair?.slot||0;
+ $('addRover').disabled=busy||!!pair;
+ $('flash0').hidden=!!slot;
+ $('finish').href='https://192.168.'+(slot?slot+4:4)+'.1/#setup';
+ if(slot)installed[0]=true;
  $('target').disabled=busy||!!pair;
  $('compat').hidden=!pair?.signing;$('legacy').disabled=busy;
  $('restore').disabled=$('refresh').disabled=busy;
  $('create').disabled=busy||!!pair||!boards.every(Boolean)||boards[0]===boards[1]||meta?.target!==target;
  $('backup').disabled=!pair||busy;
  $('ota').disabled=busy||!prepared;
- $('openRover').disabled=busy||!envelope||location.origin!=='https://wjcloudy.github.io';
+ $('openRover').disabled=!!pair?.slot||busy||!envelope||location.origin!=='https://wjcloudy.github.io';
  for(const i of [0,1]){
   $('read'+i).disabled=busy||!!pair;
   $('flash'+i).disabled=busy||!pair||meta?.target!==target||!$('saved').checked;
   $('id'+i).textContent=boards[i]||'Waiting for USB';
  }
- $('credentials').textContent=pair?['Network  '+pair.SSID,'Initial Wi-Fi password  '+pair.PASS,'Initial dashboard  '+(pair.PASS==='RangePair-Setup'?'admin:RangePair-Admin':atob(pair.dashAuth.slice(6))),'Change both on first use at 192.168.4.1. Saved passwords survive updates.','SHA-256  '+pair.dashPin.match(/../g).join(':').toUpperCase()].join('\n'):'Create or restore a pair first.';
+ $('credentials').textContent=pair?['Network  '+pair.SSID,'Initial Wi-Fi password  '+pair.PASS,'Initial dashboard  '+(pair.PASS==='RangePair-Setup'?'admin:RangePair-Admin':atob(pair.dashAuth.slice(6))),'Change both on first use at 192.168.'+(slot?slot+4:4)+'.1. Saved passwords survive updates.',slot?'Register rover '+slot+' on the base with station MAC '+pair.ROVER:'Primary pair','SHA-256  '+pair.dashPin.match(/../g).join(':').toUpperCase()].join('\n'):'Create or restore a pair first.';
 }
 async function run(fn){
  if(busy)return;
@@ -68,7 +73,7 @@ async function run(fn){
 function download(name,data){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
-const backup=()=>download('RangePair-private-'+pair.target+'.json',JSON.stringify({...pair,wiredUpgrade:undefined},null,2));
+const backup=()=>download('RangePair-private-'+pair.target+(pair.slot?'-rover'+pair.slot:'')+'.json',JSON.stringify({...pair,wiredUpgrade:undefined},null,2));
 async function get(name){
  const r=await fetch(name,{cache:'no-store',credentials:'omit',redirect:'error'});
  if(!r.ok)throw Error('Firmware not available. Check the connection and profile.');
@@ -126,6 +131,16 @@ $('restore').onchange=()=>run(async()=>{
  step=2;pair=p;boards=[p.MASTER,p.ROVER];$('target').value=p.target;$('saved').checked=false;
  await refresh();
 });
+$('addRover').onclick=()=>run(async()=>{
+ const file=$('primaryFile').files[0];if(!file||file.size>30000)throw Error('Select your primary pair JSON.');
+ const primary=checkPair(JSON.parse(await file.text()));
+ if(primary.target!=='s3-n16r8'||primary.slot)throw Error('Choose the primary N16R8 pair.');
+ $('target').value=primary.target;boards=[primary.MASTER,''];
+ await usb(1,false);await refresh();
+ if(meta.version<629)throw Error('This feature requires v6.29 or newer.');
+ pair=await createRover(primary,boards[1],+$('newSlot').value);$('saved').checked=false;
+ step=2;backup();tell('Register '+pair.ROVER+' as rover '+pair.slot+' on the base. Keep this new backup separately.');
+});
 $('create').onclick=()=>run(async()=>{
  $('saved').checked=false;
  pair=await createPair(meta.target,...boards);backup();tell('Store the JSON privately. Confirm the backup before flashing.');
@@ -151,6 +166,7 @@ window.addEventListener('message',e=>{
  }
 });
 async function usb(i,install){
+ if(install&&!i&&(pair?.slot||/^RangePair-R[234]-/.test(pair?.SSID)))throw Error('Install the primary image on the base.');
  if(!navigator.serial)throw Error('Open in desktop Chrome or Edge over HTTPS.');
  const port=await navigator.serial.requestPort(),transport=new Transport(port);
  const loader=new ESPLoader({transport,baudrate:460800,terminal:{clean(){},write(){},writeLine(){}}});

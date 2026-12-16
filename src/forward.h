@@ -4,9 +4,17 @@ constexpr unsigned slots=4;
 struct Rule {
     uint16_t outside,inside;
     uint8_t proto,host;
+    // Top two bits address an extra rover without changing the stored profile
+    // or the size of the signed WAN report. Legacy rules are always slot zero.
+    unsigned slot()const{return proto>>6;}
+    uint8_t transport()const{return proto&63;}
+    unsigned subnet()const{return slot()?5+slot():4;}
     bool valid()const{
         if(!proto)return !outside&&!inside&&!host;
-        return (proto==6||proto==17)&&outside>=1024&&outside<=49151&&outside!=5090&&
+#if !RANGE_N16R8
+        if(slot())return false;
+#endif
+        return (transport()==6||transport()==17)&&outside>=1024&&outside<=49151&&outside!=5090&&
             inside&&host>=1&&host<=253&&(host!=1||(proto==6&&inside==443));
     }
 };
@@ -19,8 +27,8 @@ struct Rules {
             if(!a.proto)continue;
             for(unsigned j=0;j<i;j++){
                 const Rule& b=list[j];
-                if(a.proto==b.proto&&(a.outside==b.outside||
-                  (a.host==b.host&&a.inside==b.inside)))return false;
+                if(a.transport()==b.transport()&&(a.outside==b.outside||
+                  (a.slot()==b.slot()&&a.host==b.host&&a.inside==b.inside)))return false;
             }
         }
         return true;

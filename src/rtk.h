@@ -94,6 +94,10 @@ void record(const uint8_t* p,unsigned n){
     if(local.sats>=0){lights::msm=local.sats;lights::msmAt=lastData;}
 }
 void enqueue(const uint8_t* p,unsigned n,bool sim){
+#if RANGE_N16R8
+    if(!sim)caster::publish(p,n);
+    fleet::correctionsIn(p,n,sim);
+#endif
     if(sim)local.sims++;
     else {record(p,n);local.simLeft=0;}
     if(!ready()){local.drops++;return;}
@@ -211,7 +215,11 @@ void refresh(){
      "\"acks\":%u,\"rtt\":%u,\"testIn\":%u,\"testOut\":%u,\"left\":%u,"
      "\"errors\":%u,\"ipTx\":%u,\"ipRx\":%u,\"ipDrop\":%u}",
      local.config.baud,local.config.roverBaud,local.config.limit,linked(),ready(),waitingForConfig,timedOut,
-     encrypted,tunnelActive,book&&book->running,modes[mode].name,CHANNEL,local.frames?long(millis()-lastData):-1L,
+     encrypted,tunnelActive,book&&book->running,
+#if RANGE_N16R8
+     fleet::wifi?"Wi-Fi auto":
+#endif
+     modes[mode].name,CHANNEL,local.frames?long(millis()-lastData):-1L,
      a.frames,b.frames,a.rate,b.rate,b.bytes,a.bad+b.bad,a.drops+b.drops,b.type,b.sats,a.queued,
      a.retries,a.acks,a.rtt,a.sims,b.sims,a.simLeft,a.errors+b.errors,ipTx.load(),ipRx.load(),ipDrops.load());
     size_t n=strlen(rtkJson)-1;
@@ -239,7 +247,7 @@ void refresh(){
     // Both pages draw base-to-rover first.
 #if RANGE_N16R8
     n=strlen(rtkJson)-1;
-    snprintf(rtkJson+n,sizeof(rtkJson)-n,",\"routeFlags\":%u}",routeFlags.load());
+    snprintf(rtkJson+n,sizeof(rtkJson)-n,",\"routeFlags\":%u,\"subnet\":%u,\"wifiLink\":%u}",routeFlags.load(),unsigned(roverNet),unsigned(fleet::wifi.load()));
     if(master){
         n=strlen(rtkJson)-1;
         snprintf(rtkJson+n,sizeof(rtkJson)-n,",\"isBase\":1,\"forward\":%u}",dashboardPort);
@@ -278,7 +286,15 @@ void tick(){
     Settings conf;
     if(xQueueReceive(commands,&conf,0))request(conf);
     if(waitingForConfig&&due(deadline)){waitingForConfig=false;timedOut=true;}
-    if(!rtkLive){discard();remoteBoot=0;local.simLeft=0;}
+    if(!rtkLive){
+#if RANGE_N16R8
+        auto partial=parser.used;
+#endif
+        discard();remoteBoot=0;local.simLeft=0;
+#if RANGE_N16R8
+        if(master&&caster::listener)parser.used=partial;
+#endif
+    }
     gpsTick();
     if(master&&uartReady){
         uint8_t buf[1536];
@@ -287,7 +303,14 @@ void tick(){
             local.raw+=n;readReply(buf,n);
             for(int i=0;i<n;i++)lights::gga.feed(buf[i],now);
         }
+#if RANGE_N16R8
+        if(rtkLive||caster::listener)for(int i=0;i<n;i++)parser.feed(buf[i],now,[](const uint8_t* p,unsigned n){
+            if(rtkLive)enqueue(p,n,false);
+            else {record(p,n);caster::publish(p,n);}
+        });
+#else
         if(rtkLive)for(int i=0;i<n;i++)parser.feed(buf[i],now,[](const uint8_t* p,unsigned n){enqueue(p,n,false);});
+#endif
         local.bad=parser.bad;
     }
     if(master&&local.simLeft&&due(nextSim)){
@@ -301,7 +324,12 @@ void tick(){
     }
     if(!master&&count&&millis()-fifo[0].born>maxAge){count=0;local.drops++;}
     if(!master)serviceGps();
-    sentSlice=master&&rtkLive&&sendSlice();
+    sentSlice=master&&rtkLive&&
+#if RANGE_N16R8
+        (fleet::mask?fleet::transmitCorrection():sendSlice());
+#else
+        sendSlice();
+#endif
     if(now-rateAt>=1000){
         local.rate=uint64_t(local.bytes-rateBytes)*1000/(now-rateAt);rateAt=now;rateBytes=local.bytes;
     }
@@ -372,7 +400,12 @@ bool ipAllowed(){
     consecutive=0;
     unsigned limit=corrections::local.config.limit;
     if(!limit)return true;
-    if(!due(next)||(!outgoing&&!uxQueueMessagesWaiting(ipQueue)))return false;
+    if(!due(next))return false;
+    if(!outgoing&&!uxQueueMessagesWaiting(ipQueue)
+#if RANGE_N16R8
+       &&!fleet::queuedIP()
+#endif
+    )return false;
     next=millis()+(SLICE*8+limit-1)/limit;
     return true;
 }
@@ -412,7 +445,7 @@ esp_err_t correctionGet(httpd_req_t* r){
     size_t used=strlen(copy);
     uint32_t net=ntohl(management::socketIP(httpd_req_to_sockfd(r),true))>>8;
     if(used>1&&copy[used-1]=='}'&&used+18<sizeof(copy))
-        snprintf(copy+used-1,sizeof(copy)-used+1,",\"viaPeer\":%u}",unsigned(master?net==0xc0a804u:net!=0xc0a804u));
+        snprintf(copy+used-1,sizeof(copy)-used+1,",\"viaPeer\":%u}",unsigned(master?fieldNet(net):net!=(0xc0a800u+roverNet)));
 #endif
     return httpd_resp_sendstr(r,copy);
 }
@@ -455,7 +488,7 @@ esp_err_t correctionPost(httpd_req_t* r){
             if(IN6_IS_ADDR_V4MAPPED(addr))ip=addr->s6_addr+12;
         }
 #endif
-        if(!ip||ip[0]!=192||ip[1]!=168||ip[2]!=(master?5:4))
+        if(!ip||ip[0]!=192||ip[1]!=168||ip[2]!=(master?5:roverNet))
             return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Use the local network");
         if(master&&setupAP){
             if(!strcmp(buf,"finish")){

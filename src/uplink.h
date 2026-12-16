@@ -59,6 +59,9 @@ bool unhex(const char* in,char* out,unsigned max){
 // SSID and password are UTF-8 hex on the local text interfaces. Only the
 // paired, encrypted ESP-NOW peer receives the binary Join request.
 bool queue(const char* text){
+#if RANGE_N16R8
+    if(fleet::wifi||roverNet!=4)return false;
+#endif
     if(!encrypted||updating()||!text)return false;
     Request r{};
     if(!strcmp(text,"scan"))r.action=Scan;
@@ -141,6 +144,10 @@ void apply(const Request& r){
         if(!saved.ssid[0]){info.result=Missing;return;}
         Profile p=saved;
         p.rules.list[r.channel-1]=r.profile.rules.list[0];
+#if RANGE_N16R8
+        auto rule=r.profile.rules.list[0];
+        if((rule.slot()&&!(fleet::mask&(1u<<(rule.slot()-1))))||(rule.transport()==6&&fleet::reserved(rule.outside))){info.result=Failed;return;}
+#endif
         if(!p.rules.valid())info.result=Failed;
         else if(!storeProfile(p))info.result=Storage;
         wipe(&p,sizeof(p));return;
@@ -225,7 +232,11 @@ void associate(){
 bool overlaps(){
     uint32_t mask=uint32_t(WiFi.subnetMask()),addr=uint32_t(WiFi.localIP());
     uint32_t common=mask&uint32_t(IPAddress(255,255,255,0));
-    for(int i:{4,5})if((addr&common)==(uint32_t(IPAddress(192,168,i,0))&common))return true;
+    for(int i:{4,5
+#if RANGE_N16R8
+        ,6,7,8,253
+#endif
+    })if((addr&common)==(uint32_t(IPAddress(192,168,i,0))&common))return true;
     return false;
 }
 void serviceStation(){
@@ -370,7 +381,7 @@ void append(char* json,size_t size){
         const auto& f=info.rules.list[i];
         add("%s[%u,%u,%u,%u]",i?",":"",f.proto,f.outside,f.host,f.inside);
     }
-    add("]");
+    add("%s","]");
     add(",\"setup\":%d,\"wan\":%d,\"wState\":%u,\"wResult\":%u,\"wSaved\":%u,\"wAuto\":%u,\"wRSSI\":%d,"
         "\"wIP\":\"%s\",\"wName\":\"%s\",\"wShare\":%u,\"wPending\":%d,\"wScan\":%u,\"wTotal\":%u,\"wRows\":[",
         setupAP,live,info.state,info.result,info.saved,info.automatic,int(info.signal),

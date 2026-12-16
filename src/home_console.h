@@ -185,6 +185,7 @@ void tick(){
         management::homeIP=addr;management::homeMask=mask;
         httpd_uri_t routes[]={
 #if RANGE_N16R8
+            {"/fleet",HTTP_GET,fleet::api,nullptr},{"/fleet",HTTP_POST,fleet::api,nullptr},
             {"/",HTTP_GET,rootPage,nullptr},
             {"/compact",HTTP_GET,page,nullptr},{"/shell.js",HTTP_GET,shellScript,nullptr},
             {"/layout.css",HTTP_GET,stylesheet,nullptr},

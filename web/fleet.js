@@ -1,0 +1,87 @@
+// Loaded only in the full base dashboard. All API text is displayed as textContent.
+;(()=>{
+ const $=id=>document.getElementById(id),panel=$('fleetPanel');
+ if(!panel)return;
+ panel.innerHTML=`
+ <article><div class="row"><h2>Radio link</h2><span class="chip" id="medium"></span></div>
+ <p id="compareInfo"></p>
+ <div class="form"><label>Wi-Fi comparison<select id="compareTime"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="1800">30 minutes</option><option value="7200">2 hours</option></select></label>
+ <button class="primary" id="compare">Start direct Wi-Fi</button></div>
+ <p>Use USB Ethernet mode on the base. Keep home Wi-Fi on the same channel. During a comparison, the base hosts a private Wi-Fi network for connected rovers. Pings, corrections and tunnels use Wi-Fi at automatic rates. ESP-NOW returns when the timer ends.</p>
+ <a class="action" href="/#live">Live signal →</a></article>
+ <p id="fleetFeedback" role="status" aria-live="polite"></p>
+ <article><div class="row"><h2>Rovers</h2><span class="chip" id="rosterCount"></span></div>
+ <p>Every connected rover gets a copy of the same RTCM frames. Tunnel traffic shares the remaining airtime.</p>
+ <div id="roster"></div>
+ <details><summary>Add or change a rover</summary>
+ <p>Use the <a href="https://wjcloudy.github.io/espnow-rtk-link/" target="_blank" rel="noreferrer">browser installer ↗</a> with your primary pair backup. Choose the same slot here and enter the new board’s station MAC. <a href="/#tunnel">Pause IP routing</a> before saving.</p>
+ <div class="form"><label>Slot<select id="slot"><option value="2">Rover 2 · 192.168.6.1</option><option value="3">Rover 3 · 192.168.7.1</option><option value="4">Rover 4 · 192.168.8.1</option></select></label>
+ <label>Station MAC<input id="station" maxlength="17" placeholder="12 hex digits"></label>
+ <label>Home HTTPS port · optional<input id="fleetPort" type="number" min="1024" max="49151" placeholder="Off"></label></div>
+ <p>A port makes its password-protected dashboard available on your home subnet. Registration restarts the base. Renew your USB Ethernet lease afterwards.</p>
+ <div class="row"><button id="register" class="primary">Save rover</button><button id="unregister">Remove rover</button></div></details></article>
+ <article><div class="row"><h2>NTRIP caster</h2><span class="chip" id="castState"></span></div>
+ <p>For MowgliNext or another NTRIP client. First set the <a href="/rtk">base GNSS input</a> to your receiver’s baud rate. Only valid RTCM3 from the UART is served. Simulation frames stay off this stream.</p>
+ <p id="casterAddress"></p><p id="casterTraffic"></p>
+ <div class="form"><label>Mountpoint<input id="castMount" maxlength="32" value="RTCM"></label><label>User<input id="castUser" maxlength="24" value="mower" autocomplete="off"></label><label>New password<input type="password" id="castPass" minlength="10" maxlength="63" autocomplete="new-password"></label></div>
+ <p>Use a dedicated password of 10–63 printable characters without spaces. NTRIP uses plain TCP on port 2101. Only use on trusted networks. Leave TLS off in MowgliNext.</p>
+ <div class="row"><button class="primary" id="castSave">Enable and save</button><button id="castStop">Turn off</button></div><p id="castResult" role="status"></p></article>`;
+ let state,reading=false,initial=true;
+ const say=(id,text)=>$(id).textContent=text;
+ function slot(){const a=state?.peers[+$('slot').value-1];$('station').value=a&&+('0x'+a.mac)?a.mac:'';$('fleetPort').value=a?.port||''}
+ $('slot').onchange=slot;
+ function render(s){
+  state=s;
+  say('medium',s.wifi?'Wi-Fi · '+s.seconds+' s':'ESP-NOW');
+  say('compareInfo',s.wifi?s.packets+' authenticated Wi-Fi packets received.':s.wired?'Ready for an ordinary 2.4 GHz Wi-Fi comparison.':'Choose USB Ethernet in Connections on the base to free its hotspot.');
+  say('compare',s.wifi?'Return to ESP-NOW':'Start direct Wi-Fi');
+  $('compare').disabled=!s.wifi&&(!s.wired||!s.peers[0].up);
+  $('compareTime').disabled=!!s.wifi;
+  say('fleetFeedback',s.notice);
+  say('rosterCount',s.peers.filter(a=>a.up).length+' online');
+  $('roster').replaceChildren();
+  s.peers.forEach((p,i)=>{
+   if(!+('0x'+p.mac))return;
+   const wrap=document.createElement('div'),title=document.createElement('strong'),line=document.createElement('p');
+   title.textContent='Rover '+(i+1)+(i?'':' · primary')+'  /  '+(p.up?p.rssi+' dBm':'Offline');
+   const ip='192.168.'+(i?i+5:4)+'.1',local=location.hostname==='192.168.5.1';
+   line.textContent=ip+' · '+p.mac.match(/../g).join(':')+' · '+p.ack+' RTCM ACKs · '+p.lost+' drops · '+(p.route?'Tunnel on · ↑ '+p.rx+' ↓ '+p.tx:'Tunnel off');
+   wrap.append(title,line);
+   if(p.up&&p.route&&(local||p.port)){
+    const link=document.createElement('a');link.className='action';link.textContent='Open rover '+(i+1)+' ↗';link.href='https://'+(local?ip:location.hostname+':'+p.port)+'/';wrap.append(link);
+   }
+   $('roster').append(wrap);
+  });
+  say('castState',s.listening?'Listening':s.caster?'Waiting for port':'Off');
+  say('casterAddress',s.caster?'From a rover use 192.168.5.1:2101 / '+s.mount+' · user '+s.user+'. On the home LAN use the base’s Wi-Fi IP.':'Caster disabled');
+  say('casterTraffic',(s.uart?s.uart+' baud · '+s.input+' input frames':'GNSS input off')+' · '+s.clients+'/4 clients · '+s.sent+' delivered · '+s.drops+' stalled');
+  $('castStop').disabled=!s.caster;
+  if(initial){initial=false;slot();if(s.caster){$('castMount').value=s.mount;$('castUser').value=s.user}}
+ }
+ async function read(){
+  if(reading||panel.hidden)return;
+  reading=true;
+  try{const r=await fetch('/fleet',{cache:'no-store'});if(!r.ok)throw Error();render(await r.json())}
+  catch{say('fleetFeedback','Waiting for base…')}finally{reading=false}
+ }
+ async function send(body,confirmText,where='fleetFeedback'){
+  if(!confirm(confirmText))return;
+  try{
+   const r=await fetch('/fleet',{method:'POST',headers:{'X-RangePair':'1'},body});
+   if(!r.ok)throw Error(await r.text());
+   say(where,'Waiting for confirmation…');
+   if(where==='castResult')$('castPass').value='';
+   setTimeout(async()=>{await read();say(where,state?.notice||'Check base status')},1100);
+  }catch(e){say(where,e.message)}
+ }
+ $('compare').onclick=()=>send('wifi '+(state?.wifi?0:$('compareTime').value),'Change link type for connected rovers? Brief interruptions are expected.');
+ $('register').onclick=()=>{
+  const mac=$('station').value.replaceAll(':','').toLowerCase();
+  if(!/^[a-f0-9]{12}$/.test(mac)||!+('0x'+mac)||!$('fleetPort').checkValidity())return say('fleetFeedback','Check MAC and home port.');
+  send('peer '+$('slot').value+' '+mac+' '+($('fleetPort').value||0),'Register '+mac+' in slot '+$('slot').value+' and restart the base? This replaces any current assignment.');
+ };
+ $('unregister').onclick=()=>send('peer '+$('slot').value+' 000000000000 0','Remove rover '+$('slot').value+' and restart the base?');
+ $('castSave').onclick=()=>send('caster '+$('castMount').value+' '+$('castUser').value+' '+$('castPass').value,'Start the password-protected caster on the base LAN, home subnet and routed rover networks?','castResult');
+ $('castStop').onclick=()=>send('caster off','Stop all caster clients and remove the saved login?','castResult');
+ window.addEventListener('hashchange',read);setInterval(read,2200);read();
+})();

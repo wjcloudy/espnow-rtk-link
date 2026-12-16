@@ -121,7 +121,7 @@ bool begin(bool base,const uint8_t* sta){
     frames=xQueueCreate(4,sizeof(Frame));
     if(!frames)return false;
     ip4_addr_t ip,mask,gw;
-    IP4_ADDR(&ip,192,168,(base?5:4),1);
+    IP4_ADDR(&ip,192,168,(base?5:roverNet),1);
     IP4_ADDR(&mask,255,255,255,0);gw=ip; // Advertise this board as the route to the remote subnet.
     LOCK_TCPIP_CORE();
     bool added=netif_add(&lan,&ip,&mask,&gw,nullptr,init,tcpip_input)!=nullptr;
@@ -146,7 +146,7 @@ bool begin(bool base,const uint8_t* sta){
 extern "C" err_t __real_udp_sendto(udp_pcb*,pbuf*,const ip_addr_t*,uint16_t);
 extern "C" err_t __wrap_udp_sendto(udp_pcb* pcb,pbuf* p,const ip_addr_t* dest,uint16_t port){
     if(port==68&&pcb&&pcb->local_port==67&&UsbLan::leases&&p){
-        if(p->len!=p->tot_len||!usb_routes::configure(static_cast<uint8_t*>(p->payload),p->len,UsbLan::baseSide,UsbLan::resolver.load()))
+        if(p->len!=p->tot_len||!usb_routes::configure(static_cast<uint8_t*>(p->payload),p->len,UsbLan::baseSide,UsbLan::resolver.load(),roverNet,usbPeerMask.load()))
             return ERR_VAL;
     }
     return __real_udp_sendto(pcb,p,dest,port);

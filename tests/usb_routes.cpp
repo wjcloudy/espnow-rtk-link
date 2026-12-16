@@ -29,6 +29,12 @@ int main(){
             memcpy(copy,p,sizeof(copy));
             assert(!usb_routes::configure(copy,i,base));
         }
+        uint8_t extra[300];memcpy(extra,p,sizeof(extra));
+        assert(usb_routes::configure(extra,sizeof(extra),base,0,7,7));
+        if(base){
+            assert(extra[256]==32&&extra[289]==255);
+            for(int j=0;j<3;j++)assert(extra[268+j*8]==6+j);
+        }else assert(extra[263]==7);
         p[241]=255;
         assert(!usb_routes::configure(p,sizeof(p),base));
         p[0]=1;

@@ -2,6 +2,12 @@
 // task serialises radio sends with other ESP-NOW traffic.
 struct Datagram {uint16_t size;uint8_t bytes[1500];};
 struct netif air{};
+#if RANGE_N16R8
+namespace fleet {
+netif* interfaceFor(uint8_t net);
+
+}
+#endif
 QueueHandle_t ipQueue=nullptr;
 #include "ip_fragments.h"
 IpFragments assembling{};
@@ -32,7 +38,7 @@ err_t queueDatagram(netif*,pbuf* p,const ip4_addr_t*){
     // Browsing on the USB host must not starve the management connection.
     if(pbuf_copy_partial(p,d->bytes,d->size,0)!=d->size||
        (buffers::expanded&&d->bytes[master?19:15]!=1&&uxQueueSpacesAvailable(ipQueue)<=4)||
-       (master&&!fromLan(d->bytes+16,4))||(!master&&!fromLan(d->bytes+12,4))||
+       (master&&!fromLan(d->bytes+16,4))||(!master&&!fromLan(d->bytes+12,roverNet))||
        (!shared&&!fromLan(d->bytes+(master?12:16),5))||!xQueueSend(ipQueue,&d,0)){
         free(d);ipDrops++;return ERR_RTE;
     }
@@ -53,6 +59,9 @@ void disableTunnel(){
     LOCK_TCPIP_CORE();
     if(netif_default==&air)netif_set_default(oldDefault);
     if(master&&shared){portRules(false);ip_napt_enable_netif(&air,0);}
+#if RANGE_N16R8
+    if(master)fleet::routes(false);
+#endif
     netif_set_down(&air);netif_remove(&air);
     UNLOCK_TCPIP_CORE();
     echoClient.stop();echoService.end();echoUDP.stop();
@@ -77,6 +86,9 @@ bool enableTunnel(bool routeInternet){
             LOCK_TCPIP_CORE();
             if(master){if(!routeInternet)portRules(false);ip_napt_enable_netif(&air,routeInternet?1:0);}
             else netif_set_default(routeInternet?&air:oldDefault);
+#if RANGE_N16R8
+            if(master)fleet::nat(routeInternet);
+#endif
             shared=routeInternet;
             UNLOCK_TCPIP_CORE();
         }
@@ -109,9 +121,12 @@ bool enableTunnel(bool routeInternet){
     LOCK_TCPIP_CORE();
     if(shared&&!master)netif_set_default(&air);
     if(shared&&master)ip_napt_enable_netif(&air,1);
+#if RANGE_N16R8
+    if(master)fleet::routes(true);
+#endif
     UNLOCK_TCPIP_CORE();
     echoService.begin();echoService.setNoDelay(true);
-    if(!echoUDP.begin(master?masterIP:IPAddress(192,168,4,1),5090))logLineUSB("ERROR UDP echo bind");
+    if(!echoUDP.begin(master?masterIP:IPAddress(192,168,roverNet,1),5090))logLineUSB("ERROR UDP echo bind");
     ipRx=ipTx=ipDrops=0;leaseExpiry=millis()+15000;
     logLineUSB("TUNNEL active");message("Encrypted IPv4 tunnel active");
     return true;
@@ -123,7 +138,10 @@ void acceptIP(const Event &e){
     if(result==IpFragments::Invalid){ipDrops++;return;}
     if(result!=IpFragments::Complete)return;
     uint8_t* b=assembling.bytes;
-    if((master&&!fromLan(b+12,4))||(!master&&!fromLan(b+16,4))||
+#if RANGE_N16R8
+    if(master&&fleet::mask&&b[16]==192&&b[17]==168&&b[18]>=6&&b[18]<=8){ipDrops++;return;}
+#endif
+    if((master&&!fromLan(b+12,4))||(!master&&!fromLan(b+16,roverNet))||
        (!shared&&!fromLan(b+(master?16:12),5))){ipDrops++;return;}
     // A packet going to an associated Wi-Fi client still needs room for
     // the Ethernet header added by etharp_output after IP forwarding.
@@ -156,13 +174,17 @@ bool sendEchoDatagram(uint16_t from,uint32_t target,uint16_t port,const uint8_t 
     LOCK_TCPIP_CORE();
     if(tunnelActive&&netif_is_up(&air)){
         ip_addr_t src{},dst{};
-        IP_ADDR4(&src,192,168,(master?5:4),1);
+        IP_ADDR4(&src,192,168,(master?5:roverNet),1);
         ip_addr_set_ip4_u32(&dst,target);
         udp_pcb* pcb=udp_new_ip_type(IPADDR_TYPE_V4);
         pbuf* p=pbuf_alloc(PBUF_TRANSPORT,count,PBUF_RAM);
         if(p&&pcb&&pbuf_take(p,bytes,count)==ERR_OK){
             pcb->local_port=from;
-            result=udp_sendto_if_src(pcb,p,&dst,port,&air,&src);
+            netif* via=&air;
+#if RANGE_N16R8
+            if(master)via=fleet::interfaceFor((ntohl(target)>>8)&255);
+#endif
+            if(via)result=udp_sendto_if_src(pcb,p,&dst,port,via,&src);
         }else result=ERR_MEM;
         if(p)pbuf_free(p);
         if(pcb)udp_remove(pcb);
@@ -170,12 +192,18 @@ bool sendEchoDatagram(uint16_t from,uint32_t target,uint16_t port,const uint8_t 
     UNLOCK_TCPIP_CORE();
     return result==ERR_OK;
 }
+bool echoAllowed(IPAddress addr){
+#if RANGE_N16R8
+    if(master)return fieldNet(ntohl(uint32_t(addr))>>8);
+#endif
+    return addr[0]==192&&addr[1]==168&&addr[2]==(master?4:5);
+}
 void echoTick(){
     if(!echoClient||!echoClient.connected()){
         echoClient=echoService.accept();
         if(echoClient){
             IPAddress addr=echoClient.remoteIP();
-            if(addr[0]!=192||addr[1]!=168||addr[2]!=(master?4:5))echoClient.stop();
+            if(!echoAllowed(addr))echoClient.stop();
             else echoClient.setNoDelay(true);
         }
     }
@@ -190,7 +218,7 @@ void echoTick(){
     if(echoUDP.parsePacket()){
         auto addr=echoUDP.remoteIP();auto port=echoUDP.remotePort();
         int n=echoUDP.read(data,sizeof(data));
-        if(n>0&&addr[0]==192&&addr[1]==168&&addr[2]==(master?4:5)){
+        if(n>0&&echoAllowed(addr)){
             if(!sendEchoDatagram(5090,uint32_t(addr),port,data,n))ipDrops++;
         }
     }
@@ -287,7 +315,13 @@ void tunnelControl(const Header& h,uint32_t dns=0){
             }
         }else if(pausedRoute){pausedRoute=false;publishRoute();}
 #endif
-        if(h.seq==0){disableTunnel();requestTunnel=wantTunnel=false;}
+        if(h.seq==0){
+#if RANGE_N16R8
+            if(!fleet::hasLease()||pausedRoute||!savedRoute)
+#endif
+            disableTunnel();
+            wantTunnel=requestTunnel=false;
+        }
         else if(h.seq==1&&!enableTunnel(uplink&&WiFi.status()==WL_CONNECTED))return;
         leaseExpiry=millis()+15000;
         if(shared){
@@ -324,11 +358,20 @@ void tunnelTick(){
         if(tunnelActive&&wantTunnel)requestTunnel=false;
     }
     if(!tunnelActive)return;
-    if(due(leaseExpiry)){
+    if(due(leaseExpiry)
+#if RANGE_N16R8
+       &&!(master&&fleet::hasLease())
+#endif
+    ){
         disableTunnel();wantTunnel=requestTunnel=false;return;
     }
     if(master&&shared!=uplink)enableTunnel(uplink);
     if(master&&shared)portRules(true);
     echoTick();
-    if(ipAllowed())sendIP();
+    if(ipAllowed()){
+#if RANGE_N16R8
+        if(master&&fleet::mask){fleet::sendNext();return;}
+#endif
+        sendIP();
+    }
 }

@@ -134,7 +134,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":628,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":629,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
@@ -150,8 +150,8 @@ esp_err_t getState(httpd_req_t *r){
     }
 #if RANGE_N16R8
     uint32_t net=r?ntohl(management::socketIP(httpd_req_to_sockfd(r),true))>>8:0;
-    n+=snprintf(json+n,5400-n,"],\"routeFlags\":%u,\"viaPeer\":%u",routeFlags.load(),
-        unsigned(r&&(master?net==0xc0a804u:net!=0xc0a804u)));
+    n+=snprintf(json+n,5400-n,"],\"routeFlags\":%u,\"subnet\":%u,\"wifiLink\":%u,\"viaPeer\":%u",routeFlags.load(),unsigned(roverNet),unsigned(fleet::wifi.load()),
+        unsigned(r&&(master?fieldNet(net):net!=(0xc0a800u+roverNet))));
     if(master){
         n+=snprintf(json+n,5400-n,",\"isBase\":1,\"roverRev\":%u,\"forward\":%u,\"roverWalk\":%u}",
           unsigned(roverStatus.revision),dashboardPort,unsigned(roverStatus.walking));
@@ -218,6 +218,10 @@ bool queueJob(const char* body){
        (j.op==2 && (j.a<1||j.a>60||j.b<1||j.b>230))||
        (j.op==7 && ((j.a!=0&&j.a!=1)||(j.b!=0&&j.b!=1))))
         return false;
+#if RANGE_N16R8
+    if(roverNet>4&&(j.op==1||j.op==2||j.op==9||j.op==10||j.op==13))return false;
+    if(fleet::wifi&&(j.op==1||j.op==9||j.op==10))return false;
+#endif
     bool pause=false;
 #if RANGE_N16R8
     pause=!master&&j.op==9&&j.a!=CHANNEL;
@@ -261,6 +265,12 @@ bool setHotspot(bool on,bool save){
     if(usbLan){message("USB Ethernet active. Use lan wifi on the console.");return false;}
     if(on!=hotspot){
         if(on){
+#if RANGE_N16R8
+            if(roverNet!=4){
+                IPAddress ip(192,168,roverNet,1);
+                if(!WiFi.enableAP(true)||!WiFi.softAPConfig(ip,ip,IPAddress(255,255,255,0)))return false;
+            }
+#endif
             if(!WiFi.softAP(SSID,accessConfig.wifi,CHANNEL,0,3,false,WIFI_AUTH_WPA2_PSK) ||
                esp_wifi_set_protocol(WIFI_IF_AP,BGN)!=ESP_OK || !startHttp()){
                 management::stop(&server);

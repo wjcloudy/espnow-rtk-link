@@ -34,6 +34,16 @@ export async function createPair(target,MASTER,ROVER){
   dashKey:await pem(tls.privateKey),dashAuth:'Basic '+btoa('admin:'+password),
   updateKey:'00'.repeat(65)});
 }
+export async function createRover(primary,mac,slot){
+ checkPair(primary);
+ if(primary.target!=='s3-n16r8'||primary.slot||/^RangePair-R[234]-/.test(primary.SSID)||![2,3,4].includes(slot)||mac===primary.ROVER||!/^[0-9a-f]{64}$/.test(primary.authKey))throw Error('Use the primary N16R8 backup and a different rover.');
+ const p=await createPair(primary.target,primary.MASTER,mac);
+ const key=await crypto.subtle.importKey('raw',unhex(primary.authKey),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const derive=async label=>hex(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes('RangePair/'+label+'/'+slot+'/'+mac.replaceAll(':','')))));
+ p.slot=slot;p.SSID='RangePair-R'+slot+'-'+mac.replaceAll(':','').slice(-4).toUpperCase();
+ p.LMK=(await derive('lmk')).slice(0,32);p.authKey=await derive('auth');
+ return checkPair(p);
+}
 export async function assemble(pair,meta,original,legacy=false){
  checkPair(pair);
  if(pair.target!==meta.target||await sha(original)!==meta.sha256)throw Error('Incorrect or damaged firmware template.');

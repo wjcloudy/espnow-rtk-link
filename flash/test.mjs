@@ -1,4 +1,4 @@
-import {createPair,assemble} from './core.js';
+import {createPair,createRover,assemble} from './core.js';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {X509Certificate,createHmac} from 'node:crypto';
@@ -10,6 +10,19 @@ for(const file of fs.readdirSync(folder).filter(f=>f.endsWith('.json')&&f!=='ind
  const cert=new X509Certificate(pair.dashCert);
  assert(cert.checkIP('192.168.4.1')&&cert.checkIP('192.168.5.1')&&cert.verify(cert.publicKey));
  const raw=fs.readFileSync(folder+'/'+meta.target+'.template.bin');
+ if(meta.target==='s3-n16r8'){
+  for(const slot of [2,3,4]){
+   const mac='02:00:00:00:51:0'+(slot+1);
+   const a=await createRover(pair,mac,slot);
+   assert.equal(a.MASTER,pair.MASTER);assert.notEqual(a.authKey,pair.authKey);
+   const derive=label=>createHmac('sha256',Buffer.from(pair.authKey,'hex')).update('RangePair/'+label+'/'+slot+'/'+mac.replaceAll(':','')).digest('hex');
+   assert.equal(a.authKey,derive('auth'));assert.equal(a.LMK,derive('lmk').slice(0,32));
+   const image=await assemble(a,meta,raw);
+   assert(Buffer.from(image.factory).includes(Buffer.from('RangePair-R'+slot+'-')));
+   await assert.rejects(createRover(a,pair.ROVER,2));
+  }
+  await assert.rejects(createRover(pair,pair.ROVER,2));
+ }
  const {factory,update}=await assemble(pair,meta,raw);
  assert(update.length-108<=(meta.target==='s3-n16r8'?0x640000:0x140000));
  assert(!pair.signing);

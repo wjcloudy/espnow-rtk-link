@@ -1,6 +1,6 @@
 <h1 align="center">RangePair · RTK corrections and TCP/IP over ESP-NOW</h1>
 
-<p align="center">Two ESP32 boards carry RTK corrections and a bidirectional TCP/IP tunnel over a single ESP-NOW radio link.</p>
+<p align="center">An ESP32 base sends RTK corrections and routes TCP/IP to field equipment over ESP-NOW. The S3 N16R8 build supports up to four rovers and an optional NTRIP caster.</p>
 
 <p align="center">
   <a href="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/ci.yml"><img src="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/ci.yml/badge.svg?branch=main" alt="Firmware and dashboard builds"></a>
@@ -115,7 +115,47 @@ The switcher shows **Unavailable** when the required path is missing. The base h
 
 ### Multiple rovers
 
-RangePair currently pairs **one base and one rover**. ESP-NOW supports [several peers](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/network/esp_now.html), but copying the same configuration onto another board will not add a rover. Supporting several encrypted correction receivers would require per-peer scheduling and acknowledgements. Independent IP tunnels would also require separate networks, forwarding rules and traffic queues for each rover.
+The S3 N16R8 build from v6.29 supports **one base and up to four rovers** with PSRAM. Keep the original pair as the base and primary rover. The smaller profiles still use one pair.
+
+~~~text
+Fixed GNSS → base UART → CRC-checked RTCM3
+                          ├─ optional NTRIP caster → MowgliNext
+                          └─ shared radio channel
+                               ├─ RTCM →  + IP ↔  Rover 1   192.168.4.1
+Base LAN 192.168.5.1           ├─ RTCM →  + IP ↔  Rover 2   192.168.6.1
+Home Wi-Fi ↔ base NAT          ├─ RTCM →  + IP ↔  Rover 3   192.168.7.1
+                               └─ RTCM →  + IP ↔  Rover 4   192.168.8.1
+~~~
+
+**Add a receiver**
+
+1. Upgrade the original N16R8 pair together. Keep its private JSON. Leave encryption on. On the base, select **Rovers & caster**. Use the direct base dashboard for changes.
+2. In the matching browser installer, open **Set up your pair → Add a rover**. Select the original private backup, choose slot 2, 3 or 4, and connect only the new board's USB-to-serial port. The installer identifies its station MAC, derives independent radio keys locally, and generates a separate dashboard identity. Save the new JSON. Install on that rover only.
+3. In **IP routing** pause the tunnel. In **Rovers & caster → Add or change a rover** select the same slot and enter its station MAC. Optionally set a unique home HTTPS port. This exposes the new rover login to the home subnet when sharing is active. Set a private dashboard password on that rover before enabling forwarding. Saving restarts the base. Renew the USB Ethernet lease to get the extra subnet routes.
+4. Check online status, RSSI, acknowledgements and drop counters for each rover. Choose **IP routing → On → Save on base**. Each rover network serves its own DHCP leases. Avoid overlaps with the home LAN. Field networks use 192.168.4.0/24 through 192.168.8.0/24. Wi-Fi comparison reserves 192.168.253.0/24.
+5. Configure the common UART rates on the base. Choose the GPS output and pin mapping locally at each rover. Check an actual correction count at each receiver before relying on the link. Turn off the tunnel to test RTCM alone.
+
+The base sends one encrypted unicast copy per receiver. All rovers follow the base radio settings and global routing preference. Each has separate IP reassembly, send queues and correction deadlines. The scheduler rotates between active peers, gives corrections priority and discards correction frames older than 1.5 seconds. The configured IP limit is shared. A weak peer consumes airtime even with separate queues. More rovers reduce the available IP throughput, particularly at LR250. Under **Base Wi-Fi**, forward TCP or UDP to a registered rover device using its full IP, such as 192.168.6.20 for rover 2. Remove its rules before replacing or deleting that rover. The primary pair retains radio negotiation, remote control and coordinated OTA. Additional rovers have independent dashboard forwarding and use their own local update file or USB. The paired phone and Windows apps still target the primary pair. Use a browser for fleet settings. Removing a slot revokes that board's access. Factory reset of the base clears its roster.
+
+### MowgliNext NTRIP caster
+
+Select **Link & corrections** and set the input baud for the fixed receiver wired to base RX (default GPIO16, shared ground). Configure the receiver to produce RTCM3 with station position and observations. Then open **Rovers & caster**, set a mountpoint and a dedicated username and password, and choose **Enable and save**. The caster starts disabled. It distributes valid UART frames to up to four simultaneous clients. It excludes simulation packets and requires no external caster.
+
+| MowgliNext NTRIP setting | Value |
+| --- | --- |
+| Server on a rover LAN | 192.168.5.1 with IP routing on |
+| Server on the home network | Base's home Wi-Fi address |
+| Port and transport | TCP 2101, TLS off |
+| Mountpoint | RTCM by default, case sensitive |
+| Credentials | Dedicated caster username and password |
+
+NTRIP v1 and v2 clients can request the source table at `/`. The stream requires Basic authentication. Use trusted LANs only. NTRIP Basic sends reusable credentials over plain TCP. Do not forward this service from the internet. A stalled client is disconnected to protect radio delivery. The rover's local raw TCP server on 2101 is a separate service. Use either NTRIP injection or direct rover serial injection for each GNSS receiver. Using both for the same receiver duplicates the corrections and consumes additional bandwidth.
+
+### Compare ordinary Wi-Fi with ESP-NOW
+
+On the base select **USB Ethernet** as the LAN mode so its access point is free. Keep the primary rover connected and the other rovers nearby. Open **Rovers & caster → Radio link**, choose 1, 5, 30 or 120 minutes and start the comparison. The base sets up a private WPA2 access point. Connected rovers join it as stations. Pings, RTCM and IP use authenticated UDP over normal 2.4 GHz Wi-Fi with automatic rate selection. This is a direct test independent of the distance to the home router. The base can stay connected to home Wi-Fi on the same channel. The rover can still offer a phone hotspot or USB Ethernet.
+
+Start a fresh range walk for each mode. Use the same path, channel, power, antenna orientation, ping interval and traffic load. Compare successful round trips and the point where corrections stop. Wi-Fi uses associated-station RSSI, which is sampled differently from ESP-NOW packet RSSI. The comparison can interrupt connections during association. Choose **Return to ESP-NOW** early or let the timer expire. A reboot restores ESP-NOW. A rover out of range when you stop early will return on its own timer. Finish the comparison before updating firmware. From the base USB console use `fleet`, `compare 300` or `compare 0`.
 
 ## S3 base dashboard on home Wi-Fi
 

@@ -136,6 +136,11 @@ void resolveChannel(){
     restoreValue(first);recoverAt=millis()+3500;
 }
 void switchPair(uint8_t target,bool simulateLost=false){
+#if RANGE_N16R8
+    if(fleet::wifi||(target==ENC_OFF&&fleet::mask)){
+        logLineUSB("Stop Wi-Fi comparison or remove additional encrypted rovers first");return;
+    }
+#endif
     bool security=isSecurity(target);
     if(stationBusy()||!targetValid(target)||trial||alternate||(!security&&WiFi.status()==WL_CONNECTED)){
         logLineUSB("ERROR link unavailable or busy");return;
