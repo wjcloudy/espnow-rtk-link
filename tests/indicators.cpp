@@ -1,8 +1,12 @@
 #include <cassert>
 #include <string>
 #include "../src/indicators.h"
+#define CONFIG_IDF_TARGET_ESP32S3 1
+#include "../src/pins.h"
 using namespace indicator;
 int main(){
+    assert(boardPreset({16,17,2},48)&&boardPreset({16,17,2},38)&&boardPreset({16,17,2},0));
+    assert(!boardPreset({4,5,2},48)&&!boardPreset({16,17,2},17)&&!boardPreset({16,17,2},304));
     Gga g;
     auto feed=[&](std::string s,uint32_t now,bool corrupt=false){
         unsigned crc=0;

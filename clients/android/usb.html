@@ -1,7 +1,7 @@
 <article><div class="row"><h2>Connection check</h2><small id="probeAge"></small></div>
 <div aria-live="polite" id="endpoints">
 <div><strong>Rover</strong><small>192.168.4.1:443</small><span id="roverIP">Authenticated HTTPS</span></div>
-<div><strong>Master</strong><small>192.168.5.1:5090</small><span id="masterIP">Remote echo · TCP</span></div>
+<div><strong>Base</strong><small>192.168.5.1:5090</small><span id="masterIP">Remote echo · TCP</span></div>
 </div>
 <button id="checkIPs" class="wide" disabled>Check both IPs</button></article>
 <article><div class="row"><h2>Throughput</h2><small>5 s · 480 B</small></div>
@@ -9,7 +9,7 @@
 <p class="mint" id="echoNote"></p></article>
 <article><h2>Update over Wi-Fi</h2>
 <p>Join the rover hotspot. The rover can update the base over ESP-NOW.</p>
-<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over ESP-NOW</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.14</button></div>
+<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over ESP-NOW</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.15</button></div>
 <button class="wide" id="updateFile" disabled>Choose a private .rpu file</button>
 <progress id="radioPct" value="0" max="100" style="width:100%;accent-color:var(--mint)" hidden></progress>
 <p id="otaNote" role="status"></p>
@@ -45,22 +45,22 @@
    const needsMaster=+el('updateTarget').value!==2;
    const reason=!online?'Connect to the rover hotspot.':r.fw!==6?'Update both boards over USB first.':
      r.tunnel||r.busy||r.pending||r.logging||window.gpsBusy?'Stop tunnel, walks and tests before updating.':
-     needsMaster&&(!r.enc||r.age>5000)?'Master update requires a recent encrypted reply.':'';
+     needsMaster&&(!r.enc||r.age>5000)?'Base update requires a recent encrypted reply.':'';
    const bundle=!(r.rev>=610)||needsMaster&&r.baseRev>0&&r.baseRev<610?
     'For v6.9 or earlier, choose a transition .rpu from GitHub updates or use USB.':
     needsMaster&&!r.baseRev?'Base version unknown. Check it by USB. Use a compatible .rpu file or update over USB.':
-    r.rev>614||needsMaster&&r.baseRev>614?'A board is newer than this app. Choose a current .rpu file.':'';
+    r.rev>615||needsMaster&&r.baseRev>615?'A board is newer than this app. Choose a current .rpu file.':'';
    el('updateFile').disabled=!can||active||!!reason||!!r.bootPending;
    el('otaStart').disabled=other||el('updateFile').disabled||!!bundle;
-   const labels=['Ready','Uploading','Relaying to master','Waiting for master to reboot','Installing rover','Rover restarting','Master verified after reboot','Transfer failed. Check the link and retry.','Receiving from base'];
+   const labels=['Ready','Uploading','Relaying to base','Waiting for base to reboot','Installing rover','Rover restarting','Master verified after reboot','Transfer failed. Check the link and retry.','Receiving from base'];
    el('radioPct').hidden=!active&&!task.busy;
    el('radioPct').value=Number(active?r.pct:task.pct)||0;
    el('otaNote').textContent=active?(labels[r.ota]+' · '+r.pct+'%'):reason||bundle||((r.ota===6||r.ota===7)&&!task.busy?labels[r.ota]:el('echoNote').textContent?'':task.note||'Ready');
  },500)
 })();
 </script></article>
-<article><div class="row"><h2>Update by USB</h2><small class="mint">WROOM v6.14</small></div>
-<p>Connect the master or rover to this phone with a USB data cable. Update one board at a time. No Wi-Fi or internet needed.</p>
+<article><div class="row"><h2>Update by USB</h2><small class="mint">WROOM v6.15</small></div>
+<p>Connect one paired WROOM board through its CP210x USB port. For S3 or C3 boards, use the browser installer with the matching target.</p>
 <button id="usbFlash" class="primary wide">Identify and flash board</button>
 <progress id="usbPct" value="0" max="100" style="width:100%;margin-top:12px;accent-color:var(--mint)" hidden></progress>
 <p id="usbState" role="status">The app checks the board address before asking you to flash.</p>

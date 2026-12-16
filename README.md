@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.14.1">v6.14 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.15.0">v6.15 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** ESP32 reads RTCM3 corrections from a fixed GNSS receiver and sends them over ESP-NOW to the **rover** ESP32. The rover delivers the corrections to a mobile GNSS receiver over serial, or to a local TCP client on port 2101.
 
@@ -18,13 +18,49 @@ The **TCP/IP tunnel** shares the same ESP-NOW link, with priority given to RTK c
 - **Monitor the rover from the base.** Connect a laptop to the base hotspot (`RangePair-Base`) and open the [rover’s web dashboard](https://192.168.4.1/) over ESP-NOW.
 - **Give the rover internet access.** Connect the base to a [Wi-Fi network with internet access](#configure-the-base-from-either-end). The rover and devices on its hotspot can then reach the internet through the base.
 
-![RTK diagram showing the base and rover, radio path, UARTs, Wi-Fi uplink and tunnel](docs/screens/link.png)
+![Connection diagram with the base on the left, rover on the right, RTCM flowing to the rover and a two-way IP tunnel](docs/connections.svg)
 
-**Updating to v6.14?** [Check both board versions first](#choose-the-right-update-path). Upgrade both for remote status LED controls. If an older base does not report its revision to Android, check it over USB and use the appropriate update file. The bundled installer stays disabled for unverified targets.
+[Choose a connection](#choose-a-connection) · [Board presets](#board-presets) · [View the live diagram](#run-corrections-and-ip-traffic-together)
+
+**Updating to v6.15?** [Check both board versions first](#choose-the-right-update-path). Upgrade both to use the board presets. If an older base does not report its revision to Android, check it over USB and use the appropriate update file. The bundled installer stays disabled for unverified targets.
 
 **Start with the browser installer** for a new pair. The rover hosts its own dashboard, so no app or home Wi-Fi is required. Public Android and Windows downloads are demos. [Private app builds](#configuration-apps) use your pair’s credentials.
 
 [Setup wizard](#check-the-link-and-choose-a-task) · [Dashboard pages](#web-dashboard) · [Offline maps](#map-a-walk-offline-on-android) · [Receiver wiring](#connect-the-receivers) · [S3 USB modes](#s3-usb-modes-and-flashing) · [Recovery](#reset-and-recovery) · [Bench checks](#bench-checks)
+
+## Choose a connection
+
+For a first radio test, power both paired boards and connect to the **rover hotspot**. Use the hotspot name, password and dashboard login supplied when you provisioned the pair. Open [the rover dashboard](https://192.168.4.1/) and check for confirmed replies. A GNSS receiver, router and tunnel are all optional for this check.
+
+### At the base
+
+| Connect using | Why use it | What it needs |
+| --- | --- | --- |
+| USB serial | Run the Windows app, inspect radio statistics, configure either board or flash the base | A data cable and the base COM port. Console at 115200 baud. Use the UART bridge for flashing. |
+| `RangePair-Base` hotspot | Access the rover's HTTPS dashboard from a laptop at the fixed end | Start the encrypted tunnel with the rover dashboard or base USB first. In Wi-Fi mode the base starts this hotspot for the tunnel. Join it with the pair hotspot password and browse to **192.168.4.1**, across the link. |
+| Native USB Ethernet on S3 | Give the base laptop a wired route to the rover | Select Ethernet on the base and use the native USB port with an NCM-capable host. Check for a 192.168.5.x lease. Start the tunnel for remote access. |
+| Base joins a router | Give devices at the rover outbound IPv4 access to home services or the internet | Configure [Base Wi-Fi](#configure-the-base-from-either-end) with the tunnel off, then start it. Requires a compatible 2.4 GHz network on the pair's channel and an upstream route. Works with either local interface. |
+| Receiver UART | Read corrections at their source | Fixed receiver TX to base RX. Enable RTCM3 output and select the matching **Base RX** speed. Add the return wire for receiver commands. |
+
+The base address **192.168.5.1** is the local gateway. Its [recovery page](https://192.168.5.1/) runs only in [setup mode](#reset-and-recovery), which uses the same hotspot name. The full dashboard lives on the rover. Joining a home router provides outbound sharing through NAT. A laptop on the home LAN does not automatically get a route back to the rover.
+
+### At the rover
+
+| Connect using | Why use it | What it needs |
+| --- | --- | --- |
+| Rover hotspot | Manage both boards, use Android GPS mapping or read local corrections | Stay connected even when the phone reports no internet. Use HTTPS at **192.168.4.1**. No tunnel required for local control. |
+| Native USB Ethernet on S3 | Give a rover computer a wired dashboard, RTCM and IP connection | Native USB cable, NCM support and Ethernet selected on the rover. Check for a 192.168.4.x lease. The local hotspot is replaced. |
+| USB serial | Run a local console, flash the board or use Android without Wi-Fi | Android USB control requires the rover's CP210x bridge and a USB host cable. Other bridges such as CH343 and S3 native CDC can use a compatible PC serial terminal. IP tests require a network connection. |
+| Receiver UART | Inject corrections directly into the mobile receiver | Rover TX to receiver RX at **Rover TX** speed. Add receiver TX to rover RX for replies, GGA fix and satellite status. Match each receiver separately. |
+| Raw TCP port 2101 | Let software read RTCM without a serial cable | Enable the correction link and connect one local 192.168.4.x client to `192.168.4.1:2101`. The stream is read-only. Choose **TCP only** to silence GPS serial output. |
+| USB ↔ GPS with RTCM | Exchange host commands and GPS replies while injecting corrections | Enable both receiver wires, corrections and the [temporary bridge](#rover-destinations). Use native CDC on S3. The serial console pauses, so keep Wi-Fi or Ethernet for control. |
+
+### Which features can run together?
+
+- **RTCM only** uses the encrypted ESP-NOW link and the receiver wires. You can switch the IP tunnel off independently.
+- **RTCM and IP** share one radio. In **Link → Setup**, save the receiver speeds and start the tunnel. Corrections get priority. The tunnel needs encryption and a rover hotspot or USB Ethernet. It can run without a router.
+- **Mixed connections** work per end. For example, a laptop can join the base hotspot while a rover computer uses S3 USB Ethernet. Each board offers one local network at a time. USB serial stays available alongside either choice.
+- **Test one hop at a time.** From the rover network, check HTTPS on 192.168.4.1, then TCP or UDP echo on 192.168.5.1 port 5090 with the tunnel running. Finally test a known LAN service by IP. Use separate hosts or check [host routes](#s3-usb-modes-and-flashing) if another connection takes priority.
 
 ## Guided setup
 
@@ -46,6 +82,8 @@ On an installed pair, open [Setup wizard](https://192.168.4.1/#setup) from the d
 - **Review** — check the live rate, channel and encryption, then open the chosen tool. For simultaneous operation choose **Set up both**.
 
 ### Run corrections and IP traffic together
+
+![Live diagram showing the base and rover, UARTs, Wi-Fi uplink and tunnel](docs/screens/link.png)
 
 1. Choose **Link → Setup** on Android or [RTK + IP tunnel](https://192.168.4.1/rtk#rtk) in the rover dashboard. From Windows open **Tunnel + OTA → RTK + IP tunnel**.
 2. Set **Base RX** and **Rover TX** to their receivers’ serial speeds. Choose **Save on both boards**. Open **Rover output** for TCP-only delivery or USB injection on the rover.
@@ -125,6 +163,25 @@ Starting with v6.10, updates use HMAC-SHA256 with the existing pair secret. Ther
 
 To use a tagged installer offline, extract `RangePair-installer.zip`, open a terminal in the folder containing `index.html` and run `python -m http.server 8000 --bind 127.0.0.1`. Open [localhost](http://localhost:8000/) in Chrome or Edge. Use **Download update** and the rover’s file picker for wireless updates. The JavaScript and all four hardware templates are included.
 
+## Board presets
+
+First select the [correct flash target](#choose-a-platformio-target) for the chip and memory. The wiring preset is a separate, reversible setting. It does not change the firmware target, USB mode, network credentials, receiver baud rates or LED brightness.
+
+1. With v6.15 on both ends and ESP-NOW encryption enabled, stop USB injection and turn corrections off under **Link → Setup**. Leave both boards powered and in range.
+2. Open **Hardware → Pins & USB** in the browser, **Menu → Pins & USB** on Android or **Tunnel + OTA → RTK + IP tunnel → GPS receiver & pins** on Windows.
+3. Choose the **base** or **rover**. Only presets for that board family appear. Check the GPIO preview, choose **Apply preset** and confirm. Repeat for the other board if needed. Select **Custom pins** for different wiring.
+4. Use **Status LEDs → Test saved LEDs** to check the pixel and indicator. Power off before changing wires. Restore the receiver speeds in **Link → Setup** afterwards.
+
+| Preset | GPS RX | GPS TX | Single LED | Addressable RGB |
+| --- | ---: | ---: | ---: | --- |
+| WROOM-32U | 16 | 17 | 2 | Disabled |
+| DUBEUYEW S3 N16R8 | 16 | 17 | 2 | GPIO 48 |
+| S3 DevKitC v1.1 | 16 | 17 | 2 | GPIO 38 |
+| S3 without a pixel | 16 | 17 | 2 | Disabled |
+| C3 DevKitM | 4 | 5 | 2 | Disabled |
+
+The numbers are ESP GPIOs. The single LED flashes on confirmed pings. An external LED is optional. The S3 pixel presets select GRB and signal strength. If the physical revision differs, verify the data pin before applying. Saved custom wiring survives an update. If the new pixel pin already drives PWM, move PWM first. If RGB occupies GPIO 2, disable the pixel before applying a preset.
+
 ## GPS receiver and pin assignments
 
 Select **GPS receiver** in the web menu or **Menu → GPS receiver** on Android. On Windows open **Tunnel + OTA → RTK + IP tunnel → GPS receiver & pins**. Choose base or rover, receiver model and current baud. Check the command preview and destination, then choose **Review and send**. **Pins & USB** controls GPS RX, GPS TX and the PWM LED separately on each board. Disable corrections before editing pins. Physical BOOT, serial console, USB and memory pins are reserved. Use the available pins for the selected module and avoid other attached hardware.
@@ -159,6 +216,8 @@ For GPS modes, enable serial in **Link → Setup** and wire receiver TX to the s
 
 ## Configuration apps
 
+Android uses the dashboard's light and dark themes. Use the sun or moon in the header to switch. Phones have bottom tabs and a grouped **Menu**. Wider screens show the full navigation on the left. **Menu → Display → Keep screen on** is useful for a walk.
+
 * [Android source](clients/android) includes USB and hotspot control, offline maps, GPS walks, two-point image alignment, signal heatmaps and the firmware installer.
 * [Windows source](clients/desktop) includes the USB console, range and speed tests, live RTK status, Wi-Fi settings and the rover updater.
 * [Download CI previews](https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/apps.yml?query=branch%3Amain) from **Artifacts** on a successful run. Sign in to GitHub and choose **RangePair-Android-demo** or **RangePair-Windows-demo**. Extract the ZIP before installing the APK or running the EXE. Artifacts expire after 14 days.
@@ -173,7 +232,7 @@ The source build tools create a new identity when you run `tools/provision.py`. 
 
 1. Open **Map → Layers**. Use the blank GPS plot, **Import MBTiles** for an offline tile pack, or **Add image** for a local overhead image. The public build has no preset location or bundled map.
 2. For an image, choose point A and tap the matching landmark on the image. Stand there, select **Use GPS for A**, wait for a fresh fix and choose **Set point A**. Repeat for B at a widely separated landmark. Choose **Save alignment**. You can also enter coordinates manually.
-3. Before recording, stand beside the base and choose **Set master → Use phone GPS → Save master**. The app can also use a point on the map or one of the alignment anchors. The master position is locked during a walk.
+3. Before recording, stand beside the base and choose **Set base → Use phone GPS → Save base**. The app can also use a point on the map or one of the alignment anchors. The base position is locked during a walk.
 4. Connect the rover, grant precise location access and select **Start GPS walk**. Wait for a fix before moving. Distance is horizontal separation from the saved master position. Tap a sample to see its recorded signal and distance.
 5. In **Layers**, choose **Signal dots**, **Heat + dots** or **Heat only**. The heat layer estimates values from nearby samples within the chosen radius. Gaps beyond that radius stay blank. Open **Walks → Export GPS CSV** to save the data.
 
@@ -273,7 +332,7 @@ Open the rover hotspot dashboard at [192.168.4.1/rtk](https://192.168.4.1/rtk), 
 Choose a destination under **Rover output** and select **Apply output**.
 
 * **GPS serial + TCP** sends validated frames to the configured rover TX pin. This is the default destination.
-* **TCP only** suppresses GPS output. A single read-only raw TCP client can connect to 192.168.4.1 port 2101 on the local rover hotspot in any enabled mode. No NTRIP or internet connection is needed. A slow client may be disconnected.
+* **TCP only** suppresses GPS output. A single read-only raw TCP client can connect to 192.168.4.1 port 2101 on the local rover hotspot or S3 USB Ethernet in any enabled mode. No NTRIP or internet connection is needed. A slow client may be disconnected.
 * **USB ↔ GPS + RTCM + TCP** is a temporary two-way serial bridge. Close the rover serial console and select it over Wi-Fi. USB stays at 115200. The rover inserts complete corrections after an 8 ms pause in host input. This is a byte-stream bridge. Leave gaps between commands, avoid uninterrupted host transfers and keep GPS replies within USB capacity. Heavy traffic can lose bytes. Return to a different output over Wi-Fi or reboot to restore the console. USB dashboard polling and GPS injection cannot share the rover USB port.
 
 ### Radio scheduling and diagnostics

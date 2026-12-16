@@ -266,7 +266,7 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=614 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=615 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -686,10 +686,7 @@ void setup() {
     peer=master?ROVER:MASTER;
     role=master?"MASTER":"ROVER";
     bool storage=prefs.begin("rangepair",false);
-    PinMap pins{};
-    if(storage&&prefs.getBytesLength("pins")==sizeof(pins)&&prefs.getBytes("pins",&pins,sizeof(pins))==sizeof(pins)&&pins.valid()){
-        gpsRx=pins.rx;gpsTx=pins.tx;ledPin=pins.led;
-    }
+    if(storage)lights::load();
     ESP_ERROR_CHECK(ledcAttach(ledPin,PWM_HZ,PWM_BITS)?ESP_OK:ESP_FAIL);
     ledcWrite(ledPin,0);
     lights::begin();

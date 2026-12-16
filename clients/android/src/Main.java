@@ -211,7 +211,7 @@ public class Main extends Activity {
         @JavascriptInterface public void wireless(int target){
             if(usb.busy()||target<1||target>3||Survey.current!=null)return;
             runOnUiThread(()->new AlertDialog.Builder(Main.this).setTitle("Wireless firmware update")
-                .setMessage("Install v6.14 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
+                .setMessage("Install v6.15 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target,null)).show());
         }
@@ -253,6 +253,20 @@ public class Main extends Activity {
                 catch(Exception e){notice("RTK command failed. Check the rover connection.");}
             });
             return true;
+        }
+        @JavascriptInterface public void displayTheme(boolean light){
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                int color=light?0xfff8f8fa:0xff111113;
+                getWindow().setStatusBarColor(color);
+                getWindow().setNavigationBarColor(color);
+                android.view.View decor=getWindow().getDecorView();
+                int flags=android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|
+                    android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                int old=decor.getSystemUiVisibility();
+                decor.setSystemUiVisibility(light?old|flags:old&~flags);
+                view.setBackgroundColor(color);
+            });
         }
         @JavascriptInterface public boolean keepScreen(){
             return getSharedPreferences("display",MODE_PRIVATE).getBoolean("awake",false);

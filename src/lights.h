@@ -29,12 +29,25 @@ void writePixel(uint32_t color){
         scale(color>>16,level),scale(color>>8,level),scale(color,level));
     rgbLast=color;
 }
-bool install(Config next,bool save){
-    if(!next.valid()||!available(next.pin))return false;
+// One NVS record keeps UART, PWM and RGB assignments consistent on power loss.
+struct Hardware {
+    PinMap pins;
+    uint8_t schema;
+    Config pixel;
+    bool valid() const {
+        auto p=pixel.pin;
+        return schema==1&&pins.valid()&&pixel.valid()&&
+               (!p||(pinAllowed(p)&&pins.rx!=p&&pins.tx!=p&&pins.led!=p));
+    }
+};
+PinMap currentPins(){return {uint8_t(gpsRx),uint8_t(gpsTx),uint8_t(ledPin)};}
+bool install(Config next,bool save,PinMap pins=currentPins()){
+    Hardware hardware{pins,1,next};
+    if(!hardware.valid())return false;
     bool move=next.pin!=config.pin;
     auto release=[](unsigned pin){rmtDeinit(pin);gpio_reset_pin(gpio_num_t(pin));};
     if(next.pin&&(move||!save)&&!rmtInit(next.pin,RMT_TX_MODE,RMT_MEM_NUM_BLOCKS_1,10000000))return false;
-    if(save&&prefs.putBytes("lights",&next,sizeof(next))!=sizeof(next)){
+    if(save&&prefs.putBytes("hardware",&hardware,sizeof(hardware))!=sizeof(hardware)){
         if(move&&next.pin)release(next.pin);
         return false;
     }
@@ -45,9 +58,20 @@ bool install(Config next,bool save){
     if(!save)writePixel(0);
     return true;
 }
-void begin(){
+void load(){
+    Hardware h{};
+    if(prefs.getBytesLength("hardware")==sizeof(h)&&prefs.getBytes("hardware",&h,sizeof(h))==sizeof(h)&&h.valid()){
+        config=h.pixel;gpsRx=h.pins.rx;gpsTx=h.pins.tx;ledPin=h.pins.led;return;
+    }
+    // Upgrade pre-v6.15 wiring without writing or resetting user settings.
+    PinMap pins{};
+    if(prefs.getBytesLength("pins")==sizeof(pins)&&prefs.getBytes("pins",&pins,sizeof(pins))==sizeof(pins)&&pins.valid()){
+        gpsRx=pins.rx;gpsTx=pins.tx;ledPin=pins.led;
+    }
     Config saved{};
     if(prefs.getBytesLength("lights")==sizeof(saved)&&prefs.getBytes("lights",&saved,sizeof(saved))==sizeof(saved)&&saved.valid())config=saved;
+}
+void begin(){
     if(!install(config,false)){config.pin=0;logLineUSB("RGB disabled: check pins or RMT");}
 }
 void test(){testStart=millis();testing=true;draw();}

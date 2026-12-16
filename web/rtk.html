@@ -135,11 +135,13 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="gpgrid"><button data-link="light">PWM brightness</button><button data-link="pins">Pins &amp; USB</button></div>
 </div></div>
 <div id="rPins" hidden>
-<button data-link="indicators" class="gpwide">Status LEDs and RGB modes →</button>
-<p>Connect ESP RX to GPS TX and ESP TX to GPS RX. Use 3.3 V serial and a common ground. Switch off corrections before changing pins. BOOT stays available for recovery.</p>
-<div class="gpgrid"><label>GPS input · RX<select id="rPinRx"></select></label><label>GPS output · TX<select id="rPinTx"></select></label></div>
+<label>Board preset<select id="rPreset" disabled><option value="">Custom pins</option></select></label>
+<p id="rWiringNote"></p>
+<p>Cross RX and TX. Use 3.3 V serial and a shared ground.</p>
+<div class="serialPair"><label>GPS input · RX<select id="rPinRx"></select></label><label>GPS output · TX<select id="rPinTx"></select></label></div>
 <label>Single LED · PWM<select id="rPinLed"></select></label><p id="rConflict"></p>
 <button id="rSavePins" class="gpwide primary" disabled>Save pins on this board</button>
+<div class="linkActions"><button data-link="indicators">Status LEDs</button><button data-link="rtk">Link setup</button></div>
 <div id="rNative" hidden style="border-top:1px solid var(--line);padding-top:18px;margin-top:20px">
 <h2>Native USB · ESP32-S3</h2>
 <p id="rUsbState"></p>
@@ -481,6 +483,13 @@ const recipes=/*RECIPES*/[];
 let tab='rtk',device='',pending=null;
 const selected=()=>Number(get('Side').value);
 const sideName=()=>selected()?'Rover':'Base';
+const preset=get('Preset');
+const presetOn=()=>preset.value!=='';
+function choosePins(g){
+ const values=presetOn()?(g[2]===3?[4,5,2]:[16,17,2]):g.slice(3,6);
+ ['PinRx','PinTx','PinLed'].forEach((k,i)=>get(k).value=values[i]);
+}
+preset.onchange=()=>{choosePins(latest['gps'+selected()]);set('Result','');updateGps()};
 const pinValues=()=>['PinRx','PinTx','PinLed'].map(k=>Number(get(k).value));
 function buildChoices(){
  get('Recipe').replaceChildren();
@@ -555,9 +564,16 @@ function updateGps(){
  set('ChangeUsb',wired?'Switch to Wi-Fi and restart':'Enable USB Ethernet and restart');
  get('ChangeUsb').disabled=!native||!live||!!pending||!!s?.tunnel||s?.io===2;
  const speed=side?s?.roverBaud:s?.baud;
- const key=g?.[0]?[side,g[2],g[3],g[4],g[5],speed].join('/'):'';
+ const supported=!!(s?.presets&(1<<side));
+ const key=g?.[0]?[side,g[2],g[3],g[4],g[5],speed,supported].join('/'):'';
  if(key&&key!==device){
   device=key;
+  preset.replaceChildren(new Option('Custom pins',''));
+  if(supported){
+   if(g[2]===2)preset.add(new Option('DUBEUYEW S3 N16R8 · RGB 48',48));
+   if(g[2]===2)preset.add(new Option('S3 DevKitC v1.1 · RGB 38',38));
+   preset.add(new Option(['','WROOM-32U · LED 2','S3 · no RGB','C3 DevKitM · LED 2'][g[2]],0));
+  }
   const list=g[2]===3?[0,1,3,4,5,6,7,10]:g[2]===2?[1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,21,38,39,40,41,42,47,48]:[4,13,14,16,17,18,19,21,22,23,25,26,27,32,33];
   ['PinRx','PinTx','PinLed'].forEach((id,i)=>{
    const pins=[...list];if(i===0&&g[2]===1)pins.push(34,35,36,39);if(i===2&&!pins.includes(2))pins.unshift(2);
@@ -570,7 +586,8 @@ function updateGps(){
  if(pending){
   const dest=s?.['gps'+pending.side];
   if(dest?.[1]===pending.token){
-   set('Result',pending.name+' · '+(['Waiting','Sent to UART. Receiver acceptance is unconfirmed.','Pins saved.','Board busy. Stop USB injection or wait a few seconds.','Check pin assignments, baud rate and RTK settings.','Serial or storage error.','USB mode saved. Reconnecting after restart.','LED settings saved.','Testing saved LEDs for 3 seconds.'][dest[6]]||'Unknown result')+(dest[7]?' Reply: '+dest[7]:''));
+   if(dest[6]===9){preset.value='';choosePins(dest)}
+   set('Result',pending.name+' · '+(['Waiting','Sent to UART. Receiver acceptance is unconfirmed.','Pins saved.','Board busy. Stop USB injection or wait a few seconds.','Check pin assignments, baud rate and RTK settings.','Serial or storage error.','USB mode saved. Reconnecting after restart.','LED settings saved.','Testing saved LEDs for 3 seconds.','Board preset saved.'][dest[6]]||'Unknown result')+(dest[7]?' Reply: '+dest[7]:''));
    if(dest[6]!==1||dest[7]||Date.now()>pending.end)pending=null;
   }else if(Date.now()>pending.end){set('Result','No confirmation. Check the receiver before trying again.');pending=null}
  }
@@ -580,16 +597,23 @@ function updateGps(){
  get('Side').disabled=!!pending;
  refreshLights(side,g,live);
  const pixel=s?.['light'+side]?.[1];
- const clash=new Set(pinValues()).size!==3||!!(pixel&&pinValues().includes(pixel));
- set('Conflict',clash?'Use different pins for GPS, PWM and RGB.':s?.baud?'In Link setup, set Base RX to Off and save before changing pins.':'Power off before rewiring. Avoid pins used by other hardware.');
+ preset.disabled=!live||!supported||!!pending;
+ const use=presetOn(),rgb=use?+preset.value:pixel;
+ for(const k of ['PinRx','PinTx','PinLed'])get(k).disabled=!live||use||!!pending;
+ set('WiringNote',!supported?'Board presets need v6.15 on both boards.':use?'PWM ping · '+(rgb?'GRB signal strength on GPIO '+rgb:'RGB disabled')+' · brightness kept.':'Custom keeps the current LED modes.'+(pixel?' RGB uses GPIO '+pixel+'.':''));
+ set('SavePins',use?'Apply preset to '+sideName().toLowerCase():'Save pins on this board');
+ const swap=use&&(pixel===2||(rgb&&rgb===g?.[5]));
+ const clash=swap||new Set(pinValues()).size!==3||!!(rgb&&pinValues().includes(rgb));
+ set('Conflict',swap?'Move the existing LED off the new pin first.':clash?'Use different pins for GPS, PWM and RGB.':s?.baud?'In Link setup, set Base RX to Off and save before changing pins.':'Power off before rewiring. Avoid pins used by other hardware.');
  get('Send').disabled=!live||!chosen||!!pending||s.io===2;
  get('SavePins').disabled=!live||!!pending||clash||!!s.baud||s.io===2;
 }
 async function submitGps(pins){
  const i=selected(),g=latest?.['gps'+i];if(!g?.[0]||pending)return;
  const values=pins?pinValues():g.slice(3,6);
- const detail=sideName()+' · RX '+values[0]+', TX '+values[1]+', LED '+values[2];
- const baud=pins?0:+get('Speed').value,op=pins?0:+get('Recipe').value;
+ const use=pins&&presetOn();
+ const detail=sideName()+' · RX '+values[0]+', TX '+values[1]+', LED '+values[2]+(use?'\n'+preset.selectedOptions[0].text+'\n'+get('WiringNote').textContent:'');
+ const baud=use?+preset.value:pins?0:+get('Speed').value,op=use?65532:pins?0:+get('Recipe').value;
  if(!confirm(pins?'Save these assignments?\n'+detail:'Send to '+get('Model').value+' on '+detail+' at '+baud+' baud?\n\n'+recipes[op-1][2]))return;
  pending={side:i,name:sideName(),token:g[0],end:Date.now()+7000};
  set('Result','Waiting for '+sideName().toLowerCase()+'…');updateGps();
@@ -604,7 +628,7 @@ get('ChangeUsb').onclick=async()=>{
  set('Result','Requesting USB change…');updateGps();
  try{await request(['gp',i,g[0],wired?0:1,65535,0,0,0].join(' '))}catch(e){pending=null;set('Result','Check USB mode after reconnecting.')}
 };
-get('Side').onchange=()=>{device=lightKey='';if(!pending)set('Result','');updateGps()};
+get('Side').onchange=()=>{preset.value='';device=lightKey='';if(!pending)set('Result','');updateGps()};
 get('Model').onchange=buildChoices;
 for(const k of ['PinRx','PinTx','PinLed','Recipe'])get(k).onchange=updateGps;
 get('Send').onclick=()=>submitGps(false);get('SavePins').onclick=()=>submitGps(true);

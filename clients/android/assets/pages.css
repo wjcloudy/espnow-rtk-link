@@ -157,3 +157,105 @@ body.app68{background:var(--bg);color:var(--text)}
 .app68 .screen .form:has(#persist),.app68 .screen .form:has(#updateTarget){grid-template-columns:1fr}
 .app68 .screen :is(#persist,#mode,#power){font-size:15px}
 @media(max-width:365px){.app68 #radio .form,.app68 #rtkPanel .gpgrid{grid-template-columns:1fr}}
+
+/* Phone navigation uses the same surfaces, theme variables and hierarchy as the web console. */
+html:has(body.app68){scroll-padding-block:64px calc(var(--bottom) + 14px)}
+body.app68{margin-inline:auto;max-width:760px}
+body.app68>header{position:sticky;top:0;z-index:10;gap:8px}
+.app68 header #link{padding:6px 9px;border-radius:22px;background:color-mix(in srgb,currentColor 10%,transparent);font-weight:600}
+.app68 header .deviceBadge span{padding:6px 9px;border-radius:9px;font-weight:600}
+body.app68 header .themeToggle:not([data-go]){width:40px;height:40px;min-height:40px;flex:none;display:grid;place-items:center;padding:0}
+.app68 .themeToggle svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.app68 .heading{min-width:0}
+.app68 .heading small,.app68 .rail h3{font:600 10.5px/1.4 var(--mono);letter-spacing:1.05px;text-transform:uppercase;color:var(--dim);display:block}
+.app68 .pageTitle{min-height:74px;gap:11px}
+.app68 .heading h1{font-size:23px;letter-spacing:-.6px;line-height:1.25;margin:2px 0 0}
+.app68 #pageBack{flex-shrink:0;border-radius:12px;min-height:42px;width:42px}
+.app68 .screen>article,.app68 .screen #rtkPanel article{padding:17px}
+.app68 .screen #rtkPanel .linkActions button{min-height:46px}
+.app68 #live .row:first-child{align-items:center}
+.app68 #settings{font-size:12px}
+.app68 #live .hero .metric{padding:13px 14px}
+.app68 #live .metric b{line-height:1.12}
+.app68 #live .legend{margin-block:12px}
+.app68 #live .line{padding-top:12px}
+.app68 .screen #live #plot{height:clamp(104px,18dvh,230px)}
+.app68 .screen[data-page=menu] .group h3{margin:0 2px 8px}
+.app68 .group .item{min-height:50px;gap:12px}
+.app68 #awake,.app68 #dayMode{display:flex;align-items:center}
+.app68 [role=switch] small{font-size:0;width:40px;height:24px;padding:3px;background:var(--surface3);box-shadow:inset 0 0 0 1px var(--line);border-radius:20px;flex:none}
+.app68 [role=switch] small:before{display:block;content:'';background:var(--dim);width:18px;height:18px;border-radius:50%}
+.app68 [role=switch][aria-checked=true] small{background:var(--mint)}
+.app68 [role=switch][aria-checked=true] small:before{background:var(--bg);margin-left:16px}
+.app68 footer{color:var(--dim);padding-block:12px}
+.app68 .group .item:active,.app68 .quickLinks .item:active{background:var(--surface3)}
+.app68 .screen .tip,.app68 .screen details.tip{border-radius:14px;border:1px solid var(--line);padding:12px 15px}
+.app68 .screen details.tip summary{color:var(--sky)}
+.app68 .screen :is(output,#note,#fix,.networkGuide,p){overflow-wrap:anywhere}
+.app68 nav .running:after{border-color:var(--bg)}
+.app68 #gps .bar,.app68 #rangeBar,.app68 #stationPanel,.app68 #gps #sampleInfo{background:var(--pane);border:1px solid var(--line);color:var(--text);border-radius:14px;padding:10px 12px}
+.app68 #gps #rangeBar,.app68 #gps .bar{margin:0 0 10px;gap:7px}
+.app68 #gps #rangeBar{flex-wrap:wrap}
+.app68 #gps #rangeBar div{min-width:82px}
+.app68 #gps #rangeBar :is(button,small){font-size:12px}
+.app68 #gps .bar small,.app68 #gps #rangeBar small{color:var(--dim)}
+.app68 #gps #rangeValue{font-size:19px}
+.app68 #gps #mapFrame{border-radius:16px}
+.app68 #gps :is(#mapActions button,.mapact){min-height:42px;padding:6px 9px}
+.app68 #gps :is(#mapmessage,#stationHelp){color:var(--dim)}
+.app68 .screen :is(#gps,#trackControls,#layerControls,#sourceControls) :is(button,select){line-height:1.25;white-space:normal}
+.app68 .screen #gps #zoomControls button,.app68 #alignPanel #alignTools button{color:white;background:#101014ed}
+.app68 #alignPanel #alignFit{padding-inline:3px}
+.app68 #alignPanel input{color:var(--text);border-color:var(--line);background:var(--bg)}
+.app68 .screen #gps.only{z-index:25}
+.app68 .screen #gps.only #mapFrame{height:calc(100dvh - 262px)}
+.app68 .rail{display:none}
+.app68 .screen[data-page=menu]:not([hidden]){display:grid;align-items:start;gap:18px}
+.app68 .screen[data-page=menu] .group,.app68 .screen[data-page=menu] .group>div{margin:0}
+.app68 #rtkPanel #rGps .serialPair{margin-block:12px}
+@media(max-width:430px){
+ .app68 header .appVersion{display:none}
+ .app68 #live .hero .metric{padding:11px 12px}
+ .app68 .screen #live .metric b{font-size:29px}
+ .app68 .screen #rtkPanel article,.app68 .screen>article{padding:14px}
+}
+@media(max-width:365px){
+ body.app68>header{gap:4px}
+ .app68 header strong{font-size:15px}
+ .app68 header strong svg{display:none}
+ .app68 header #link,.app68 header .deviceBadge span{font-size:11px;padding:6px}
+ .app68 .heading h1{font-size:20px}
+ .app68 .pageTitle{min-height:64px}
+ .app68 #fix{max-width:45%}
+ .app68 #gps #rangeBar div{flex-basis:100%}
+ .app68 .screen #live .metric b{font-size:24px}
+}
+@media(min-width:585px){
+ .app68 .screen[data-page=menu]:not([hidden]){grid-template-columns:1fr 1fr}
+ body.app68 #live .hero{grid-template-columns:repeat(4,minmax(0,1fr))}
+ body.app68 #live .hero .metric b{font-size:27px}
+ .app68 .screen #live #plot{height:clamp(190px,28dvh,360px)}
+}
+@media(min-width:880px){
+ body.app68{max-width:1390px;padding:0 28px 30px 255px;--bottom:0px}
+ body.app68>header{margin:0 -28px;padding:0 28px;height:68px}
+ body.app68>nav{display:none}
+ .app68 .rail{position:fixed;inset:0 auto 0 max(0px,calc(50vw - 695px));z-index:9;display:block;width:229px;overflow-y:auto;padding:8px 12px 18px;background:var(--glass);backdrop-filter:blur(24px);border-right:1px solid var(--line)}
+ .app68 .rail h3{margin:15px 12px 6px}
+ .app68 .rail .item{background:none;border:none;padding:8px 12px;border-radius:11px;font-size:14px;color:var(--dim);min-height:40px}
+ .app68 .rail .item svg:last-child,.app68 .rail .item small{display:none}
+ .app68 .rail .item[aria-current]{background:var(--text);color:var(--bg)}
+ .app68 .rail .item svg{width:18px;height:18px;color:inherit}
+ .app68 .rail .item:hover:not([aria-current]){background:var(--surface3);color:var(--text)}
+ body.app68 .screen .quickLinks{grid-template-columns:repeat(4,1fr)}
+ .app68 .screen[data-page=live] .hero .metric{padding:16px}
+ .app68 .screen[data-page=live] .hero .metric b{font-size:clamp(26px,2.6vw,36px)}
+ .app68 .screen:not(:is([data-page=rtk],[data-page=live],[data-page=menu],[data-page=gps])){max-width:810px;margin-inline:auto}
+ .app68 #gps #mapFrame{height:clamp(280px,calc(100dvh - 385px),790px)}
+}
+body.app68 .screen .quickLinks{border:none;box-shadow:none;background:none}
+body.app68 .quickLinks button.item{justify-content:flex-start}
+body.app68 .group .item:not(:active):not(:focus-visible):hover{background:transparent;color:var(--text)}
+body.app68 .screen .quickLinks button.item svg:first-child{flex-shrink:0}
+@media(max-width:365px){body.app68 .screen .quickLinks button.item{padding-inline:5px}}
+@media(min-width:880px){body.app68 .rail .item{cursor:pointer}body.app68 .rail .item:focus-visible{outline:2px solid var(--sky)}}

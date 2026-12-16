@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="606" viewBox="0 0 1100 606" role="img" aria-labelledby="title desc">
+<title id="title">RangePair connections at the base and rover</title>
+<desc id="desc">RTCM travels from the fixed GNSS receiver to the base and on to the rover over ESP-NOW. The optional IP tunnel goes both ways. Each end can use a local hotspot or S3 USB Ethernet. The base alone can join upstream Wi-Fi. USB serial is a separate control path.</desc>
+<defs>
+  <marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#45dfa0"/></marker>
+  <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#78b8ff"/></marker>
+  <style>
+    text {font: 17px 'Segoe UI',Arial,sans-serif;fill:#eff1fa}
+    .cap {font:bold 14px 'Segoe UI',Arial,sans-serif;letter-spacing:1.6px;fill:#a9afc1}
+    .title {font:bold 26px 'Segoe UI',Arial,sans-serif}
+    .sub {font-size:16px;fill:#bfc5d4}
+    .card {fill:#1b1c23;stroke:#393b49}
+    .g {fill:#45dfa0}.b {fill:#87c0ff}.v {fill:#c3afff}
+    .arrow {stroke-width:3;fill:none}
+  </style>
+</defs>
+<rect width="1100" height="606" rx="24" fill="#101115"/>
+<rect class="card" x="24" y="24" width="390" height="558" rx="18"/>
+<rect class="card" x="686" y="24" width="390" height="558" rx="18"/>
+<path stroke="#3b3c48" d="M48 110H390M710 110H1052M48 222H390M710 222H1052M48 351H390M710 351H1052M48 462H390M710 462H1052"/>
+<text class="cap" x="48" y="55">FIXED END</text><text class="title" x="48" y="89">Base</text>
+<text class="cap" x="710" y="55">MOBILE END</text><text class="title" x="710" y="89">Rover</text>
+<text class="b" text-anchor="end" x="390" y="87">192.168.5.1</text>
+<text class="b" text-anchor="end" x="1052" y="87">192.168.4.1</text>
+<g text-anchor="middle">
+<text class="cap" x="550" y="54">ONE RADIO LINK</text><text class="title" x="550" y="89">ESP-NOW</text>
+<text class="g" x="550" y="151">RTCM3 corrections</text>
+<path class="arrow" stroke="#45dfa0" d="M393 171H704" marker-end="url(#green)"/>
+<text class="sub" x="550" y="198">Priority traffic</text>
+<text class="b" x="550" y="266">IPv4 tunnel</text>
+<path class="arrow" stroke="#78b8ff" d="M395 286H704" marker-start="url(#blue)" marker-end="url(#blue)"/>
+<text class="sub" x="550" y="314">Optional · TCP / UDP</text>
+<text class="cap" x="550" y="401">LOCAL NETWORK</text>
+<text class="sub" x="550" y="427">Choose per board</text>
+<text class="cap" x="550" y="507">USB SERIAL</text>
+<text class="sub" x="550" y="533">Independent of IP</text>
+</g>
+<g transform="translate(48)">
+<text class="cap g" y="141">GNSS INPUT</text>
+<text y="170">Fixed receiver TX → ESP RX</text>
+<text class="sub" y="196">ESP TX → receiver RX for commands</text>
+<text class="cap b" y="254">OPTIONAL UPLINK</text>
+<text y="283">Base joins 2.4 GHz Wi-Fi</text>
+<text class="sub" y="311">Home LAN or internet via the router</text>
+<text class="sub" y="333">Shares the radio channel</text>
+<text class="cap" y="381">LAPTOP OR NETWORK DEVICE</text>
+<text y="409">RangePair-Base with tunnel on</text>
+<text class="sub" y="436">or S3 native USB Ethernet</text>
+<text class="cap v" y="495">PC → BASE</text>
+<text y="524">Windows app or serial console</text>
+<text class="sub" y="552">Configure, test or flash</text>
+</g>
+<g transform="translate(710)">
+<text class="cap g" y="141">GNSS OUTPUT</text>
+<text y="170">ESP TX → mobile receiver RX</text>
+<text class="sub" y="196">Receiver TX → ESP RX for GGA or replies</text>
+<text class="cap b" y="254">ROVER SERVICES</text>
+<text y="283">HTTPS dashboard on port 443</text>
+<text class="sub" y="311">Raw RTCM on TCP 2101 for a local client</text>
+<text class="sub" y="333">Outbound IP via base when connected</text>
+<text class="cap" y="381">PHONE OR NETWORK DEVICE</text>
+<text y="409">Pair-specific rover hotspot</text>
+<text class="sub" y="436">or S3 native USB Ethernet</text>
+<text class="cap v" y="495">HOST ↔ ROVER</text>
+<text y="524">Android via CP210x or serial console</text>
+<text class="sub" y="552">Or use USB for GPS data with RTCM</text>
+</g>
+</svg>

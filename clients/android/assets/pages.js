@@ -29,10 +29,13 @@ window.Pages=(()=>{
  paths.wifi='M2 8q10-10 20 0 M5 12q7-7 14 0 M8 16q4-4 8 0 M12 20h.1';
  paths.pins='M5 5h14v14H5zM9 9h6v6H9zM8 2v3m8-3v3M8 19v3m8-3v3M2 8h3m14 0h3M2 16h3m14 0h3';
  paths.indicators=paths.light;
+ paths.light='M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0';
+ paths.moon='M20.5 14a9 9 0 0 1-10.6-11A9.2 9.2 0 1 0 20.5 14z';
+ paths.screen='M3 4h18v13H3zM8 21h8M12 17v4';
  const labels={indicators:'Status LEDs',setup:'Setup wizard',wifi:'Base Wi-Fi',pins:'Pins & USB',receiver:'GPS receiver',rtk:'RTK + IP tunnel',diagram:'RTK + IP tunnel',stats:'RTK + IP tunnel',live:'Live signal',gps:'Signal map',tunnel:'IP tests',radio:'Radio',menu:'Menu',speed:'Radio speed test',walk:'Rover walk',connect:'USB & hotspot',light:'PWM brightness',security:'Encryption',channel:'Wi-Fi channel',firmware:'Firmware',diagnose:'Diagnostics',layers:'Map layers',tracks:'Saved GPS walks'};
  const tabs={live:'Live',rtk:'Link',gps:'Map',radio:'Radio',menu:'Menu'};
  const main=qs('main'),bar=qs('nav'),header=qs('header'),gps=el('gps');
- const screens={},stack=[];
+ const screens={},stack=[],positions={};
  let current='';
  const row=(id,hint='')=>'<button class="item" data-go="'+id+'">'+icon(id)+'<span>'+labels[id]+'</span><small>'+hint+'</small>'+icon('next')+'</button>';
  const group=(label,items)=>make('div','group','<h3>'+label+'</h3><div>'+items.map(k=>row(k)).join('')+'</div>');
@@ -43,7 +46,17 @@ window.Pages=(()=>{
    n.dataset.page=key;n.setAttribute('aria-label',labels[key]);n.append(...nodes);
    screens[key]=n;
  };
- const title=make('div','pageTitle','<button id="pageBack" aria-label="Go back">'+icon('back')+'</button><h1 tabindex="-1"></h1>');
+ const groups=[
+  ['Overview',['live','setup','connect']],
+  ['Connections',['rtk','tunnel','wifi']],
+  ['Hardware',['pins','indicators','light','receiver']],
+  ['Radio',['radio','channel','security']],
+  ['Field tests',['speed','walk']],
+  ['GPS mapping',['gps','tracks','layers']],
+  ['System',['diagnose','firmware']]
+ ];
+ const parentOf=id=>groups.find(([,items])=>items.includes(id))?.[0]||'Overview';
+ const title=make('div','pageTitle','<button id="pageBack" aria-label="Go back">'+icon('back')+'</button><div class="heading"><small></small><h1 tabindex="-1"></h1></div>');
  const transport=el('transport').parentElement,offline=el('warning'),note=el('note');
  const mapHelp=gps.querySelector('details');
  document.body.append(el('alignPanel'));
@@ -55,7 +68,10 @@ window.Pages=(()=>{
  header.insertBefore(status,el('link'));
  bar.setAttribute('aria-label','Main pages');
  bar.innerHTML=Object.keys(tabs).map(id=>'<button data-go="'+id+'">'+icon(id)+tabs[id]+'</button>').join('');
- const lobby=make('div','quickLinks',row('setup')+row('rtk')+row('speed')+row('tunnel'));
+ const lobby=make('div','quickLinks',row('setup')+row('rtk')+row('walk')+row('speed'));
+ const rail=make('aside','rail',groups.map(([name,items])=>'<h3>'+name+'</h3>'+items.map(id=>row(id)).join('')).join('')+row('menu'));
+ rail.setAttribute('aria-label','All pages');
+ document.body.append(rail);
  add('live',el('live'),lobby);
  add('setup');
  setupWizard(screens.setup,go,true);
@@ -79,7 +95,7 @@ window.Pages=(()=>{
  add('security',card('switchEnc'));
  const flash=el('blink');
  add('light',card('lamp'),flash);
- add('connect',box('Dashboard connection',transport,el('cableNote'),make('p','','Connect one rover by USB or join @SSID@ over Wi-Fi.')),card('saveon'));
+ add('connect',box('Dashboard connection',transport,el('cableNote'),make('p','','Join @SSID@ over Wi-Fi or connect the rover with a CP210x USB adapter. The S3 UART connector may use a different chip.')),card('saveon'));
  screens.connect.append(box('Secure dashboard',make('p','','The app verifies the board automatically. For browser access, check the certificate fingerprint before entering your dashboard password.'),make('details','tip','<summary>Show private web login</summary><p>https://192.168.4.1/</p><p>User · admin</p><p style="overflow-wrap:anywhere">Password · @DASH_PASSWORD@</p><p style="overflow-wrap:anywhere">SHA-256 · @DASH_FINGERPRINT@</p>')));
  add('firmware',card('otaStart'),card('usbFlash'));
  add('diagnose',card('details'),make('p','mint','<span id="revision"></span>'),group('Tools',['connect','light','firmware']));
@@ -90,18 +106,26 @@ window.Pages=(()=>{
  const display=make('div','group','<h3>Display</h3><div></div>');
  const light=make('button','item','<span>Light theme</span><small></small>');
  light.id='dayMode';light.setAttribute('role','switch');
+ const toggle=make('button','themeToggle');
+ header.append(toggle);
+ awake.insertAdjacentHTML('afterbegin',icon('screen'));
+ light.insertAdjacentHTML('afterbegin',icon('light'));
  const theme=on=>{
+  toggle.innerHTML=icon(on?'moon':'light');
+  toggle.setAttribute('aria-label',on?'Use dark theme':'Use light theme');
+  Phone.displayTheme?.(on);
   document.documentElement.classList.toggle('light',on);
   light.setAttribute('aria-checked',String(on));light.querySelector('small').textContent=on?'On':'Off';
   requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
  };
  theme(localStorage.getItem('rpTheme')==='light');
  light.onclick=()=>{const on=light.getAttribute('aria-checked')!=='true';localStorage.setItem('rpTheme',on?'light':'dark');theme(on)};
+ toggle.onclick=()=>light.click();
  display.querySelector('div').append(awake,light);
  const showAwake=on=>{awake.setAttribute('aria-checked',String(on));awake.querySelector('small').textContent=on?'On':'Off';awake.querySelector('small').style.color=on?'var(--mint)':''};
  showAwake(!!Phone.keepScreen?.());
  awake.onclick=()=>{const enabled=awake.getAttribute('aria-checked')!=='true';Phone.setKeepScreen(enabled);showAwake(enabled)};
- add('menu',group('Get started',['setup','connect']),group('RTK & networking',['rtk','tunnel','wifi','receiver','pins']),group('GPS mapping',['gps','tracks','layers']),group('Radio tests',['walk','speed']),group('Radio & LED',['radio','channel','security','indicators','light']),group('System',['diagnose','firmware']),display);
+ add('menu',...groups.map(([name,items])=>group(name,items.filter(id=>id!=='live'))),display);
  main.replaceChildren(title,...Object.values(screens),note);
  const restriction=make('button','lockHint','Tunnel active · Stop it to change these settings '+icon('next'));
  restriction.dataset.go='tunnel';restriction.hidden=true;title.after(restriction);
@@ -114,7 +138,7 @@ window.Pages=(()=>{
  function summary(){
    const t=Phone.transport?JSON.parse(Phone.transport()):{};
    const masterAttached=(t.note||'').startsWith('Master connected.');
-   const transportText=t.busy?'USB…':t.usb?'USB':masterAttached?'Master':online?(last&&last.usbLan?'Ethernet':'Wi-Fi'):'Connect';
+   const transportText=t.busy?'USB…':t.usb?'USB':masterAttached?'Base':online?(last&&last.usbLan?'Ethernet':'Wi-Fi'):'Connect';
    status.dataset.go=masterAttached?'firmware':'connect';
    if(el('transportShort').textContent!==transportText)text('transportShort',transportText);
    status.classList.toggle('connected',online);
@@ -123,6 +147,7 @@ window.Pages=(()=>{
    restriction.hidden=!(online&&last&&last.tunnel&&['radio','channel','security','walk','speed','connect','firmware'].includes(current));
    if(current==='diagnose')text('revision',online&&last&&last.rev?'Rover v'+Math.floor(last.rev/100)+'.'+last.rev%100+' · Base '+(last.baseRev&&last.age<5000?'v'+Math.floor(last.baseRev/100)+'.'+last.baseRev%100:'unconfirmed'):'');
    if(current==='tunnel'){
+     if(last?.iptx==null)counts.textContent='';
      el('airSwitch').classList.toggle('primary',online&&last&&!last.tunnel);
      el('airSwitch').classList.toggle('danger',!!(online&&last&&last.tunnel));
      if(!online){text('airMode','Unknown');text('airInfo','Connect to the rover to see tunnel status.');counts.textContent=''}
@@ -134,15 +159,22 @@ window.Pages=(()=>{
    }
  }
  function render(id){
+   if(current)positions[current]=window.scrollY;
    current=id;
    const shared=['rtk','diagram','stats','wifi','receiver','pins','indicators'].includes(id);
    for(const k of Object.keys(screens))screens[k].hidden=k!==(shared?'rtk':id);
    if(shared)window.openReceiver(id);
-   const selected=shared||id==='tunnel'?'rtk':tabs[id]?id:['layers','tracks'].includes(id)?'gps':['channel','security'].includes(id)?'radio':'menu';
+   const selected=['rtk','diagram','stats','wifi','tunnel'].includes(id)?'rtk':tabs[id]?id:['layers','tracks'].includes(id)?'gps':['channel','security'].includes(id)?'radio':'menu';
    for(const b of bar.children){
       if(b.dataset.go===selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
    }
    title.querySelector('h1').textContent=labels[id];
+   const root=['diagram','stats'].includes(id)?'rtk':id;
+   title.querySelector('small').textContent=id==='menu'?'RangePair':parentOf(root);
+   for(const b of rail.querySelectorAll('button')){
+     if(b.dataset.go===root)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
+   }
+   document.title=labels[id]+' · RangePair';
    el('pageBack').hidden=!!tabs[id]||['diagram','stats'].includes(id);fix.hidden=id!=='gps';
    note.hidden=shared||['gps','layers','tracks','menu','firmware'].includes(id);
    offline.classList.toggle('compact',id==='menu'||id==='firmware'||id==='layers'||id==='tracks');
@@ -163,7 +195,7 @@ window.Pages=(()=>{
  }
  function goBack(){
    if(gps.classList.contains('only')){el('full').click();return true}
-   if(stack.length){render(stack.pop());return true}
+   if(stack.length){const target=stack.pop();render(target);window.scrollTo(0,positions[target]||0);return true}
    if(['diagram','stats'].includes(current)){go('rtk');return true}
    if(current!=='live'){go('live');return true}
    return false

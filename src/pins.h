@@ -21,3 +21,8 @@ struct PinMap {
         return rx!=tx&&rx!=led&&tx!=led&&pinAllowed(rx,true)&&pinAllowed(tx)&&(led==2||pinAllowed(led));
     }
 };
+// Fixed GPS/PWM wiring for each family. RGB is a choice of board revision.
+inline bool boardPreset(PinMap p,unsigned rgb){
+    return p.rx==(pinProfile==3?4:16)&&p.tx==(pinProfile==3?5:17)&&p.led==2&&
+           (!rgb||(pinProfile==2&&(rgb==38||rgb==48)));
+}

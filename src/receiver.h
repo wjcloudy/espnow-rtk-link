@@ -12,6 +12,7 @@ struct GpsRequest {
     uint32_t target,token,baud,command,rx,tx,led;
     bool valid() const {
         if(target>1||!token||rx>48||tx>48||led>48)return false;
+        if(command==65532)return baud==0||baud==38||baud==48;
         if(command==65533)return !baud&&!rx&&!tx&&!led;
         if(command==65534)return baud<=1000&&rx<=indicator::Traffic&&tx%16<=indicator::Traffic&&tx<32;
         if(command==65535)return baud<=1&&!rx&&!tx&&!led;
@@ -79,13 +80,18 @@ uint8_t applyGps(const GpsRequest& q){
         return lights::install(next,true)?7:5;
     }
     if(q.command==65535)return saveLan(q.baud!=0)?6:3;
-    if(!q.command){
+    if(!q.command||q.command==65532){
         PinMap p{uint8_t(q.rx),uint8_t(q.tx),uint8_t(q.led)};
-        auto rgb=lights::config.pin;
-        if(rgb&&(p.rx==rgb||p.tx==rgb||p.led==rgb))return 4;
-        if(!p.valid()||uartReady||waitingForConfig)return 4;
+        auto next=lights::config;
+        if(q.command==65532){
+            if(!boardPreset(p,q.baud))return 4;
+            next={next.level,uint8_t(q.baud),indicator::Ping,q.baud?indicator::Signal:indicator::Off,0};
+        }
+        // Do not steal a live RMT or LEDC channel while staging a change.
+        if(!p.valid()||uartReady||waitingForConfig||p.led==lights::config.pin||
+           (next.pin&&(next.pin==ledPin||next.pin==p.rx||next.pin==p.tx||next.pin==p.led)))return 4;
         if(p.led!=ledPin&&!ledcAttach(p.led,PWM_HZ,PWM_BITS))return 5;
-        if(prefs.putBytes("pins",&p,sizeof(p))!=sizeof(p)){
+        if(!lights::install(next,true,p)){
             if(p.led!=ledPin)ledcDetach(p.led);
             return 5;
         }
@@ -94,7 +100,7 @@ uint8_t applyGps(const GpsRequest& q){
             ledPin=p.led;ledcWrite(ledPin,0);lights::refreshPwm=true;
         }
         gps.rx=gpsRx=p.rx;gps.tx=gpsTx=p.tx;gps.led=ledPin;
-        return 2;
+        return q.command==65532?9:2;
     }
     if(q.rx!=gpsRx||q.tx!=gpsTx||q.led!=ledPin)return 4;
     if(uartReady){

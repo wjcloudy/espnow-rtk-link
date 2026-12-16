@@ -20,13 +20,13 @@ window.Station=(()=>{
    const m=marker(),live=recording,hasWalk=!!file&&!live;
    const p=points[points.length-1],valid=live&&fixInfo.lat!=null&&fixInfo.age<=3000;
    const d=live?(valid?fixInfo.distance:null):p?p.metres:null;
-   text('rangeLabel',!panel.hidden?'Master position':hasWalk?'Last logged distance':'Distance to master');
+   text('rangeLabel',!panel.hidden?'Base position':hasWalk?'Last logged distance':'Distance to base');
    text('rangeValue',!panel.hidden?(pending?'Preview':'Choose point'):m?(!file&&!live?'Ready':distance(d)):hasWalk?'No pin':'Not set');
    text('seeMaster',rover()?'Show both':'Show pin');
    E('seeMaster').hidden=!m||!panel.hidden;
    button.hidden=!panel.hidden;
    button.disabled=live;
-   text('setMaster',live?'Locked':stored()?'Edit master':'Set master');
+   text('setMaster',live?'Locked':stored()?'Edit base':'Set base');
    E('startGPS').disabled=!panel.hidden;
    E('walks').disabled=live||!panel.hidden;
    E('locate').disabled=!panel.hidden;
@@ -43,7 +43,7 @@ window.Station=(()=>{
    text('masterStatus',message);update()
  }
  function choose(p,msg){
-   stop();preview(p,msg||'Check the amber M, then save the master.')
+   stop();preview(p,msg||'Check the amber B, then save the base.')
  }
  function open(){
    if(recording)return;
@@ -52,7 +52,7 @@ window.Station=(()=>{
    panel.hidden=false;
    E('masterAnchors').hidden=!PhotoMaps.anchors();
    E('clearMaster').disabled=!p;
-   preview(p,p?'Current master'+(p[2]!=null?' · GPS ±'+p[2].toFixed(1)+' m':''):'No position saved yet.');
+   preview(p,p?'Current base'+(p[2]!=null?' · GPS ±'+p[2].toFixed(1)+' m':''):'No position saved yet.');
    panel.scrollIntoView({block:'nearest'})
  }
  function close(){
@@ -95,7 +95,7 @@ window.Station=(()=>{
        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-8,y-14);ctx.lineTo(x+8,y-14);ctx.closePath();
        ctx.fillStyle='#ffbe72';ctx.strokeStyle='#101c2a';ctx.lineWidth=2;ctx.stroke();ctx.fill();
        circle(x,y-20,12,'#ffbe72','#101c2a');
-       ctx.fillStyle='#101c2a';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.fillText('M',x,y-15)
+       ctx.fillStyle='#101c2a';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.fillText('B',x,y-15)
      }
      ctx.restore()
    }
@@ -116,7 +116,7 @@ window.Station=(()=>{
    }
    if(selected){
      const r=v=>v?v+' dBm':'—';
-     text('sampleInfo','Sample · '+distance(selected.metres)+'  /  Rover '+r(selected.down)+'  /  Master '+r(selected.up)+(selected.protocol?' · '+selected.protocol+' '+selected.speed+' kbps':''));
+     text('sampleInfo','Sample · '+distance(selected.metres)+'  /  Rover '+r(selected.down)+'  /  Base '+r(selected.up)+(selected.protocol?' · '+selected.protocol+' '+selected.speed+' kbps':''));
      E('sampleInfo').hidden=false
    }
    repaint()
@@ -137,12 +137,12 @@ window.Station=(()=>{
    text('masterStatus',pending?'Check coordinates and save.':'Enter decimal latitude, longitude. West is negative.');update()
  };
  button.onclick=open;E('cancelMaster').onclick=close;
- E('clearMaster').onclick=()=>{if(confirm('Clear the master for future walks? Saved walks stay unchanged.'))apply(null)};
+ E('clearMaster').onclick=()=>{if(confirm('Clear the base for future walks? Saved walks stay unchanged.'))apply(null)};
  E('saveMaster').onclick=()=>{if(pending)apply(pending)};
  E('masterCenter').onclick=()=>tap(w/2,hg/2);
  E('masterGPS').onclick=()=>{
    if(tracking){stop();preview(stored(),'GPS cancelled.');return}
-   tracking=true;preview(null,'Stand at the master. Waiting for GPS…');text('masterGPS','Cancel GPS');Phone.photoGPS(true)
+   tracking=true;preview(null,'Stand at the base. Waiting for GPS…');text('masterGPS','Cancel GPS');Phone.photoGPS(true)
  };
  for(const [i,key] of ['copyA','copyB'].entries())E(key).onclick=()=>{
    const anchors=PhotoMaps.anchors();

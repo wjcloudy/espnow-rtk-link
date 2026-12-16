@@ -1,23 +1,23 @@
 <section id="gps">
 <div class="row"><h2>Signal map</h2><small id="fix">Offline · GPS stopped</small></div>
-<div class="row bar"><div><small>Rover</small><br><strong class="mint" id="mapR">—</strong></div><div><small>Master</small><br><strong class="sky" id="mapM">—</strong></div><div><small>Plotted</small><br><strong id="mapped">0</strong></div><button id="full" class="mapact">Expand</button></div>
-<div id="rangeBar" class="row"><div><small id="rangeLabel">Distance to master</small><br><strong id="rangeValue">—</strong></div><button id="seeMaster" class="mapact" hidden>Show both</button><button id="setMaster" class="mapact">Set master</button></div>
+<div class="row bar"><div><small>Rover</small><br><strong class="mint" id="mapR">—</strong></div><div><small>Base</small><br><strong class="sky" id="mapM">—</strong></div><div><small>Plotted</small><br><strong id="mapped">0</strong></div><button id="full" class="mapact">Expand</button></div>
+<div id="rangeBar" class="row"><div><small id="rangeLabel">Distance to base</small><br><strong id="rangeValue">—</strong></div><button id="seeMaster" class="mapact" hidden>Show both</button><button id="setMaster" class="mapact">Set base</button></div>
 <div id="mapFrame"><canvas id="mapView"></canvas><div id="zoomControls"><button id="plus">+</button><button id="minus">−</button><button id="locate">◎</button></div><span id="scale"></span></div>
 <div id="stationPanel" hidden>
-<div class="row"><h3>Master position</h3><button class="mapact" id="cancelMaster">Cancel</button></div>
-<p id="stationHelp">Tap the map at the master, or stand beside it and use phone GPS.</p>
-<input id="masterCoords" aria-label="Master latitude, longitude" autocomplete="off" spellcheck="false" placeholder="Latitude, longitude">
+<div class="row"><h3>Base position</h3><button class="mapact" id="cancelMaster">Cancel</button></div>
+<p id="stationHelp">Tap the map at the base, or stand beside it and use phone GPS.</p>
+<input id="masterCoords" aria-label="Base latitude, longitude" autocomplete="off" spellcheck="false" placeholder="Latitude, longitude">
 <div class="flex"><button id="masterGPS">Use phone GPS</button><button id="masterCenter">Use map centre</button></div>
 <div class="flex" id="masterAnchors" hidden><button id="copyA">Use point A</button><button id="copyB">Use point B</button></div>
 <p id="masterStatus" role="status"></p>
-<div class="flex"><button id="clearMaster" class="danger">Clear master</button><button id="saveMaster" class="primary" disabled>Save master</button></div>
+<div class="flex"><button id="clearMaster" class="danger">Clear base</button><button id="saveMaster" class="primary" disabled>Save base</button></div>
 </div>
 <div id="sampleInfo" hidden></div>
 <div class="legend"><span id="scaleMin">−95</span><span id="spectrum"></span><span id="scaleMax">−45 dBm</span><span id="noLink">× No link</span></div>
 <div id="mapmessage"></div>
 <div id="mapActions"><button id="startGPS" class="primary">Start GPS walk</button><button data-go="layers">Layers</button><button data-go="tracks">Walks</button></div>
 <div id="layerControls">
-<div class="form"><label>Display<select id="style"><option>Signal dots</option><option>Heat + dots</option><option>Heat only</option></select></label><label>Measurement<select id="direction"><option>Rover</option><option>Master</option><option>Weaker link</option><option>TCP echo</option><option>UDP echo</option></select></label></div>
+<div class="form"><label>Display<select id="style"><option>Signal dots</option><option>Heat + dots</option><option>Heat only</option></select></label><label>Measurement<select id="direction"><option>Rover</option><option>Base</option><option>Weaker link</option><option>TCP echo</option><option>UDP echo</option></select></label></div>
 <div class="form"><label>Heat radius<select id="radius"><option>5 m</option><option selected>15 m</option><option>30 m</option><option>60 m</option></select></label><label>Max GPS error<select id="accuracy"><option>5 m</option><option>10 m</option><option selected>20 m</option><option>50 m</option></select></label></div>
 </div><div id="trackControls"><label>Saved phone walks<select id="walks"></select></label>
 <button class="wide" id="exportGPS">Export GPS CSV</button>
@@ -43,7 +43,7 @@
 </div>
 <details><summary>Map accuracy and offline images</summary>
 <p>Connect USB to the rover or join @SSID@, start a GPS walk outdoors and allow precise location. Wait for a fix before moving. Leave the recording running when the screen locks. Stop using the notification or the button. Reload previous walks without Wi-Fi.</p>
-<p>Set the master before starting a walk. The amber M marks the fixed position. Distance is horizontal separation in metres, based on the phone GPS. Tap a dot for its logged range and RSSI. Use Show both to include the master and phone, then ◎ to resume following the phone.</p>
+<p>Set the base before starting a walk. The amber B marks the fixed position. Distance is horizontal separation in metres, based on the phone GPS. Tap a dot for its logged range and RSSI. Use Show both to include the base and phone, then ◎ to resume following the phone.</p>
 <p>Dots show actual samples. Crosses show missing signal or confirmation. Heat uses inverse distance weighting within your chosen radius. Unmeasured gaps beyond that radius stay blank. The blue ring is estimated GPS accuracy. Excluded samples remain in the CSV.</p>
 <p>For close scans import an offline satellite MBTiles pack. Pinch to zoom, drag to pan, or tap ◎ to follow your GPS. Use the separate Walk control only for recording on the rover without GPS.</p>
 
