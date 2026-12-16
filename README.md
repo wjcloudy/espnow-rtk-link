@@ -163,15 +163,31 @@ NTRIP v1 and v2 clients can request the source table at `/`. The stream requires
 
 ### Choose ESP-NOW or direct Wi-Fi
 
-On S3 N16R8 v6.30, the saved link mode controls the radio between the boards. **IP routing** separately controls whether devices on their LANs can reach across that link. Leave routing off for corrections alone. The optional base NTRIP caster can run in either mode.
+On S3 N16R8 from v6.30, the saved link mode controls the radio between the boards. **IP routing** separately controls whether devices on their LANs can reach across that link. Leave routing off for corrections alone. The optional base NTRIP caster can run in either mode.
 
-1. Update the base and every registered rover to v6.30 while still on encrypted ESP-NOW. Power them all nearby. Open **Rovers & caster → Radio link** on the direct base dashboard.
+1. Update the base and every registered rover to v6.31 while still on encrypted ESP-NOW. Power them all nearby. Open **Rovers & caster → Radio link** on the direct base dashboard.
 2. Choose **Direct Wi-Fi** or **ESP-NOW** and press **Save link mode**. Confirm the change. Connections may drop briefly. Allow about a minute for all boards to verify the new link. Check the saved mode and each rover's status.
 3. The base waits for every registered rover to join before telling the rovers to save Wi-Fi. It saves its own setting after their confirmations. If the initial join fails the boards return to ESP-NOW. Once saved, Wi-Fi reconnects after restarts and temporary signal loss. Bring all rovers online before switching back.
 
 In direct Wi-Fi the base hosts a WPA2 access point. Each rover connects directly to the base and still serves its own hotspot or USB Ethernet. With base USB Ethernet, the link uses a private network at 192.168.253.0/24. With the base hotspot, the link shares RangePair-Base at 192.168.5.1. Set a private hotspot password first. The base can also join home Wi-Fi on the same 2.4 GHz channel.
 
-Authenticated UDP carries RTCM, pings, control messages and routed IP packets. The separate LANs, DHCP, NAT and port forwarding still apply. The boards select the Wi-Fi data rate automatically. Fixed rates including LR250 and LR500 apply only on ESP-NOW. Return to ESP-NOW before editing the roster, encryption, base LAN mode or hotspot credentials. Pause IP routing for paired updates and use a direct connection. Finish any timed comparison first.
+Authenticated UDP carries RTCM, pings, control messages and routed IP packets. The separate LANs, DHCP, NAT and port forwarding still apply. The boards select the Wi-Fi data rate up to the configured maximum. Fixed rates including LR250 and LR500 apply only on ESP-NOW. Return to ESP-NOW before editing the roster, encryption, base LAN mode or hotspot credentials. Pause IP routing for paired updates and use a direct connection. Finish any timed comparison first.
+
+#### Set the maximum direct Wi-Fi rate
+
+On the S3 N16R8 with v6.31, use the direct base dashboard and choose **Rovers & caster → Radio link → Maximum Wi-Fi rate → Save maximum**. On Windows with the base attached and direct Wi-Fi active, use **Wi-Fi maximum**. The base USB console also accepts `wifimax 0`, `wifimax 54` and `wifimax 11`.
+
+| Selection | Modes offered by the base access point | When to use it |
+| --- | --- | --- |
+| Auto (default) | 802.11b/g/n | Normal operation and a baseline walk |
+| 54 Mbps | 802.11b/g | Compare range without 802.11n |
+| 11 Mbps | 802.11b | Compare the legacy rates with ESP-NOW |
+
+These are ceilings on both directions of the radio link. Wi-Fi still adapts to reception. Actual delivered speeds depend on packet sizes, retries, encryption, processing and the number of rovers. The [ESP-IDF protocol settings](https://docs.espressif.com/projects/esp-idf/en/v5.5.4/esp32s3/api-guides/wifi.html) select a family of rates. The separate IP traffic limit controls the tunnel bandwidth.
+
+* In ESP-NOW mode the base stores the ceiling for the next Wi-Fi connection, including timed comparisons. Home Wi-Fi and the rover hotspot retain their own protocol settings.
+* On a saved Wi-Fi link, finish walks first. Bring every registered rover online. Changing the maximum reconnects clients on the base access point, including any laptop using RangePair-Base. The base saves the new maximum only after fresh replies from all rovers. After 30 seconds without confirmation it restores the previous maximum. If a device cannot join 802.11b, use USB or home Wi-Fi to select Auto.
+* Use the same power and traffic load on each walk. Firmware and Windows walk CSVs use `wifi`, `wifi54` and `wifi11`. Android adds `wifi_max_mbps` to the end of the CSV, leaving existing columns and older walks intact. Check the active maximum before recording.
 
 **Compare range without saving** under **Try Wi-Fi without saving**. Choose 1, 5, 30 or 120 minutes. Run a separate walk for each mode along the same path with the same power, channel, antenna orientation, ping interval and traffic. Compare successful round trips and when corrections stop. Wi-Fi uses associated-station RSSI, which is sampled differently from ESP-NOW packet RSSI. A timed test ends on expiry or restart. A rover out of range when you stop early returns on its timer.
 

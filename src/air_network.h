@@ -120,7 +120,12 @@ bool enableTunnel(bool routeInternet){
     bool ok=netif_add(&air,&ip,&mask,&gw,nullptr,airInit,tcpip_input)!=nullptr;
     if(ok){netif_set_up(&air);netif_set_link_up(&air);}
     UNLOCK_TCPIP_CORE();
-    if(!ok){if(apMaster){WiFi.enableAP(false);apMaster=false;}return false;}
+    if(!ok){
+#if RANGE_N16R8
+        if(fleet::wifi)return false; // The AP still carries corrections.
+#endif
+        if(apMaster){WiFi.enableAP(false);apMaster=false;}return false;
+    }
     shared=routeInternet;tunnelActive=true;
     LOCK_TCPIP_CORE();
     if(shared&&!master)netif_set_default(&air);
@@ -352,7 +357,13 @@ void tunnelTick(){
     routeTick();
 #endif
     if(requestTunnel&&due(requestLimit)){
-        requestTunnel=wantTunnel=false;disableTunnel();message("IP tunnel request expired. Check both boards.");return;
+        requestTunnel=wantTunnel=false;
+#if RANGE_N16R8
+        if(master&&savedRoute&&!pausedRoute&&fleet::hasLease()){
+            message("Primary rover timed out. Other leases remain active.");return;
+        }
+#endif
+        disableTunnel();message("IP tunnel request expired. Check both boards.");return;
     }
     if(!master&&(wantTunnel||requestTunnel)&&lastId&&due(nextLease)){
         sendFrame(frame(IP_REQUEST,bootId,wantTunnel,lastId));nextLease=millis()+(requestTunnel?750:3000);

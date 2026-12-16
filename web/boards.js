@@ -10,7 +10,7 @@
  '<div id="boardMenu" hidden><div class="eyebrow">Dashboard</div><div class="selected"><b>'+role+' · Current</b><span></span></div><a id="otherBoard" aria-disabled="true"><b>'+peer+'</b><span>Checking connection…</span></a><a href="/#tunnel">IP routing settings →</a></div>';
  document.querySelector('.topline .tools').insertBefore(picker,el('theme'));
  if(base&&el('radio')){
-  el('radio').insertAdjacentHTML('afterbegin','<article><div class="row"><h2>Link mode</h2><span id="activeMedium" class="chip"></span></div><p>Choose ESP-NOW or ordinary Wi-Fi for all rovers. Corrections work in either mode.</p><a class="action" href="/#fleet">Change link mode →</a></article>');
+  el('radio').insertAdjacentHTML('afterbegin','<article><div class="row"><h2>Link mode</h2><span id="activeMedium" class="chip"></span></div><p>Choose ESP-NOW or ordinary Wi-Fi for all rovers. Corrections work in either mode.</p><a class="action" href="/#fleet">Link mode and Wi-Fi maximum →</a></article>');
  }
  const button=el('boardButton'),panel=el('boardMenu'),other=el('otherBoard');
  panel.querySelector('.selected span').textContent=location.host;
@@ -38,7 +38,7 @@
    if(s.wifiLink){
     el('mode').selectedIndex=s.mode;
     el('move').disabled=el('switchEnc').disabled=true;
-    el('radioWhy').textContent='Wi-Fi selects its own rate. Power and ping interval can still be changed. The base controls the channel.';
+    el('radioWhy').textContent='Wi-Fi maximum · '+(s.wifiMax?s.wifiMax+' Mbps':'Auto')+'. Change it on the base under Rovers & caster. Power and ping interval can still be changed.';
    }
   }
 

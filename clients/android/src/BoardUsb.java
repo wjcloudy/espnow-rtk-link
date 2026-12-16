@@ -344,7 +344,7 @@ final class BoardUsb implements RomFlasher.Port {
         host.runOnUiThread(()->{
             if(host.isDestroyed()||host.isFinishing()){gate.countDown();return;}
             AlertDialog dlg=new AlertDialog.Builder(host).setTitle("Flash "+role+"?")
-                .setMessage(role+"   "+mac+"\n\nInstall bundled RangePair v6.30 firmware? Saved radio settings are kept. Stay in this app and keep the USB cable connected for about two minutes.")
+                .setMessage(role+"   "+mac+"\n\nInstall bundled RangePair v6.31 firmware? Saved radio settings are kept. Stay in this app and keep the USB cable connected for about two minutes.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Flash "+role,(dialog,which)->approved.set(true))
                 .setOnDismissListener(dialog->gate.countDown()).show();

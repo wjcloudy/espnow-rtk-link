@@ -1,5 +1,5 @@
 #include "update_key.h"
-constexpr uint32_t RELEASE_ID=630;
+constexpr uint32_t RELEASE_ID=631;
 struct Manifest {
     uint8_t magic[4]; uint32_t version,size;
     uint8_t digest[32],r[32],s[32];
@@ -105,6 +105,9 @@ unsigned otaTarget=0;
 bool handshake=false,radioCopy=false;
 int previousPercent=-1;
 bool claimUpdate(int next){
+#if RANGE_N16R8
+    if(fleet::checkingRate)return false;
+#endif
     int old=phase.load();
     return (old==IDLE||old==FAILED||old==COMPLETE)&&phase.compare_exchange_strong(old,next);
 }

@@ -9,7 +9,7 @@ struct Invitation {
 };
 Invitation ticket{};
 int radioFd=-1;
-uint32_t until=0,sentSeq=0,samples=0,controlAt=0,joinDeadline=0;
+uint32_t reconnectAt=0,until=0,sentSeq=0,samples=0,controlAt=0,joinDeadline=0;
 uint64_t txId=0;
 WifiTransition transition;
 std::atomic<bool> durable{false};
@@ -125,9 +125,58 @@ bool persistLink(bool enable){
     }else if(prefs.isKey("wifiLink1")&&!prefs.remove("wifiLink1"))return false;
     durable=enable;return true;
 }
+bool setApCeiling(unsigned rate,bool reconnect){
+    if(!WifiRateTrial::valid(rate))return false;
+    const uint8_t protocols=rate==11?WIFI_PROTOCOL_11B:
+        rate==54?(WIFI_PROTOCOL_11B|WIFI_PROTOCOL_11G):BGN;
+    uint8_t actual=0;
+    if(esp_wifi_set_protocol(WIFI_IF_AP,protocols)!=ESP_OK||
+       esp_wifi_get_protocol(WIFI_IF_AP,&actual)!=ESP_OK||actual!=protocols)return false;
+    // Reassociate so stations renegotiate supported rates, including after rollback.
+    if(reconnect&&esp_wifi_deauth_sta(0)!=ESP_OK)return false;
+    wifiMax=rate;
+    return true;
+}
+void undoRate(){
+    rateTrial.reset(rateTrial.saved);
+    if(!setApCeiling(rateTrial.saved,true)){
+        reason="Rate restore failed. Restarting base.";lanRestart=millis()+1400;
+    }else reason="Could not confirm all rovers or save. Previous maximum restored.";
+    checkingRate=false;
+    logfUSB("WIFIMAX %s\n",reason);status();
+}
+void changeRate(unsigned rate){
+    if(!master||!WifiRateTrial::valid(rate)||probing||directProbe||stationBusy()||alternate||!buffers::expanded||lanRestart||transition.saving||
+       (wifi&&!durable)){reason="Finish the link change or timed comparison first.";return;}
+    if(!wifi){
+        if(prefs.putUChar("wifiMax",rate)!=1){reason="Could not save maximum.";return;}
+        rateTrial.reset(rate);wifiMax=rate;reason="Maximum saved for the next Wi-Fi link.";return;
+    }
+    if(!lastOk||millis()-lastOk>=4500||roverStatus.walking||(book&&book->running)){
+        reason="Finish walks and connect the primary rover first.";return;
+    }
+    for(int i=0;i<extra;i++)if(used(i)&&!list[i].fresh()){
+        reason="Connect all registered rovers first.";return;
+    }
+    if(!rateTrial.begin(rate,mask.load(),millis())){reason="Maximum unchanged.";return;}
+    checkingRate=true;
+    if(!setApCeiling(rate,true)){undoRate();return;}
+    reason="Checking every rover. Previous maximum returns in 30 seconds if needed.";
+}
+void rateTick(){
+    if(!master||!rateTrial.active())return;
+    if(rateTrial.expired(millis())){undoRate();return;}
+    if(!rateTrial.complete()||!lastOk||millis()-lastOk>=4500)return;
+    for(int i=0;i<extra;i++)if(used(i)&&!list[i].fresh())return;
+    if(prefs.putUChar("wifiMax",rateTrial.target)!=1){undoRate();return;}
+    rateTrial.reset(rateTrial.target);checkingRate=false;
+    reason="Wi-Fi maximum saved. All rovers replied.";
+    logfUSB("WIFIMAX %s\n",reason);status();
+}
 void stopWifi(bool announce=true){
     if(!wifi)return;
     if(!persistLink(false)){reason="Storage error. Retry the change.";return;}
+    if(master&&rateTrial.active()){rateTrial.reset(rateTrial.saved);checkingRate=false;wifiMax=rateTrial.saved;}
     if(master&&announce){
         for(int k=0;k<4;k++){
             sendFrame(frame(WLAN_END,bootId,ticket.id));
@@ -138,6 +187,7 @@ void stopWifi(bool announce=true){
     if(radioFd>=0)close(radioFd);
     radioFd=-1;
     if(master){
+        esp_wifi_set_protocol(WIFI_IF_AP,BGN);
         if(!apMaster||!tunnelActive){WiFi.enableAP(false);apMaster=false;}
     }else{
         WiFi.setAutoReconnect(false);WiFi.disconnect(false,true);
@@ -161,12 +211,12 @@ bool startWifi(){
     if(master){
         ok=WiFi.enableAP(true)&&WiFi.softAPConfig(ap,ap,subnet)&&
            WiFi.softAP(name,ticket.password,CHANNEL,0,ticket.network==5?6:4,false,WIFI_AUTH_WPA2_PSK);
-        if(ok)ok=esp_wifi_set_protocol(WIFI_IF_AP,BGN)==ESP_OK;
+        if(ok)ok=setApCeiling(rateTrial.saved,false);
         if(ok&&ticket.network==5)apMaster=true;
     }else{
         WiFi.setAutoReconnect(true);
         ok=esp_wifi_set_protocol(WIFI_IF_STA,BGN)==ESP_OK&&WiFi.config(ip,ap,subnet);
-        if(ok)WiFi.begin(name,ticket.password,0);
+        if(ok){reconnectAt=millis()+7500;WiFi.begin(name,ticket.password,0);}
     }
     if(ok){
         radioFd=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
@@ -193,7 +243,7 @@ void restoreWifi(){
     durable=true;ticket=p;startWifi();
 }
 bool compare(unsigned seconds){
-    if(!master||!encrypted||wifi||stationBusy()||trial||switching||runUntil||
+    if(!master||!encrypted||wifi||stationBusy()||probing||directProbe||lanRestart||alternate||setupAP||!buffers::expanded||trial||switching||runUntil||
         !corrections::linked()||!lastOk||millis()-lastOk>4500||roverStatus.revision<630||pendingBoot()||updating()||
         (seconds&&(seconds<30||seconds>7200)))return false;
     if(!usbLan&&!strcmp(accessConfig.wifi,setupWifi)){
@@ -254,13 +304,14 @@ void returnToNow(){
 }
 void wifiTick(){
     if(!wifi)return;
+    rateTick();
     if(ticket.seconds&&due(until)){stopWifi();return;}
     if(!master&&WiFi.status()==WL_CONNECTED&&channelValid(WiFi.channel())&&WiFi.channel()!=CHANNEL){
         CHANNEL=WiFi.channel();prefs.putUShort("linkch",CHANNEL);
     }
-    if(!master&&WiFi.status()!=WL_CONNECTED){
-        static uint32_t retry=0;
-        if(due(retry)){retry=millis()+7500;WiFi.reconnect();}
+    // Do not interrupt the scan that WiFi.begin() just started.
+    if(!master&&WiFi.status()!=WL_CONNECTED&&due(reconnectAt)){
+        reconnectAt=millis()+7500;WiFi.reconnect();
     }
     for(int slot=0;slot<=(master?extra:0);slot++){
         if(slot&&!used(slot-1))continue;

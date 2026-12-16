@@ -21,7 +21,7 @@ const dir=process.env.TEMPLATES;
  for(const base of [true,false]){
   const s={fw:6,rev,roverRev:rev,baseRev:rev,age:100,enc:1,boot:1,ch:6,interval:1000,cap:44,ok:12,miss:1,ms:9000,heap:89000,up:-70,down:-65,us:900,history:[],mode:0,power:1,note:'',factoryAccess:1,routeFlags:28,forward:8443,isBase:+base,board:'s3-n16r8',tunnel:0,ota:0,pct:0};
   const p=await b.newPage({viewport:{width:390,height:840}}),errors=[];p.setDefaultTimeout(5000);
-  let ready=false,uploaded=false,cancelled=false;const actions=[];
+  let ready=false,uploaded=false,cancelled=false;const capState={};const actions=[];
   p.on('pageerror',e=>{errors.push(e);console.error(e.message)});
   p.on('dialog',d=>d.accept());
   await p.route('**/*',route=>{
@@ -48,7 +48,7 @@ const dir=process.env.TEMPLATES;
    }
    if(path==='/fleet'&&base){
     if(req.method()==='POST'){actions.push(req.postData());return route.fulfill({body:'Queued'})}
-    return route.fulfill({json:{wired:1,wifi:0,savedWifi:0,group:1,joining:0,seconds:0,packets:0,notice:'Ready',caster:0,listening:0,clients:0,sent:0,drops:0,uart:0,input:0,
+    return route.fulfill({json:{wired:1,wifi:0,savedWifi:0,...capState,group:1,joining:0,seconds:0,packets:0,notice:'Ready',caster:0,listening:0,clients:0,sent:0,drops:0,uart:0,input:0,
       peers:[0,1,2,3].map(i=>({mac:'02000000000'+(i+1),up:true,port:8443+i,rssi:-70,route:true,ack:10,lost:0,tx:22,rx:33}))}});
    }
    if(path==='/state')return route.fulfill({json:s});
@@ -107,6 +107,11 @@ const dir=process.env.TEMPLATES;
    await p.waitForSelector('#roster a');
    assert.equal(await p.locator('#roster a').count(),4);
    assert.equal(await p.locator('#roster a').nth(1).getAttribute('href'),'https://test.invalid:8444/');
+   assert(await p.isDisabled('#saveMax'));
+   for(const value of ['11','54']){
+    await p.selectOption('#wifiMax',value);await p.click('#saveMax');await p.waitForTimeout(100);
+    assert(actions.includes('wifimax '+value));
+   }
    await p.selectOption('#linkMode','wifi');await p.click('#saveLink');await p.waitForTimeout(180);
    assert(actions.includes('mode wifi'));
    await p.selectOption('#groupMode','0');await p.click('#saveGroup');await p.waitForTimeout(180);
@@ -119,6 +124,14 @@ const dir=process.env.TEMPLATES;
    assert.equal(await p.inputValue('#castPass'),'');
    await p.click('#fleetPanel details:has(#slot) summary');await p.selectOption('#slot','3');await p.click('#register');await p.waitForTimeout(180);
    assert(actions.includes('peer 3 020000000003 8445'));
+   Object.assign(capState,{wifi:1,savedWifi:1,wifiMax:11,checkingRate:1});
+   await p.waitForFunction(()=>document.querySelector('#maxInfo').textContent.includes('Verifying'));
+   assert(await p.isDisabled('#wifiMax')&&await p.isDisabled('#saveLink'));
+   Object.assign(capState,{checkingRate:0,wifiMax:54});
+   await p.waitForFunction(()=>document.querySelector('#maxInfo').textContent.includes('54 Mbps'));
+   assert.equal(await p.inputValue('#wifiMax'),'54');
+   await p.selectOption('#wifiMax','0');await p.click('#saveMax');
+   await p.waitForTimeout(120);assert(actions.includes('wifimax 0'));
   }
   for(const width of [390,1280]){
    await p.setViewportSize({width,height:845});

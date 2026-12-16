@@ -16,6 +16,9 @@ struct Sample {
     uint16_t mark;
     uint8_t channel;
     bool secure;
+#if RANGE_N16R8
+    uint8_t maximum;
+#endif
 };
 constexpr uint32_t MAX_SAMPLES=1024;
 struct Log {
@@ -87,6 +90,9 @@ void refreshView() {
     xSemaphoreGive(lockData);
 }
 void addPoint(Sample s){
+#if RANGE_N16R8
+    s.maximum=s.rate==5?fleet::wifiMax.load():0;
+#endif
     xSemaphoreTake(lockData,portMAX_DELAY);
     if(live->cnt==45){memmove(live->trail,live->trail+1,sizeof(Sample)*44);live->cnt--;}
     live->trail[live->cnt++]=s;
@@ -134,7 +140,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":630,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":631,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
@@ -146,11 +152,19 @@ esp_err_t getState(httpd_req_t *r){
       logging,count,mark,v.note);
     for(unsigned i=0;i<v.cnt && n<int(5400-100);i++){
         auto &s=v.trail[i];
-        n+=snprintf(json+n,5400-n,"%s[%d,%d,%lu,%lu,%lu,%lu,%u,%u,%u,%d]",i?",":"",s.down,s.up,s.us,s.gap,s.n,s.stamp,s.rate,s.pwr,s.channel,int(s.secure));
+        n+=snprintf(json+n,5400-n,"%s[%d,%d,%lu,%lu,%lu,%lu,%u,%u,%u,%d"
+#if RANGE_N16R8
+            ",%u"
+#endif
+            "]",i?",":"",s.down,s.up,s.us,s.gap,s.n,s.stamp,s.rate,s.pwr,s.channel,int(s.secure)
+#if RANGE_N16R8
+            ,unsigned(s.maximum)
+#endif
+        );
     }
 #if RANGE_N16R8
     uint32_t net=r?ntohl(management::socketIP(httpd_req_to_sockfd(r),true))>>8:0;
-    n+=snprintf(json+n,5400-n,"],\"routeFlags\":%u,\"subnet\":%u,\"wifiLink\":%u,\"viaPeer\":%u",routeFlags.load(),unsigned(roverNet),unsigned(fleet::wifi.load()),
+    n+=snprintf(json+n,5400-n,"],\"routeFlags\":%u,\"subnet\":%u,\"wifiLink\":%u,\"wifiMax\":%u,\"viaPeer\":%u",routeFlags.load(),unsigned(roverNet),unsigned(fleet::wifi.load()),fleet::wifiMax.load(),
         unsigned(r&&(master?fieldNet(net):net!=(0xc0a800u+roverNet))));
     if(master){
         n+=snprintf(json+n,5400-n,",\"isBase\":1,\"roverRev\":%u,\"forward\":%u,\"roverWalk\":%u}",
@@ -188,7 +202,12 @@ esp_err_t download(httpd_req_t *r){
         Sample &s=copy[i];
         if(n>1100){err=emit(buf,n);n=0;if(err)break;}
         n+=snprintf(buf+n,sizeof(buf)-n,"%lu,%lu,%s,%s,%d,%d,%lu,%d,%lu,%u,%u,%d\n",s.stamp,s.n,
-             s.rate==5?"wifi":modes[s.rate].name,powers[s.pwr].name,s.down,s.up,s.us,s.us!=0,s.gap,s.mark,s.channel,int(s.secure));
+#if RANGE_N16R8
+             s.rate==5?(s.maximum==11?"wifi11":s.maximum==54?"wifi54":"wifi"):modes[s.rate].name,
+#else
+             modes[s.rate].name,
+#endif
+             powers[s.pwr].name,s.down,s.up,s.us,s.us!=0,s.gap,s.mark,s.channel,int(s.secure));
     }
     free(copy);
     if(!err&&n)err=emit(buf,n);
@@ -207,12 +226,13 @@ esp_err_t controlWeb(httpd_req_t *r){
         if(n<=0)return ESP_FAIL;
         pos+=n;
     }
-    if(!queueJob(body))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Check settings or wait");
+    if(strlen(body)!=r->content_len||!queueJob(body))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Check settings or wait");
     return httpd_resp_sendstr(r,"Queued");
 }
 bool queueJob(const char* body){
     Job j{};
-    if(sscanf(body,"%d %d %d %d %d",&j.op,&j.a,&j.b,&j.c,&j.d)!=5 ||
+    char tail;
+    if(sscanf(body,"%d %d %d %d %d %c",&j.op,&j.a,&j.b,&j.c,&j.d,&tail)!=5 ||
        j.op<1||j.op>13||(j.op==13&&(j.a<0||j.a>(RANGE_N16R8?5:1)||j.b||j.c||j.d))||(j.op==12&&(j.a<0||j.a>1000||j.b||j.c||j.d))||(j.op==11&&(j.a<0||j.a>1000||j.b||j.c||j.d))||(j.op==10&&((j.a!=0&&j.a!=1)||j.b!=1||j.c||j.d))||(j.op==9&&(j.a<1||j.a>11||j.b!=1))||
        (j.op==1 && (j.a<0||j.a>=5||j.b<0||j.b>=4||j.c<250||j.c>2000||(j.d!=0&&j.d!=1)))||
        (j.op==2 && (j.a<1||j.a>60||j.b<1||j.b>230))||
@@ -220,6 +240,7 @@ bool queueJob(const char* body){
         return false;
 #if RANGE_N16R8
     if(roverNet>4&&(j.op==1||j.op==2||j.op==9||j.op==10||j.op==13))return false;
+    if(fleet::checkingRate)return false;
     if(fleet::wifi&&(j.op==9||j.op==10))return false;
 #endif
     bool pause=false;

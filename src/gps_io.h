@@ -54,7 +54,7 @@ void serviceGps(){
             subscriber=streamServer.accept();
             if(subscriber){
                 auto a=subscriber.remoteIP();
-                if(a[0]!=192||a[1]!=168||a[2]!=4)subscriber.stop();
+                if(a[0]!=192||a[1]!=168||a[2]!=roverNet)subscriber.stop();
                 else subscriber.setNoDelay(true);
             }
         }

@@ -25,8 +25,9 @@ bool handle(Client& c){
             v2?"HTTP/1.1":"SOURCETABLE",v2?"gnss/sourcetable":"text/plain",n,text);
         write(c,response,strlen(response));return false;
     }
-    const char* result=path[0]!='/'||strcmp(path+1,cfg.mount)?"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n":
+    bool matched=path[0]=='/'&&!strcmp(path+1,cfg.mount);
+    const char* result=!matched?"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n":
         !valid?"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"RTCM\"\r\nContent-Length: 0\r\n\r\n":
         v2?"HTTP/1.1 200 OK\r\nNtrip-Version: Ntrip/2.0\r\nContent-Type: gnss/data\r\nConnection: close\r\n\r\n":"ICY 200 OK\r\n";
-    return write(c,result,strlen(result))&&valid&&!strcmp(path+1,cfg.mount);
+    return write(c,result,strlen(result))&&valid&&matched;
 }

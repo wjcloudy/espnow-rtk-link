@@ -92,7 +92,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <article><h2>RTK corrections</h2><a style="color:#61e5c5" href="/rtk">Open RTCM dashboard &rarr;</a></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.30 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.31 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250','Wi-Fi'];
@@ -135,7 +135,7 @@ function update(s){
  $('switchEnc').className=s.enc?'wide danger':'wide primary';
  $('switchEnc').disabled=!supported||!live||!!(s.pending||s.busy||s.logging)||!!window.gpsBusy;
  text('encNote',s.pending?'Waiting for the pair…':s.logging||window.gpsBusy?'Finish your walk before changing encryption.':!live?'Move within range to change encryption.':(s.note||'').startsWith('Encryption')?s.note:'');
- text('settings',(s.wifiLink?'Wi-Fi auto':modes[s.mode])+'   /   '+s.cap/4+' dBm   /   '+s.interval+' ms'+(supported?(s.enc?'   /   Encrypted':'   /   Unencrypted'):''));
+ text('settings',(s.wifiLink?(s.wifiMax?'Wi-Fi ≤ '+s.wifiMax+' Mbps':'Wi-Fi auto'):modes[s.mode])+'   /   '+s.cap/4+' dBm   /   '+s.interval+' ms'+(supported?(s.enc?'   /   Encrypted':'   /   Unencrypted'):''));
  text('down',ok?s.down:'—');text('up',ok?s.up:'—');text('rtt',ok?(s.us/1000).toFixed(2):'—');
  text('quality',s.ok+s.miss?(100*s.ok/(s.ok+s.miss)).toFixed(1):'—');
  text('age',s.age>4000000000?'No replies':(s.age/1000).toFixed(1)+' s ago');

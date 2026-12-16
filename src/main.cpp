@@ -102,7 +102,12 @@ RoverStatus roverStatus{};
 #endif
 #if RANGE_N16R8
 namespace fleet {
+#include "wifi_rate.h"
 constexpr int extra=3;
+WifiRateTrial rateTrial;
+std::atomic<unsigned> wifiMax{0};
+std::atomic<bool> checkingRate{false};
+
 constexpr uint8_t all[6]={255,255,255,255,255,255};
 bool groupActive();
 bool savedWifi();
@@ -112,6 +117,7 @@ struct Member {uint8_t mac[6],auth[32],lmk[16];};
 Member members[extra]{};
 std::atomic<unsigned> mask{0};
 std::atomic<bool> wifi{false};
+unsigned reportRate(){return wifi?WifiRateTrial::code(wifiMax.load())<<6:0;}
 void pump();
 bool datagram(int,const uint8_t*,unsigned);
 void installRate(esp_now_rate_config_t*);
@@ -487,14 +493,14 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=630 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u routeflags=%u transport=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=631 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u routeflags=%u transport=%s wifimax=%u\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi",unsigned(buffers::expanded),
 #if RANGE_N16R8
-        routeFlags.load(),fleet::wifi?"wifi":"espnow"
+        routeFlags.load(),fleet::wifi?"wifi":"espnow",fleet::wifiMax.load()
 #else
-        0u,"espnow"
+        0u,"espnow",0u
 #endif
     );
 }
@@ -536,7 +542,8 @@ void heartbeat() {
 #if RANGE_N16R8
         // Only new peers understand the upper bits. Keep the heartbeat eight bytes.
         publishRoute();
-        if(roverStatus.revision>=628&&encrypted)report.correcting|=uint8_t(routeFlags.load()<<1);
+        if(roverStatus.revision>=628&&encrypted)report.correcting|=uint8_t((routeFlags.load()<<1)|fleet::reportRate());
+        if(fleet::wifi)fleet::rateTrial.confirmed(0,millis());
 #endif
         bool confirm=sendFrame(frame(CONFIRM,bootId,seq,elapsed,e.signal),sizeof(report),&report);
         logfUSB("PING %lu OK %s %s down=%ddBm up=%ddBm rtt=%.2fms confirm=%u ok=%lu/%lu last_tx=%s rover_cap=%.2fdBm ap=%u ap_saved=%u clients=%u rover_ledpermil=%d enc=%s ch=%u tunnel=%u iptx=%u iprx=%u ipdrop=%u probe=%u\n",
@@ -635,7 +642,8 @@ void receiveRover(const Event &e) {
             if(e.length==sizeof(baseInfo))memcpy(&baseInfo,e.tag,sizeof(baseInfo));
             else baseInfo={};
 #if RANGE_N16R8
-            routeFlags=encrypted?baseInfo.correcting>>1:0;
+            routeFlags=encrypted?(baseInfo.correcting>>1)&31:0;
+            if(fleet::wifi)fleet::wifiMax=fleet::WifiRateTrial::decode(baseInfo.correcting>>6);
             baseInfo.correcting&=1;
 #endif
             lastOk=millis();down=point.down;up=h.rssi;rtt=h.count;
@@ -676,6 +684,9 @@ void receiveRover(const Event &e) {
     }
 }
 void benchmark(unsigned seconds,unsigned size) {
+#if RANGE_N16R8
+    if(fleet::checkingRate||fleet::transition.saving){logLineUSB("ERROR wait for link verification");return;}
+#endif
     if(correctionsEnabled()){logLineUSB("ERROR disable RTCM for raw benchmarks or use probe tcp/udp");return;}
     uint32_t id=esp_random()|1;
     Event e{};
@@ -705,6 +716,11 @@ void benchmark(unsigned seconds,unsigned size) {
             sendFrame(frame(ACCEPT,cmd.h.id,0,1));stopped=true;break;
         }
         if (sendFrame(frame(DATA,id,++n),size)) acks++;
+#if RANGE_N16R8
+        // UDP is nonblocking. Give the idle task time during a long run,
+        // including when the network's transmit queue is full.
+        if(fleet::wifi&&!(n&31))vTaskDelay(1);
+#endif
         tickLed();
         elapsed=micros()-begin;
     } while (elapsed<seconds*1000000UL);
@@ -759,6 +775,12 @@ void command(char *line) {
     if(!strcmp(line,"link espnow")){
         if(!updating()&&!runUntil&&!pendingBoot())fleet::stopWifi();
         logLineUSB(fleet::reason);return;
+    }
+    if(master&&!strncmp(line,"wifimax ",8)){
+        fleet::Change j{};
+        if(fleet::parseChange(line,j))fleet::applyChange(j);
+        else {logLineUSB("Use wifimax 0, 11 or 54");return;}
+        logfUSB("WIFIMAX %s\n",fleet::reason);return;
     }
     if(master&&!strcmp(line,"link wifi")){
         fleet::Change j{};j.action=fleet::Change::Mode;j.duration=1;

@@ -283,6 +283,11 @@ void probeCommand(const char* arg,const char* token){
     int op=!strcmp(arg,"auth")?AUTH_TEST:!strcmp(arg,"scan")?SCAN_ROVER:!strcmp(arg,"rtktcp")?RTK_SOCKET:!strcmp(arg,"rtk")?RTK_WEB:!strcmp(arg,"web")?WEB:!strcmp(arg,"wifi")?DIRECT:!strcmp(arg,"tcp")?ECHO_TCP:
            !strcmp(arg,"udp")?ECHO_UDP:!strcmp(arg,"install")?COPY_ROVER:!strcmp(arg,"client")?CLIENT:-1;
     bool direct=op==AUTH_TEST||op==SCAN_ROVER||op==RTK_SOCKET||op==DIRECT||op==COPY_ROVER;
+#if RANGE_N16R8
+    if(fleet::checkingRate||(fleet::wifi&&(direct||op==CLIENT))){
+        logLineUSB("PROBE failed=direct_wifi_in_use done=failed");return;
+    }
+#endif
     if(op<0||(op==CLIENT&&uplink)||(direct&&(tunnelActive||uplink||requestTunnel))||(!direct&&!tunnelActive)){
         logLineUSB("PROBE failed=check_tunnel_or_uplink done=failed");return;
     }

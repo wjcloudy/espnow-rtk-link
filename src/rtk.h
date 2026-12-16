@@ -233,7 +233,7 @@ void refresh(){
      local.config.baud,local.config.roverBaud,local.config.limit,linked(),ready(),waitingForConfig,timedOut,
      encrypted,tunnelActive,book&&book->running,
 #if RANGE_N16R8
-     fleet::wifi?"Wi-Fi auto":
+     fleet::wifi?(fleet::wifiMax==11?"Wi-Fi ≤11M":fleet::wifiMax==54?"Wi-Fi ≤54M":"Wi-Fi auto"):
 #endif
      modes[mode].name,CHANNEL,local.frames?long(millis()-lastData):-1L,
      a.frames,b.frames,a.rate,b.rate,b.bytes,a.bad+b.bad,a.drops+b.drops,b.type,b.sats,a.queued,
@@ -263,7 +263,7 @@ void refresh(){
     // Both pages draw base-to-rover first.
 #if RANGE_N16R8
     n=strlen(rtkJson)-1;
-    snprintf(rtkJson+n,sizeof(rtkJson)-n,",\"routeFlags\":%u,\"subnet\":%u,\"wifiLink\":%u}",routeFlags.load(),unsigned(roverNet),unsigned(fleet::wifi.load()));
+    snprintf(rtkJson+n,sizeof(rtkJson)-n,",\"routeFlags\":%u,\"subnet\":%u,\"wifiLink\":%u,\"wifiMax\":%u}",routeFlags.load(),unsigned(roverNet),unsigned(fleet::wifi.load()),fleet::wifiMax.load());
     if(master){
         n=strlen(rtkJson)-1;
         snprintf(rtkJson+n,sizeof(rtkJson)-n,",\"isBase\":1,\"forward\":%u}",dashboardPort);
@@ -333,9 +333,9 @@ void tick(){
         uint8_t buf[maxRtcm];
         unsigned len=local.simLeft%2?maxRtcm:188;
         makeSimulation(buf,len);
-        for(unsigned i=0;i<len;i++)
-            parser.feed(buf[i],now,[](const uint8_t* p,unsigned n){enqueue(p,n,true);});
-        if(parser.used||parser.bad!=local.bad){local.errors++;local.bad=parser.bad;}
+        // Do not splice synthetic bytes into a partial frame on the live UART.
+        if(validRtcm(buf,len))enqueue(buf,len,true);
+        else local.errors++;
         local.simLeft--;nextSim=now+500;
     }
     if(!master&&count&&millis()-fifo[0].born>maxAge){count=0;local.drops++;}

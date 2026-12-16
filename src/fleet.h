@@ -136,22 +136,26 @@ void receive(const Event& e){
     auto& a=list[i];const auto& h=e.h;
     if(h.kind==PONG&&h.id==bootId&&h.seq==a.ping&&a.sentAt&&micros()-a.sentAt<450000){
         if(e.length==sizeof(RoverStatus)){RoverStatus r;memcpy(&r,e.tag,sizeof(r));a.revision=r.revision;}
-        a.last=millis();a.signal=e.signal;a.downlink=h.rssi;
+        a.last=millis();if(wifi)rateTrial.confirmed(e.slot,a.last);a.signal=e.signal;a.downlink=h.rssi;
         publishRoute();
-        LinkInfo info{0,RELEASE_ID,0,uint8_t(correctionsEnabled()|(routeFlags.load()<<1))};
+        LinkInfo info{0,RELEASE_ID,0,uint8_t(correctionsEnabled()|(routeFlags.load()<<1)|reportRate())};
         sendFrame(frame(CONFIRM,bootId,a.ping,micros()-a.sentAt,e.signal),sizeof(info),&info,e.slot);
         a.sentAt=0;
     }else if(h.kind==RT_INFO&&h.count==bootId&&h.id&&e.length>=sizeof(corrections::Stats)){
         corrections::Stats stats;memcpy(&stats,e.tag,sizeof(stats));
         if(stats.config.valid()){
-            if(h.id!=a.boot){a.depth=a.lease=0;a.rx.reset();a.announce=0;}
+            if(h.id!=a.boot){
+                a.depth=a.lease=0;a.rx.reset();a.announce=0;
+                if(a.tx){free(a.tx);a.tx=nullptr;}
+                Datagram* old;while(xQueueReceive(a.ip,&old,0))free(old);
+            }
             a.stats=stats;a.reported=millis();a.boot=h.id;
         }
     }else if(h.kind==RT_ACK&&h.id==bootId&&h.seq>a.ack&&h.seq<=a.serial){
         a.acks++;a.ack=h.seq;
     }else if(h.kind==IP_REQUEST&&h.count==bootId&&h.id==a.boot&&h.seq<=1){
         if(!h.seq)a.lease=0;
-        else if(!a.fresh()||pausedRoute||(!savedRoute&&!tunnelActive)||!enableTunnel(uplink)||!netif_is_up(&a.nic))return;
+        else if(!a.fresh()||pausedRoute||(!savedRoute&&!tunnelActive)||!enableTunnel(uplink&&WiFi.status()==WL_CONNECTED)||!netif_is_up(&a.nic))return;
         else a.lease=millis();
         uint32_t dns=shared?uint32_t(WiFi.dnsIP(0)):0;
         if(shared&&!dns)dns=uint32_t(WiFi.gatewayIP());

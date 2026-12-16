@@ -48,7 +48,7 @@ public class Survey extends Service implements LocationListener {
             since=SystemClock.elapsedRealtime();
             log=new File(folder(this),"walk-"+System.currentTimeMillis()+".csv");
             try(FileWriter f=new FileWriter(log)){
-                f.write("utc_ms,latitude,longitude,accuracy_m,down_dbm,up_dbm,rtt_us,sequence,channel,rate,power_cap_dbm,missing_before,fix_age_ms,event"+MasterPoint.COLUMNS+",espnow_encrypted,echo_protocol,echo_kbps\n");
+                f.write("utc_ms,latitude,longitude,accuracy_m,down_dbm,up_dbm,rtt_us,sequence,channel,rate,power_cap_dbm,missing_before,fix_age_ms,event"+MasterPoint.COLUMNS+",espnow_encrypted,echo_protocol,echo_kbps,wifi_max_mbps\n");
             }
             gps.requestLocationUpdates(LocationManager.GPS_PROVIDER,500,0f,this);
             awake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"RangePair:survey");
@@ -91,16 +91,16 @@ public class Survey extends Service implements LocationListener {
                 if(when<since||when>now)continue;
                 int us=row.getInt(2);
                 write(f,when,row.getInt(0),row.getInt(1),us,row.getLong(4),row.getInt(8),row.getInt(6),row.getInt(7),
-                    row.getLong(3),us==0?"no_confirm":"confirmed",row.optInt(9,-1));
+                    row.getLong(3),us==0?"no_confirm":"confirmed",row.optInt(9,-1),row.optInt(10,state.optInt("wifiMax",-1)));
             }
             // No signal is not a made-up RSSI. Mark a gap only while the
             // local hotspot is still reporting and a speed test isn't running.
             if(state.optInt("busy")==0&&((ms-lastStamp)&0xffffffffL)>Math.max(2300,2.5*state.getInt("interval"))&&now-lastGap>1000){
-                lastGap=now;write(f,now,0,0,0,0,state.getInt("ch"),state.optInt("wifiLink")==1?5:state.getInt("mode"),state.getInt("power"),0,"no_ping",state.optInt("enc",-1));
+                lastGap=now;write(f,now,0,0,0,0,state.getInt("ch"),state.optInt("wifiLink")==1?5:state.getInt("mode"),state.getInt("power"),0,"no_ping",state.optInt("enc",-1),state.optInt("wifiMax",-1));
             }
         }catch(IOException e){error="Storage error. Recording stopped.";stopSelf();}
     }
-    void write(Writer out,long when,int down,int up,int us,long seq,int channel,int rate,int power,long gaps,String kind,int encryption)throws IOException{
+    void write(Writer out,long when,int down,int up,int us,long seq,int channel,int rate,int power,long gaps,String kind,int encryption,int maximum)throws IOException{
         Location nearest=null;long age=Long.MAX_VALUE;
         for(Location l:fixes){
             long diff=Math.abs(l.getElapsedRealtimeNanos()/1000000L-when);
@@ -117,6 +117,7 @@ public class Survey extends Service implements LocationListener {
         boolean measured=elapsed>since&&when>=elapsed-1200&&when<=elapsed+1100;
         out.write(stamp+","+pos+","+(down==0?"":down)+","+(up==0?"":up)+","+us+","+seq+","+channel+","+
             modes[rate]+","+caps[power]+","+gaps+","+(nearest==null?"":age)+","+kind+
-            MasterPoint.columns(master,valid,valid?nearest.getLatitude():0,valid?nearest.getLongitude():0)+","+(encryption<0?"":Integer.toString(encryption))+","+(measured?Wireless.protocol+","+Wireless.kbps:",")+"\n");
+            MasterPoint.columns(master,valid,valid?nearest.getLatitude():0,valid?nearest.getLongitude():0)+","+(encryption<0?"":Integer.toString(encryption))+","+(measured?Wireless.protocol+","+Wireless.kbps:",")+","+
+            (rate!=5||maximum<0?"":maximum==0?"auto":Integer.toString(maximum))+"\n");
     }
 }

@@ -17,15 +17,18 @@ export function checkPair(p){
  if(!Object.hasOwn(profiles,p.target)||p.MASTER===p.ROVER)throw Error('Check profile and distinct boards');
  for(const m of [p.MASTER,p.ROVER])if(!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(m)||!unhex(m).some(Boolean)||(unhex(m)[0]&1))throw Error('Invalid station address');
  if(!/^[\w-]{1,32}$/.test(p.SSID)||!/^[\w-]{8,63}$/.test(p.PASS)||!/^Basic [A-Za-z0-9+/]{40}$/.test(p.dashAuth))throw Error('Invalid pair credentials');
+ const marked=/^RangePair-R([234])-/.exec(p.SSID);
+ if((marked||p.slot!=null)&&(p.target!=='s3-n16r8'||!marked||p.slot!==Number(marked[1])))
+  throw Error('Rover slot and network name do not match. Restore the original backup.');
  return p;
 }
-export async function createPair(target,MASTER,ROVER){
+export async function createPair(target,MASTER,ROVER,network=4){
  const tls=await keys();
  const cert=await x509.X509CertificateGenerator.createSelfSigned({
   serialNumber:'01'+hex(random(15)),name:'CN=RangePair local dashboard',keys:tls,
   notBefore:new Date(Date.now()-86400000),notAfter:new Date(Date.now()+315360000000),
   signingAlgorithm:sign,extensions:[new x509.BasicConstraintsExtension(false),
-   new x509.SubjectAlternativeNameExtension([{type:'ip',value:'192.168.4.1'},{type:'ip',value:'192.168.5.1'}])]
+   new x509.SubjectAlternativeNameExtension([{type:'ip',value:'192.168.'+network+'.1'},{type:'ip',value:'192.168.5.1'}])]
  });
  const password=hex(random(12));
  return checkPair({target,MASTER,ROVER,SSID:'RangePair-'+ROVER.replaceAll(':','').slice(-4).toUpperCase(),
@@ -37,7 +40,7 @@ export async function createPair(target,MASTER,ROVER){
 export async function createRover(primary,mac,slot){
  checkPair(primary);
  if(primary.target!=='s3-n16r8'||primary.slot||/^RangePair-R[234]-/.test(primary.SSID)||![2,3,4].includes(slot)||mac===primary.ROVER||!/^[0-9a-f]{64}$/.test(primary.authKey))throw Error('Use the primary N16R8 backup and a different rover.');
- const p=await createPair(primary.target,primary.MASTER,mac);
+ const p=await createPair(primary.target,primary.MASTER,mac,slot+4);
  const key=await crypto.subtle.importKey('raw',unhex(primary.authKey),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const derive=async label=>hex(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes('RangePair/'+label+'/'+slot+'/'+mac.replaceAll(':','')))));
  p.slot=slot;p.SSID='RangePair-R'+slot+'-'+mac.replaceAll(':','').slice(-4).toUpperCase();

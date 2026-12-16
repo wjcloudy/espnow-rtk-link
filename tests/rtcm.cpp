@@ -18,5 +18,10 @@ int main(){
         for(unsigned i=0;i<len;i++)decoder.feed(frame[i],300,accept);
     }
     assert(seen==maxRtcm-7);
-    assert(decoder.bad==seen);
+    for(unsigned i=0;i<120;i++)decoder.feed(frame[i],350,[](auto,auto){assert(false);});
+    uint8_t simulated[188];makeSimulation(simulated,sizeof(simulated));
+    assert(validRtcm(simulated,sizeof(simulated)));
+    for(unsigned i=120;i<maxRtcm;i++)decoder.feed(frame[i],400,[&](auto,auto){++seen;});
+    assert(seen==maxRtcm-6);
+    assert(decoder.bad==seen-1);
 }

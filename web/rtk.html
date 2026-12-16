@@ -208,8 +208,8 @@ h1{font-size:26px;margin:24px 0 15px}
 <label>Network speed limit · kbit/s each way<input id="rLimit" type="number" inputmode="numeric" min="0" max="2000" value="0"></label>
 <p>Corrections have priority. Set 0 for no IP limit.</p><button id="rSaveLimit" disabled>Save IP limit</button><output id="rLimitNote" role="status"></output></details>
 <details class="advanced"><summary>Addresses and ports</summary>
-<p>Join RangePair-Base and open https://192.168.4.1 for the rover dashboard. TCP and UDP echo use 192.168.5.1 port 5090.</p>
-<p>RTCM is also available to one read-only TCP client on the rover LAN at 192.168.4.1 port 2101.</p></details>
+<p>From RangePair-Base, open the primary rover at https://192.168.4.1 or choose another rover under Rovers & caster. TCP and UDP echo use 192.168.5.1 port 5090.</p>
+<p>RTCM is also available to one read-only TCP client on each rover LAN. Use the rover’s local IP on port 2101.</p></details>
 </article>
 </div>
 <div id="rHardware" class="linkActions"><button data-link="pins">Pins &amp; USB</button><button data-link="receiver">GPS receiver</button></div>
@@ -249,7 +249,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="socket" id="rRoverBridge"><i></i><div><b>UART / USB</b><span id="rRoverSerial"></span></div><small id="rRoverActivity"></small></div>
 <button type="button" id="rRoverUsbSettings">Pins &amp; USB ↗</button></div></div>
 </div>
-<p class="connectorNote">Wi-Fi selects its rate automatically. Live speeds include link traffic and headers. USB / OTG shows an active host. Sleep and unplugging can look the same. UART shows input in the last 10 seconds and cannot detect an idle cable.</p>
+<p class="connectorNote">Set the Wi-Fi maximum on the base under Rovers & caster. Live speeds include link traffic and headers. USB / OTG shows an active host. Sleep and unplugging can look the same. UART shows input in the last 10 seconds and cannot detect an idle cable.</p>
 <p id="rSummary"></p></article>
 <div id="rCounters" hidden>
 <div class="rnums">
@@ -335,6 +335,8 @@ function diagram(s){
 
  on('Air',joined);
  const phy={'1m':'1 Mbit/s','6m':'6 Mbit/s','18m':'18 Mbit/s',lr500:'LR 500 kbit/s',lr250:'LR 250 kbit/s'};
+ const address=document.querySelector('#rRoverNet em');
+ if(address)address.textContent='192.168.'+(s.subnet||4)+'.1';
  set('Medium',s.wifiLink?'Wi-Fi':'ESP-NOW');
  set('AirText',!s.enc?'Encryption off':joined?(phy[s.mode]||s.mode)+' · CH '+s.ch:'Offline');
  const v=s.air,p=prev?.air;
@@ -373,7 +375,7 @@ function diagram(s){
 const utf8=new TextEncoder(),toHex=t=>Array.from(utf8.encode(t),v=>v.toString(16).padStart(2,'0')).join('');
 const fromHex=t=>new TextDecoder().decode(Uint8Array.from((t||'').match(/../g)||[],x=>parseInt(x,16)));
 let scanKey='',choice=null,waitingWifi=0,scanStart=-1,scanWait=false;
-const reasons=['','Stop the tunnel and wait for other operations.','Network not found on this channel.','Join or scan failed. Check the password and signal.','Use a different subnet from 192.168.4.x and 192.168.5.x.','Could not save the profile.','Channel move failed. Check that both boards are in range and idle.','No reply from the base.','Requires a supported personal Wi-Fi network.'];
+const reasons=['','Stop the tunnel and wait for other operations.','Network not found on this channel.','Join or scan failed. Check the password and signal.','Choose a network outside the reserved field subnets.','Could not save the profile.','Channel move failed. Check that both boards are in range and idle.','No reply from the base.','Requires a supported personal Wi-Fi network.'];
 let portKey='',expectedRule=null;
 const portNet=p=>(p>>6)?5+(p>>6):4;
 const describePort=([proto,out,host,inside],ip)=> ((proto&63)===6?'TCP ':'UDP ')+(ip&&ip!=='0.0.0.0'?ip:'Base')+':'+out+' → 192.168.'+portNet(proto)+'.'+host+':'+inside;
@@ -407,7 +409,7 @@ function editPort(remove){
  if(!remove){
   if(!Number.isInteger(out)||out<1024||out>49151||out===5090)return set('PortNote','Base port must be 1024–49151, excluding 5090.');
   if(slot&&(!('subnet' in s)||host===1))return set('PortNote','Use a registered rover network and host 2–253. Set its dashboard port in Rovers & caster.');
-  if(!host||host>253||!Number.isInteger(inside)||inside<1||inside>65535||host===1&&(proto!==6||inside!==443))return set('PortNote','Use 192.168.4.2–253 and port 1–65535. The rover itself supports TCP 443 only.');
+  if(!host||host>253||!Number.isInteger(inside)||inside<1||inside>65535||host===1&&(proto!==6||inside!==443))return set('PortNote','Use host 2–253 on a registered rover network and port 1–65535. The rover itself supports TCP 443 only.');
   if(s.pf.some(([p,o,h,d],k)=>k!==i&&(p&63)===proto&&(out===o||(p>>6)===slot&&host===h&&inside===d)))return set('PortNote','This protocol already has a rule for the base port or destination.');
   if(JSON.stringify(rule)===JSON.stringify(s.pf[i]))return set('PortNote','Already saved.');
  }

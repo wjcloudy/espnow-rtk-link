@@ -8,6 +8,10 @@
  <div class="form"><label>Connection between boards<select id="linkMode"><option value="espnow">ESP-NOW</option><option value="wifi">Direct Wi-Fi</option></select></label>
  <button class="primary" id="saveLink">Save link mode</button></div>
  <p>Both modes carry corrections, IP traffic, diagnostics and updates. Direct Wi-Fi uses automatic rates. You can leave IP routing off for corrections alone.</p>
+ <div class="form"><label>Maximum Wi-Fi rate<select id="wifiMax"><option value="0">Auto · 802.11b/g/n</option><option value="54">54 Mbps · 802.11b/g</option><option value="11">11 Mbps · 802.11b</option></select></label>
+ <button id="saveMax">Save maximum</button></div>
+ <p id="maxInfo" role="status"></p>
+ <p>Wi-Fi can slow down as signal weakens. The maximum applies in both directions and to anyone using the base hotspot. Home Wi-Fi and ESP-NOW keep their own rates.</p>
  <p id="linkAdvice"></p>
  <details><summary>Try Wi-Fi without saving</summary>
  <div class="form"><label>Return to ESP-NOW after<select id="compareTime"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="1800">30 minutes</option><option value="7200">2 hours</option></select></label>
@@ -25,7 +29,7 @@
  <div class="form"><label>Slot<select id="slot"><option value="2">Rover 2 · 192.168.6.1</option><option value="3">Rover 3 · 192.168.7.1</option><option value="4">Rover 4 · 192.168.8.1</option></select></label>
  <label>Station MAC<input id="station" maxlength="17" placeholder="12 hex digits"></label>
  <label>Home HTTPS port · optional<input id="fleetPort" type="number" min="1024" max="49151" placeholder="Off"></label></div>
- <p>A port makes its password-protected dashboard available on your home subnet. Registration restarts the base. Renew your USB Ethernet lease afterwards.</p>
+ <p>A port makes its password-protected dashboard available on your home subnet. Return to ESP-NOW and pause IP routing first. Registration restarts the base. Renew your USB Ethernet lease afterwards.</p>
  <div class="row"><button id="register" class="primary">Save rover</button><button id="unregister">Remove rover</button></div></details></article>
  <article><div class="row"><h2>NTRIP caster</h2><span class="chip" id="castState"></span></div>
  <p>For MowgliNext or another NTRIP client. First set the <a href="/rtk">base GNSS input</a> to your receiver’s baud rate. Only valid RTCM3 from the UART is served. Simulation frames stay off this stream.</p>
@@ -45,18 +49,27 @@
   say('linkAdvice',s.wired?'The base hosts a private Wi-Fi link. USB Ethernet stays available.':'Wi-Fi uses the base hotspot. Set a private hotspot password before switching. Home Wi-Fi shares its channel.');
   const members=s.peers.filter(a=>+('0x'+a.mac));
   const ready=members.length&&members.every(a=>a.up);
+  const cap=Number(s.wifiMax||0);
+  if(!$('wifiMax').dataset.edited)$('wifiMax').value=String(cap);
+  const locked=!!(s.joining||s.checkingRate||temp);
+  $('wifiMax').disabled=locked;
+  $('saveMax').disabled=locked||+$('wifiMax').value===cap||!!(s.wifi&&!ready);
+  say('maxInfo',s.checkingRate?'Verifying the new maximum with all rovers…':
+    (s.wifi?'Active':'Saved for Wi-Fi')+' · '+(cap?cap+' Mbps':'Auto')+
+    (temp?' · Finish the timed test before editing.':s.wifi&&!ready?' · Bring all rovers online to change this.':''));
   if(!$('linkMode').dataset.edited)$('linkMode').value=s.savedWifi?'wifi':'espnow';
   if(!$('groupMode').dataset.edited)$('groupMode').value=s.group?'1':'0';
-  $('saveLink').disabled=!!(s.joining||temp||($('linkMode').value==='wifi')===!!s.savedWifi);
-  $('saveGroup').disabled=!!s.joining||+$('groupMode').value===+!!s.group;
+  for(const id of ['register','unregister'])$(id).disabled=!!(s.wifi||locked);
+  $('saveLink').disabled=!!(locked||($('linkMode').value==='wifi')===!!s.savedWifi);
+  $('saveGroup').disabled=!!s.joining||!!s.checkingRate||+$('groupMode').value===+!!s.group;
   say('groupState',s.wifi?'Direct Wi-Fi uses a separate encrypted connection per rover. This preference applies on ESP-NOW.':
     s.broadcasting?'Broadcast active · '+s.broadcasts+' fragments sent once for all receivers.':
     !s.group?'Individual delivery enabled.':members.length<2?'Individual delivery until you add a second rover.':'Using individual delivery until multiple receivers confirm their group key.');
   say('compare',temp?'End timed test':'Start timed test');
-  $('compare').disabled=!!(s.savedWifi||s.joining||(!temp&&!ready));
+  $('compare').disabled=!!(s.savedWifi||s.checkingRate||s.joining||(!temp&&!ready));
   $('compareTime').disabled=!!s.wifi;
   say('fleetFeedback',s.notice);
-  say('rosterCount',s.peers.filter(a=>a.up).length+' online');
+  say('rosterCount',s.peers.filter(a=>a.up).length+' / '+members.length+' online');
   $('roster').replaceChildren();
   s.peers.forEach((p,i)=>{
    if(!+('0x'+p.mac))return;
@@ -90,17 +103,23 @@
    say(where,'Waiting for confirmation…');
    if(where==='castResult')$('castPass').value='';
    setTimeout(async()=>{await read();say(where,state?.notice||'Check base status')},1100);
+   return true;
   }catch(e){say(where,e.message)}
  }
- for(const id of ['linkMode','groupMode'])$(id).onchange=()=>{$(id).dataset.edited='1';if(state)render(state)};
+ $('saveMax').onclick=async()=>{
+  const value=$('wifiMax').value;
+  const label=+value?value+' Mbps':'Auto';
+  if(await send('wifimax '+value,'Set the direct Wi-Fi maximum to '+label+'? '+(state.wifi?
+   'The base access point will reconnect all clients. If a rover fails to reply within 30 seconds the previous maximum returns.':
+   'This will apply the next time you switch to Wi-Fi.')))delete $('wifiMax').dataset.edited;
+ };
+ for(const id of ['linkMode','groupMode','wifiMax'])$(id).onchange=()=>{$(id).dataset.edited='1';if(state)render(state)};
  $('saveLink').onclick=async()=>{
   const target=$('linkMode').value;
-  await send('mode '+target,'Save '+(target==='wifi'?'direct Wi-Fi':'ESP-NOW')+' on the base and all rovers? Keep every rover nearby and powered. Connections may briefly drop.');
-  delete $('linkMode').dataset.edited;
+  if(await send('mode '+target,'Save '+(target==='wifi'?'direct Wi-Fi':'ESP-NOW')+' on the base and all rovers? Keep every rover nearby and powered. Connections may briefly drop.'))delete $('linkMode').dataset.edited;
  };
  $('saveGroup').onclick=async()=>{
-  await send('group '+$('groupMode').value,'Save ESP-NOW correction delivery for all rovers?');
-  delete $('groupMode').dataset.edited;
+  if(await send('group '+$('groupMode').value,'Save ESP-NOW correction delivery for all rovers?'))delete $('groupMode').dataset.edited;
  };
  $('compare').onclick=()=>send('wifi '+(state?.wifi?0:$('compareTime').value),'Change link type for connected rovers? Brief interruptions are expected.');
  $('register').onclick=()=>{

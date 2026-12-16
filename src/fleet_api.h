@@ -1,5 +1,5 @@
 struct Change {
-    enum Action { Register,Cast,Compare,Delivery,Mode } action;
+    enum Action { Register,Cast,Compare,Delivery,Mode,Rate } action;
     unsigned index,duration;
     uint16_t port;
     uint8_t address[6];
@@ -10,13 +10,17 @@ SemaphoreHandle_t snapshotLock;
 char snapshot[1800]="{}";
 bool parseChange(const char* body,Change& j){
     unsigned num=0,port=0;char more;
+    if(!strcmp(body,"wifimax 0")||!strcmp(body,"wifimax 11")||!strcmp(body,"wifimax 54")){
+        j.action=Change::Rate;j.duration=atoi(body+8);return true;
+    }
     if(!strcmp(body,"mode wifi")||!strcmp(body,"mode espnow")){
         j.action=Change::Mode;j.duration=body[5]=='w';return true;
     }
     if(!strcmp(body,"group 0")||!strcmp(body,"group 1")){
         j.action=Change::Delivery;j.duration=body[6]-'0';return true;
     }
-    if(sscanf(body,"wifi %u%c",&num,&more)==1&&(!num||(num>=30&&num<=7200))){
+    if(!strncmp(body,"wifi ",5)&&strlen(body+5)<=4&&strspn(body+5,"0123456789")==strlen(body+5)&&
+       sscanf(body,"wifi %u%c",&num,&more)==1&&(!num||(num>=30&&num<=7200))){
         j.action=Change::Compare;j.duration=num;return true;
     }
     j.action=Change::Cast;
@@ -26,7 +30,9 @@ bool parseChange(const char* body,Change& j){
         return caster::credentials(j.caster,mount,user,pass);
     j.action=Change::Register;
     char mac[13]{};
-    if(sscanf(body,"peer %u %12[0-9a-fA-F] %u%c",&num,mac,&port,&more)!=3||num<2||num>4||strlen(mac)!=12||
+    if(strncmp(body,"peer ",5)||strlen(body)<21||body[6]!=' '||body[19]!=' '||
+        strlen(body+20)>5||strspn(body+20,"0123456789")!=strlen(body+20)||
+        sscanf(body,"peer %u %12[0-9a-fA-F] %u%c",&num,mac,&port,&more)!=3||num<2||num>4||strlen(mac)!=12||
         (port&&(port<1024||port>49151||port==2101||port==5090)))return false;
     for(int i=0;i<6;i++){
         unsigned v;if(sscanf(mac+i*2,"%2x",&v)!=1)return false;
@@ -36,7 +42,7 @@ bool parseChange(const char* body,Change& j){
     return !(j.address[0]&1)&&memcmp(j.address,MASTER,6)&&memcmp(j.address,ROVER,6);
 }
 esp_err_t api(httpd_req_t* r){
-    if(!changes||!master)return ESP_FAIL;
+    if(!changes||!master||!buffers::expanded)return ESP_FAIL;
     if(r->method==HTTP_GET){
         char buf[sizeof(snapshot)];xSemaphoreTake(snapshotLock,portMAX_DELAY);
         memcpy(buf,snapshot,sizeof(buf));xSemaphoreGive(snapshotLock);
@@ -60,7 +66,9 @@ esp_err_t api(httpd_req_t* r){
     return httpd_resp_sendstr(r,"Queued");
 }
 void applyChange(Change& j){
-    if(updating()||pendingBoot()||trial||setupAP||runUntil||switching){reason="Busy. Retry when idle.";return;}
+    if(updating()||pendingBoot()||probing||directProbe||trial||setupAP||runUntil||switching){reason="Busy. Retry when idle.";return;}
+    if(checkingRate||transition.saving||lanRestart){reason="Wait for the current change to finish.";return;}
+    if(j.action==Change::Rate){changeRate(j.duration);return;}
     if(j.action==Change::Mode){
         if(!j.duration)returnToNow();
         else if(!compare(0))reason="Connect every updated rover over encrypted ESP-NOW before switching";
@@ -83,7 +91,7 @@ void applyChange(Change& j){
         if(prefs.putBytes("caster1",&j.caster,sizeof(j.caster))!=sizeof(j.caster)){reason="Save failed";return;}
         caster::stop();caster::cfg=j.caster;reason=caster::cfg.mount[0]?"Caster saved":"Caster stopped";return;
     }
-    if(!encrypted||wifi||tunnelActive||requestTunnel||!buffers::expanded){reason="Pause IP routing and return to encrypted ESP-NOW first.";return;}
+    if(!encrypted||wifi||tunnelActive||requestTunnel||!buffers::expanded||stationBusy()){reason="Pause IP routing and return to encrypted ESP-NOW first.";return;}
     Registry next=registry;
     uint8_t empty[6]{};
     if(!memcmp(j.address,empty,6))j.port=0;
@@ -102,15 +110,16 @@ void refresh(){
     xSemaphoreTake(snapshotLock,portMAX_DELAY);
     auto& c=caster::cfg;
     int n=snprintf(snapshot,sizeof(snapshot),
-       "{\"savedWifi\":%d,\"joining\":%d,\"group\":%d,\"broadcasting\":%d,\"broadcasts\":%lu,\"wired\":%d,\"wifi\":%d,\"seconds\":%lu,\"packets\":%lu,\"notice\":\"%s\","
+       "{\"wifiMax\":%u,\"checkingRate\":%d,\"savedWifi\":%d,\"joining\":%d,\"group\":%d,\"broadcasting\":%d,\"broadcasts\":%lu,\"wired\":%d,\"wifi\":%d,\"seconds\":%lu,\"packets\":%lu,\"notice\":\"%s\","
        "\"caster\":%d,\"listening\":%d,\"mount\":\"%s\",\"user\":\"%s\",\"clients\":%u,\"sent\":%u,\"drops\":%u,"
        "\"uart\":%lu,\"input\":%lu,\"peers\":[",
-       int(durable.load()),transition.saving,oneCopy,groupActive(),broadcasts,usbLan,int(wifi.load()),wifi&&ticket.seconds&&!due(until)?(until-millis())/1000:0ul,samples,reason,
+       wifiMax.load(),int(checkingRate.load()),int(durable.load()),transition.saving,oneCopy,groupActive(),broadcasts,usbLan,int(wifi.load()),wifi&&ticket.seconds&&!due(until)?(until-millis())/1000:0ul,samples,reason,
        bool(c.mount[0]),bool(caster::listener),c.mount,c.user,caster::streams,caster::frames,caster::drops,
        corrections::local.config.baud,corrections::local.frames);
     unsigned primaryTx=ipTx,primaryRx=ipRx;
     for(int i=0;i<extra;i++)if(used(i)){
-        primaryTx-=list[i].txCount;primaryRx-=list[i].rxCount;
+        primaryTx-=std::min(primaryTx,unsigned(list[i].txCount));
+        primaryRx-=std::min(primaryRx,unsigned(list[i].rxCount));
     }
     for(int i=-1;i<extra;i++){
         auto* a=i>=0&&used(i)?&list[i]:nullptr;
@@ -130,6 +139,7 @@ void begin(){
     changes=xQueueCreate(2,sizeof(Change));snapshotLock=xSemaphoreCreateMutex();
     configASSERT(changes&&snapshotLock);
     if(!buffers::expanded)return;
+    rateTrial.reset(prefs.getUChar("wifiMax",0));wifiMax=rateTrial.saved;
     oneCopy=prefs.getBool("rtcmGroup",true);
     if(prefs.getBytesLength("caster1")==sizeof(caster::cfg))prefs.getBytes("caster1",&caster::cfg,sizeof(caster::cfg));
     if(prefs.getBytesLength("roster1")==sizeof(registry))prefs.getBytes("roster1",&registry,sizeof(registry));
