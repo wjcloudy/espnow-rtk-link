@@ -9,71 +9,112 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="#provision-a-new-pair">Build from source</a> · <a href="#configuration-apps">Get the apps</a> · <a href="#connect-the-receivers">Wire the receivers</a> · <a href="#bench-checks">Test the link</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.11.0">v6.11 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+
+The **base** (also called the master) stays in place. The **rover** moves with you. The base sends regular pings over ESP-NOW and the rover replies. You can test range and speed with just the two boards. Add GNSS receivers for RTK corrections.
+
+**Start with the browser installer** for a new pair. The rover hosts its own dashboard, so no app or home Wi-Fi is required. Public Android and Windows downloads are demos. [Private app builds](#configuration-apps) use your pair’s credentials.
+
+![RangePair v6.11 dashboard with simulated signal readings, reply rate and round-trip time](docs/screens/signal.png)
+
+[Setup wizard](#check-the-link-and-choose-a-task) · [Dashboard pages](#web-dashboard) · [Offline maps](#map-a-walk-offline-on-android) · [Receiver wiring](#connect-the-receivers) · [S3 USB modes](#s3-usb-modes-and-flashing) · [Recovery](#reset-and-recovery) · [Bench checks](#bench-checks)
 
 ## Guided setup
 
-Start with **New pair** in the browser installer for two blank boards. Choose a hardware profile, identify the base and rover, then save your private backup. Verify each USB install before opening the rover wizard.
+### Install two new boards
 
-For boards already paired, open **Setup wizard** on the dashboard or in the Android app. Choose a range walk, speed test, RTK corrections or an IP tunnel. The wizard checks for a recent base reply. You can test the rover LED, enable encryption and try a radio rate. Keep the existing rate to skip changes. Saving also preserves the current power and ping interval across restarts. Review the live settings before opening your chosen task.
+1. **Board** — Fit antennas where required, connect both boards with USB data cables and close serial monitors. Open [New pair](https://wjcloudy.github.io/espnow-rtk-link/#setup) in desktop Chrome or Edge. Choose the [hardware profile](#choose-a-platformio-target) matching both modules. On dual-port boards, use **UART**. Check the module label for flash and PSRAM sizes.
+2. **Identify** — Select **Identify base** and choose its port. Repeat with **Identify rover** and the other port. Label the boards so you can tell them apart later. Identification leaves flash intact.
+3. **Backup** — Select **Create pair and download backup**. Keep the JSON offline and private. Open **Show private login and certificate fingerprint** and note the Wi-Fi details, dashboard login and fingerprint before continuing. The backup contains the keys needed to prepare future updates.
+4. **Install** — Confirm that you have saved the backup, then use **Install on base** and **Install on rover**. **Each installation erases the selected board, including settings and walks.** For an existing pair, see [Choose the right update path](#choose-the-right-update-path) instead.
+5. After both installations verify, join the rover hotspot and choose **Open rover setup wizard**. Stay connected if the phone reports no internet. [Verify the certificate and sign in](#dashboard-login-and-upgrades).
 
-On Windows, **Setup wizard** connects to the base COM port and checks the rover reply. It opens the relevant monitor, RTK or tunnel controls. Apply radio changes in Monitor.
+### Check the link and choose a task
+
+On an installed pair, open [Setup wizard](https://192.168.4.1/#setup) from the dashboard or choose **Menu → Setup wizard** on Android. The wizard is optional and can be reopened at any time.
+
+- **Task** — choose a range walk, speed test, RTK corrections or IP tunnel.
+- **Link** — check for a recent base reply. If you have a status LED, try **Blink rover LED**. RTK and tunnelling require encryption.
+- **Radio** — keep the current rate or choose a different one. **Apply rate** asks for confirmation. Select **Use this rate after restart** to save it with the current power and ping interval.
+- **Review** — check the live rate, channel and encryption, then open the chosen tool. Start recording, routing or sending corrections from that tool.
+
+On Windows, **Setup wizard** lets you select the base COM port, checks the rover reply and opens the relevant monitor, RTK or tunnel controls. Apply radio changes in **Monitor**.
+
+## Web dashboard
+
+The dashboard links below open on your own rover. Join its hotspot or connect to its S3 USB Ethernet interface first.
 
 | Task | Where to go |
 | --- | --- |
-| Record distance and signal with GPS | Android → Map → Start GPS walk |
-| Measure signal without a phone GPS fix | Range walk or Android → Rover walk |
-| Change the source of corrections | RTK corrections → Correction settings |
-| Wire a GPS or choose S3 USB Ethernet | Pins & USB |
-| Join a home network | Base Wi-Fi |
-| Change how the phone connects | Rover hotspot or Android → USB & hotspot |
-| Compare radio rates or routed throughput | Speed test for ESP-NOW, IP tunnel for TCP and UDP |
+| Check signal, latency and replies | [Dashboard](https://192.168.4.1/#live) |
+| Record pings without phone GPS | [Range walk](https://192.168.4.1/#walk) or Android → Rover walk |
+| Log position, signal and distance | [Android → Map](#map-a-walk-offline-on-android) |
+| Measure ESP-NOW payload throughput | [Speed test](https://192.168.4.1/#speed) |
+| View both ends and set serial speeds | [RTK corrections](https://192.168.4.1/rtk#rtk) → Correction settings |
+| Connect the base to a router | [Base Wi-Fi](https://192.168.4.1/rtk#wifi) |
+| Manage the rover’s local Wi-Fi | [Rover hotspot](https://192.168.4.1/#hotspot) |
+| Route traffic between networks | [IP tunnel](https://192.168.4.1/#tunnel) |
+| Change rate, power, channel or encryption | [Radio settings](https://192.168.4.1/#radio) |
+| Preview commands for an RTK1010 or UM960 | [GPS receiver](https://192.168.4.1/rtk#receiver) |
+| Select GPS and LED pins or enable S3 Ethernet | [Pins & USB](https://192.168.4.1/rtk#pins) |
+| Dim the LED or check the board | [LED brightness](https://192.168.4.1/#light) or [Diagnostics](https://192.168.4.1/#diagnose) |
+| Install a prepared package | [Firmware](https://192.168.4.1/#update) |
+
+The live diagram follows RTCM frames from the base UART to the rover and shows Wi-Fi status, active ports and IP traffic. Both screenshots use simulated data.
+
+![RTK diagram showing the base and rover, radio path, UARTs, Wi-Fi uplink and tunnel](docs/screens/link.png)
+
+### Test range and speed
+
+For a first walk, leave the base stationary and choose **Range walk → Start walk**. Use **Mark point** at landmarks. Select **Finish walk** and **Download walk CSV** before restarting or starting another walk. The rover keeps the most recent 1,024 samples in RAM. The optional external LEDs flash on successful pings. Set their PWM brightness under **LED brightness**.
+
+For a raw radio test, stop walks and the tunnel, switch off RTCM, then set the duration and packet size in **Speed test**. Pings pause during a transfer. Compare delivered kilobits per second and packet loss at the same locations. Try **LR 250 kbps** for distance and a faster mode at short range.
+
+For routed throughput, start **IP tunnel**, then use **TCP echo** or **UDP echo** in Android **Tunnel** or Windows **Tunnel + OTA**. These five-second checks use 480-byte messages. [Check both networks](#configure-the-base-from-either-end) before interpreting the results.
 
 ## Browser setup and updates
 
-Open the [RangePair installer](https://wjcloudy.github.io/espnow-rtk-link/) on a computer with Chrome or Edge. Connect two matching boards over USB. Select the hardware profile, identify each role and save the private JSON backup. Each USB install erases the selected board after confirmation. Use the UART connector on dual-port boards. The USB Ethernet profiles require a compatible host. Confirm PSRAM and flash specifications from the module label.
+The [hosted installer](https://wjcloudy.github.io/espnow-rtk-link/) serves the latest successful installer build from the main branch. [Tagged releases](https://github.com/wjcloudy/espnow-rtk-link/releases) provide a fixed version. The firmware templates need your pair identity before they can run. Keep generated images, app packages and backups private.
 
-The browser generates a separate Wi-Fi password, dashboard login, certificate and radio keys for each pair. Keep the backup offline. Only open it in an installer you trust. The blank firmware templates are unusable until the installer fills in the pair identity and rebuilds the image digest.
+### Choose the right update path
+
+| Existing installation | What to use |
+| --- | --- |
+| Both boards on v6.10 or later | Load the original browser JSON backup. Leave the legacy option clear. The installer uses the existing pair secret. |
+| v6.9 or earlier with supported wireless updates | Load the original backup with its signing key and select **Updating a board still on v6.9 or earlier** for this transition. Use the file route for a v6.8 rover. |
+| Provisioned from source | Restore the original private headers and [build the update locally](#build-an-update-for-a-source-provisioned-pair). |
+| Changing hardware profiles, including an older S3 Ethernet-only profile | Export walks and settings, then reinstall over USB with the matching profile. |
 
 ### Update an existing pair
 
-1. While online, open [Update a pair](https://wjcloudy.github.io/espnow-rtk-link/#update) in Chrome or Edge. Choose your private JSON backup. The installer reads the latest successful main build from GitHub Pages, checks its digest and prepares a private package locally. **Check for updates** refreshes the build.
-2. Keep the tab open, switch to the rover hotspot and choose **Open rover**. Check the certificate, then log in. The two tabs transfer an encrypted package. This handoff requires the hosted installer and rover v6.9 or newer.
-3. In **Firmware**, choose **Rover only**, **Base over ESP-NOW** or **Both boards**. Save walks and stop tests and the tunnel. Confirm the selection and keep both powered. With both selected, the rover waits for the base to restart and verify its image before it installs locally. The boards must share a build profile. Installation always requires confirmation.
+1. While online, open [Update a pair](https://wjcloudy.github.io/espnow-rtk-link/#update). Choose the private JSON backup and check the displayed version. The browser verifies the template digest and prepares the package locally. **Check for updates** refreshes the build.
+2. Keep the installer tab open, join the rover hotspot and choose **Open rover**. Verify the certificate and log in. The two tabs transfer the encrypted package. Automatic handoff requires the hosted installer and a rover running v6.9 or later.
+3. In **Firmware**, choose **Rover only**, **Base over ESP-NOW** or **Both boards**. Export walks, stop tests and the tunnel, and keep both boards powered. Updating the base requires a live encrypted link. With **Both boards**, the base restarts and verifies its image before the rover installs locally.
+4. Confirm the update. Reconnect after restart, check the reported version and confirm that pings resume.
 
-If the browser blocks the handoff, or for a v6.8 rover, download the **.rpu** file while online. Choose the file in the rover dashboard or in Android under **Menu → Firmware**. The Android app also offers its bundled WROOM image. Keep the .rpu file private because it contains pair credentials.
+If handoff is unavailable, use **Download update** while online. Select the private `.rpu` file in **Firmware** on the rover, or **Menu → Firmware → Choose a private .rpu file** on Android. The Android app also offers its bundled WROOM image. The file contains pair credentials.
 
 ### Copy firmware between boards
 
 Windows **Tunnel + OTA → Rover firmware** offers a choice of ESP-NOW or hotspot. **ESP-NOW** uses the USB-connected base as the source, even when the rover hotspot is off. **Hotspot** uses a direct Wi-Fi connection from the base. This option requires the rover hotspot on and the base uplink off. The Windows build must contain the manifest for the exact firmware running on the base. **GitHub updates** opens the online installer for a newer build.
 
-For v6.9 and later, the USB command `relay confirm <manifest-hex>` on either board sends its verified running image to the other board over ESP-NOW. Supply the matching 108-byte .sig as 216 hexadecimal characters. Keep the encrypted link active and stop the tunnel, walks and tests first. Check the destination version and resumed pings after reboot.
+For v6.9 and later, the USB command `relay confirm <manifest-hex>` on either board sends its verified running image to the other board over ESP-NOW. Supply the matching 108-byte `.sig` as 216 hexadecimal characters. Keep the encrypted link active and stop the tunnel, walks and tests first. Check the destination version and resumed pings after reboot.
 
-### Pair authentication and older firmware
+### Pair authentication
 
 Starting with v6.10, updates use HMAC-SHA256 with the existing pair secret. There is no separate firmware signing key to create or store. Both boards check the target, revision and firmware digest. Anyone with the pairing secret can prepare firmware, so protect the backup, trust the build source and keep customised images private.
 
-A v6.9 or older installation that supports wireless updates still requires its original signature for the transition. Load its old JSON backup and select **Updating a board still on v6.9 or earlier** for that update only. For source builds, pass the original PEM with the optional --key argument. Older S3 Ethernet-only profiles need a wired reinstall when changing firmware profiles. Export walks and settings before erasing flash.
+### Use the installer offline
 
-[CI packages](https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/installer.yml) contain all four profiles. Version tags also publish a ZIP on [Releases](https://github.com/wjcloudy/espnow-rtk-link/releases). Serve the extracted installer from localhost or HTTPS for offline use. Website assets and JavaScript dependencies are bundled locally. Public app previews use separate disposable credentials.
+To use a tagged installer offline, extract `RangePair-installer.zip`, open a terminal in the folder containing `index.html` and run `python -m http.server 8000 --bind 127.0.0.1`. Open [localhost](http://localhost:8000/) in Chrome or Edge. Use **Download update** and the rover’s file picker for wireless updates. The JavaScript and all four hardware templates are included.
 
 ## GPS receiver and pin assignments
 
-Select **GPS receiver** in the web menu or **Menu → RTK link & GPS → GPS receiver** on Android. On Windows open **Tunnel + OTA → RTK + Wi-Fi → GPS receiver & pins**. Choose base or rover, receiver model and current baud. Check the exact command and destination before confirming. The pin menu controls GPS RX, GPS TX and the PWM LED separately on each board. Disable corrections before editing pins. Physical BOOT, serial console, USB and memory pins are reserved. Use the available pins for the selected module and avoid other attached hardware.
+Select **GPS receiver** in the web menu or **Menu → GPS receiver** on Android. On Windows open **Tunnel + OTA → RTK + Wi-Fi → GPS receiver & pins**. Choose base or rover, receiver model and current baud. Check the command preview and destination, then choose **Review and send**. **Pins & USB** controls GPS RX, GPS TX and the PWM LED separately on each board. Disable corrections before editing pins. Physical BOOT, serial console, USB and memory pins are reserved. Use the available pins for the selected module and avoid other attached hardware.
 
 Connect ESP TX to receiver RX as well as receiver TX to ESP RX for commands and replies. Select the correct current baud when corrections are off. An active stream uses its configured baud. Stop USB injection before sending. The paired control path authenticates requests, rejects stale requests and reports UART delivery separately from the first matching reply. A receiver may ignore a command. Verify the actual receiver state before relying on it.
 
 The [RTK1010 presets](https://github.com/wjcloudy/rtk1010-router) cover queries, fix and output rates, role and correction source. No power-cycle or factory reset is issued. [Unicore N4 commands](https://en.unicore.com/uploads/file/20241219/Unicore_Reference_Commands_Manual_For_N4_High_Precision_Products_V2_EN_R1.4.pdf) include mode, RTCM message selection, COM port baud and explicit save. Supported commands vary by module and firmware. Changing a receiver baud may require updating the matching ESP serial speed. Averaging a base position starts a new local reference and does not provide a surveyed position.
-
-## Web dashboard
-
-See the base and rover together. Follow RTCM frames from the base UART to the rover, check the Wi-Fi uplink and see which network ports are active.
-
-![RTK dashboard showing the base and rover, ESP-NOW path, UARTs, uplink and IP tunnel](docs/screens/link.png)
-
-Compare signal strength in both directions, check round-trip time and change the rate, power or LED brightness. These screenshots use simulated telemetry.
-
-![Live signal history and radio controls in the rover dashboard](docs/screens/signal.png)
 
 ## Configuration apps
 
@@ -83,17 +124,31 @@ Compare signal strength in both directions, check round-trip time and change the
 
 The preview apps use synthetic board addresses and disposable identities. They cannot authenticate to a real pair. The Android preview has a separate package name and an ephemeral signing key. Remove only the previous **RangePair Demo** before installing a newer demo. To control your boards, [build a private copy](#provision-a-new-pair) with their own keys. Keep the Android signing key for in-place upgrades.
 
-## Private builds
+The Android app can control the rover over its hotspot or a supported CP210x USB bridge. Connect one board at a time over USB. Serial control alone does not provide an IP route for tunnel tests. Use the rover hotspot or a supported S3 USB Ethernet connection for those tests. Windows uses the base COM port.
 
-This repository contains source templates. Provision your own boards before flashing. Never publish a generated app, QR code, firmware image, signing key, map or survey. The firmware and companion packages contain credentials specific to the pair. The sample MACs are synthetic. The device SSID and password are generated locally.
+The source build tools create a new identity when you run `tools/provision.py`. They do not import an installer JSON backup. Use the rover web dashboard for a browser-provisioned pair. If you need paired native apps, [provision from source](#provision-a-new-pair) and build the firmware and apps with the same private headers.
+
+### Map a walk offline on Android
+
+1. Open **Map → Layers**. Use the blank GPS plot, **Import MBTiles** for an offline tile pack, or **Add image** for a local overhead image. The public build has no preset location or bundled map.
+2. For an image, choose point A and tap the matching landmark on the image. Stand there, select **Use GPS for A**, wait for a fresh fix and choose **Set point A**. Repeat for B at a widely separated landmark. Choose **Save alignment**. You can also enter coordinates manually.
+3. Before recording, stand beside the base and choose **Set master → Use phone GPS → Save master**. The app can also use a point on the map or one of the alignment anchors. The master position is locked during a walk.
+4. Connect the rover, grant precise location access and select **Start GPS walk**. Wait for a fix before moving. Distance is horizontal separation from the saved master position. Tap a sample to see its recorded signal and distance.
+5. In **Layers**, choose **Signal dots**, **Heat + dots** or **Heat only**. The heat layer estimates values from nearby samples within the chosen radius. Gaps beyond that radius stay blank. Open **Walks → Export GPS CSV** to save the data.
+
+Imported maps and phone logs live on the phone. Keep the original imagery and export walks before clearing app data or uninstalling. Use the same Android package and signing key for in-place upgrades.
+
+## Dashboard access and privacy
+
+Never publish a generated app, QR code, firmware image, signing key, map or survey. The firmware and companion packages contain credentials specific to the pair. The sample MACs are synthetic. The hotspot name and password are generated locally.
 
 ### Dashboard login and upgrades
 
-Join the rover hotspot and open [the dashboard](https://192.168.4.1/). Base recovery uses [192.168.5.1](https://192.168.5.1/). Both require HTTPS and a separate login. Use **admin** and the generated dashboard password. Find it and the certificate SHA-256 fingerprint under **Menu → USB & hotspot → Show private web login** on Android or **Web login** in the Windows hotspot dialog. Verify the entire fingerprint in your browser before accepting the self-signed certificate or entering credentials. If the browser hides it, use the paired app. Close the private browsing session to clear cached credentials. BOOT reset retains this identity.
+Join the rover hotspot and open [the dashboard](https://192.168.4.1/). Base recovery uses [192.168.5.1](https://192.168.5.1/). Both require HTTPS and a separate login. Use **admin** and the generated dashboard password. For a browser install, see **Show private login and certificate fingerprint** in the backup step. For paired apps, find the login and SHA-256 fingerprint under **Menu → USB & hotspot → Show private web login** on Android or **Web login** in the Windows hotspot dialog. Verify the entire fingerprint in your browser before accepting the self-signed certificate or entering credentials. If the browser hides it, use the paired app. Close the private browsing session to clear cached credentials. BOOT reset retains this identity.
 
 Android and the master relay verify the provisioned certificate before sending credentials, settings or firmware. Windows uses USB for control. The classic ESP32 serves one HTTPS session at a time. A second client can displace an idle connection. The optional raw RTCM subscriber on port 2101 and diagnostic echo on 5090 are separate data services. Keep both LANs private.
 
-To upgrade a pre-6.7 pair, restore its original pairing and signing material, run `python tools/management.py` once, and back up the new header securely. Build both boards and clients together. Install 6.7 by USB on each board first. Older HTTP clients and updaters cannot manage 6.7. The Android USB installer checks the paired WROOM identity and the classic partition table before writing. Use wired PlatformIO for different boards or layouts. For a paired wireless update, the new boot must pass local checks and receive authenticated peer traffic within 40 seconds or request rollback. A standalone rover update with no active peer can validate locally. Keep both units powered throughout.
+For a pre-6.7 source build, restore the original pairing and signing material, generate the missing management header with `python tools/management.py` once and back it up. Upgrade both boards by USB and rebuild the clients together. The older HTTP clients cannot manage the HTTPS dashboard. The Android USB installer checks the paired WROOM identity and the classic partition table before writing. Use wired PlatformIO for different boards or layouts. For a paired wireless update, the new boot must pass local checks and receive authenticated peer traffic within 40 seconds or request rollback. A standalone rover update with no active peer can validate locally. Keep both units powered throughout.
 
 ## Choose a PlatformIO target
 
@@ -108,7 +163,7 @@ To upgrade a pre-6.7 pair, restore its original pairing and signing material, ru
 
 Choose an image for the chip and flash layout. The 16 MB S3 build also enables octal PSRAM. Base and rover use the same image. Switching between Wi-Fi and Ethernet needs a restart, with no change of firmware.
 
-- The default is Wi-Fi plus native USB serial (CDC). Under **RTK link → Pins**, select the base or rover. Only boards that announce native USB support show the additional controls. Windows exposes them under **GPS receiver & pins**. Stop the tunnel and walks first. The console commands **lan usb** and **lan wifi** also save and restart the selected board.
+- The default is Wi-Fi plus native USB serial (CDC). Under **Pins & USB** on the web or **Menu → Pins & USB** on Android, select the base or rover. Only boards that announce native USB support show the additional controls. Windows exposes them under **GPS receiver & pins**. Stop the tunnel and walks first. The console commands **lan usb** and **lan wifi** also save and restart the selected board.
 - Ethernet mode exposes USB networking (CDC-NCM) and USB serial (CDC-ACM) together on the native connector at GPIO19/20. The UART bridge remains available for service. Rover GPS injection uses the native serial interface on an S3. Leave injection mode before issuing console commands. If the host lacks an NCM driver, select Wi-Fi.
 - Prefer flashing through the separate **UART** port. Close the serial monitor and select the bridge COM port. If only the native **USB** port is available, hold BOOT, tap and release RESET or EN, release BOOT, then select the newly enumerated ROM download port. Flash the matching image, then tap RESET. The application COM port can have a different number from the download port. Do not select an Ethernet adapter as a serial device. See the [Espressif DevKitC guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
 - BOOT reset on a running board selects Wi-Fi recovery. Use a USB data cable, verify the board markings, and leave the boot straps at valid levels.
@@ -139,10 +194,10 @@ On loss of the saved network, the base first checks the current channel. If miss
 
 ## Configure the base from either end
 
-1. Join the rover hotspot and open [the configuration page](https://192.168.4.1/rtk), or open **Menu → RTK link & GPS** on Android. In Windows connect the master over USB and open **Tunnel + OTA → Wi-Fi uplink**.
-2. Stop the IP tunnel. Select **Configure base Wi-Fi → Scan at the base**. A manual scan briefly interrupts corrections and pings. The master reports up to 12 SSID and channel combinations. Results expire after two minutes. Use a visible personal Wi-Fi network on a usable channel. The pair supports channels 1–11.
-3. Choose the desired scan result. If its channel differs, confirm the pair move when joining. Reconnect after the hotspot restarts. Use an upstream subnet that does not overlap 192.168.4.0/24 or 192.168.5.0/24.
-4. Enter the password and select **Join and save**. The master checks the network and local address before replacing its single saved profile. The diagram reports association, IP, RSSI and sharing status. Association alone does not guarantee internet access. Automatic retries back off up to 60 seconds. **Pause** persists across reboot, **Reconnect** re-enables retries, and **Forget** clears the stored profile. Pause the uplink for direct Wi-Fi OTA and client tests.
+1. Join the rover hotspot and open [Base Wi-Fi](https://192.168.4.1/rtk#wifi), or open **Menu → Base Wi-Fi** on Android. In Windows connect the master over USB and open **Tunnel + OTA → Wi-Fi uplink**.
+2. Stop the IP tunnel. Select **Scan at the base**. A manual scan briefly interrupts corrections and pings. The master reports up to 12 SSID and channel combinations. Results expire after two minutes. Use a visible personal Wi-Fi network on a usable channel. The pair supports channels 1–11.
+3. Choose the desired scan result. Use an upstream subnet that does not overlap 192.168.4.0/24 or 192.168.5.0/24.
+4. Enter the password and select **Join and save**. If the channel differs, select **Move, join and save**, confirm the move and reconnect after the hotspot restarts. The master checks the network and local address before replacing its single saved profile. The diagram reports association, IP, RSSI and sharing status. Association alone does not guarantee internet access. Automatic retries back off up to 60 seconds. **Pause** persists across reboot, **Reconnect** re-enables retries, and **Forget** clears the stored profile. Pause the uplink for direct Wi-Fi OTA and client tests.
 5. Start the encrypted tunnel to provide outbound IPv4 access through the base. The base AP is separate from its upstream station. Turning the tunnel off leaves the upstream station connected. While the uplink is unavailable the two local networks can still communicate. The master uses IPv4 address translation. Unsolicited connections from a home LAN to rover clients are not provided.
 6. Join the rover hotspot, keep the phone on Wi-Fi despite any no-internet prompt, then run **Tunnel → Check both IPs** and the echo tests. To test forwarding separately, open a known service by its numeric home LAN address. If Android chooses mobile data, temporarily disable it for this check. Confirm the service allows LAN clients.
 
@@ -154,26 +209,29 @@ Hold BOOT on a running board for 10 seconds and release after the LED starts fla
 
 * Rover reset restores the normal hotspot and [dashboard](https://192.168.4.1/). In Wi-Fi mode a short 2–5 second hold and release toggles Wi-Fi while the tunnel is off. A 5–10 second hold cancels the short action.
 * Base reset opens **RangePair-Base** with the existing hotspot password and [base recovery](https://192.168.5.1/). Use the Wi-Fi controls, then choose **Finish setup and restart**, or hold BOOT for two seconds and release. Recovery mode persists until exited. Changing channel in recovery applies only to the base. Resetting both boards restores channel 6, encrypted radio, default ping and RTCM off. To enter and exit recovery without clearing settings use the base USB console commands **wifi setup** and **wifi finish** with the tunnel off.
-* Android **Menu → Display → Keep screen on** remembers its choice. The flag only applies while the app is visible.
+* Android remembers **Menu → Display → Keep screen on** across launches. It only affects the screen while the app is visible. **Light theme** is in the same group.
 
 ## Connect the receivers
 
-The wiring below applies to WROOM and S3. Substitute the UART1 pins above on C3.
+These are the default WROOM and S3 assignments. Use RX4 and TX5 on C3, or follow your saved **Pins & USB** assignments. Signal directions are from the ESP32’s perspective.
 
 Use a 3.3 V UART and a common ground at each end. Check the receiver's actual COM2 voltage and pinout before wiring. Attach antennas before powering the radios.
 
 | End | ESP32 | Connect to |
 | --- | --- | --- |
 | Base | GPIO16, UART2 RX | GNSS TX with RTCM3 enabled |
+| Base, for receiver commands | GPIO17, UART2 TX | GNSS RX on the same serial port |
 | Rover | GPIO17, UART2 TX | GNSS COM2 RX configured for RTCM3 |
 | Rover, optional | GPIO16, UART2 RX | GNSS COM2 TX for USB replies |
 | Both | GPIO2 | Optional external LED with series resistor |
 
-Open the rover hotspot dashboard at [192.168.4.1/rtk](https://192.168.4.1/rtk), or use **Menu → RTK link & GPS** in Android. Windows users can connect the base by USB and open **Tunnel + OTA → RTK + Wi-Fi**. Select the base and rover baud rates separately and save. The base stores the pair settings and advertises them to the rover, which confirms and saves the applied values. RTCM starts off. Rates range from 9600 through 1000000 baud, 8N1. A fast UART can overwhelm the radio. Filter the base output to the required corrections.
+Open the rover hotspot dashboard at [192.168.4.1/rtk](https://192.168.4.1/rtk), or use **Menu → RTK link & GPS** in Android. Windows users can connect the base by USB and open **Tunnel + OTA → RTK + Wi-Fi**. Under **Correction settings**, set the base and rover baud rates independently and choose **Save on both boards**. The base stores the pair settings and advertises them to the rover, which confirms and saves the applied values. RTCM starts off. Rates range from 9600 through 1000000 baud, 8N1. A fast UART can overwhelm the radio. Filter the base output to the required corrections.
 
 ### Rover destinations
 
-* **GPS COM2 + TCP** sends validated frames to GPIO17. This is the default destination.
+Choose a destination under **Rover output** and select **Apply output**.
+
+* **GPS serial + TCP** sends validated frames to the configured rover TX pin. This is the default destination.
 * **TCP only** suppresses GPS output. A single read-only raw TCP client can connect to 192.168.4.1 port 2101 on the local rover hotspot in any enabled mode. No NTRIP or internet connection is needed. A slow client may be disconnected.
 * **USB ↔ GPS + RTCM + TCP** is a temporary two-way serial bridge. Close the rover serial console and select it over Wi-Fi. USB stays at 115200. The rover inserts complete corrections after an 8 ms pause in host input. This is a byte-stream bridge. Leave gaps between commands, avoid uninterrupted host transfers and keep GPS replies within USB capacity. Heavy traffic can lose bytes. Return to a different output over Wi-Fi or reboot to restore the console. USB dashboard polling and GPS injection cannot share the rover USB port.
 
@@ -184,19 +242,19 @@ The live diagram shows the two endpoints, ESP-NOW signal, the one-way correction
 * Correction input has a 16 KiB UART driver buffer. The base queues 8 complete frames, or 24 in the expanded N16R8 profile. Overflow replaces the oldest. The rover has a 4-frame output queue (12 with expanded buffers) and a 4 KiB UART TX buffer. Frames older than 1.5 seconds are discarded before dispatch. Age on the rover page measures time since local CRC validation, independent of GNSS epoch time.
 * The decoder checks sync, reserved bits, length and CRC-24Q. Frames up to 1029 bytes travel in signed fragments carrying up to 212 RTCM bytes. The rover verifies the assembled frame again. The acknowledgement timer includes queueing and return transit. Acknowledgements cover reassembly, not physical serial delivery.
 * Under sustained correction load the base offers the IP queue one send after four correction fragments. Idle correction slots are available to IP. This policy assigns opportunities, with no guaranteed bandwidth ratio. Each direction has its own 6-packet IP queue (24 with expanded buffers). The optional IP limit paces 208-byte slices per direction, including small packets at a full slot cost. Zero disables the cap. Return traffic, acknowledgements, radio retransmissions and both Wi-Fi APs share the same channel.
-* Start or stop routing under **Network** or **Tunnel**. The base AP is 192.168.5.1 and the rover AP is 192.168.4.1. TCP/UDP echo runs on port 5090 while routing. The local rover dashboard uses HTTPS on port 443. The tunnel joins the two LANs. Use trusted clients and keep the pair password private. Turning off ESP-NOW encryption suspends corrections and routing. Raw benchmarks require RTCM and the tunnel off. Firmware updates interrupt radio service.
+* Start or stop routing under **IP tunnel** on the web, **Tunnel** on Android or **Tunnel + OTA** on Windows. The base AP is 192.168.5.1 and the rover AP is 192.168.4.1. TCP/UDP echo runs on port 5090 while routing. The local rover dashboard uses HTTPS on port 443. The tunnel joins the two LANs. Use trusted clients and keep the pair password private. Turning off ESP-NOW encryption suspends corrections and routing. Raw benchmarks require RTCM and the tunnel off. Firmware updates interrupt radio service.
 * The rover reports the UART backlog, UART drops and frames accepted by the driver separately. Radio ACKs confirm frame reassembly. Only the receiver can confirm correction use and an RTK fix.
 * Counters are per boot. The base and rover can restart independently. Compare deltas across a test window. Simulation counters are separate from real data. The drop count covers local queue, transmit and assembly failures. Check both frame totals too.
 
 ## CI and verification
 
-GitHub Actions runs native C++ tests with AddressSanitizer and UndefinedBehaviorSanitizer, checks the dashboard and Android scripts, then checks all four firmware profiles in independent jobs. Each job creates disposable test credentials. It checks package authentication, wrong target rejection and tampering. The firmware workflow publishes no images. A separate Windows runner builds the two preview apps using disposable credentials and verifies the APK signature. The disposable preview inputs are retained for one day for the Windows build. The APK and EXE previews remain available for 14 days. Run the host tests on Linux with the commands in .github/workflows/ci.yml. The simulated uplink test uses the production scheduler with fake time, station, storage and peer responses.
+GitHub Actions runs native C++ tests with AddressSanitizer and UndefinedBehaviorSanitizer, checks the dashboard and Android scripts, exercises the setup wizard and responsive navigation in Chrome, and builds all four firmware profiles in independent jobs. Each job creates disposable test credentials. It checks package authentication, wrong target rejection and tampering. The firmware workflow publishes no images. A separate Windows runner builds the two preview apps using disposable credentials and verifies the APK signature. The disposable preview inputs are retained for one day for the Windows build. The APK and EXE previews remain available for 14 days. Run the host tests on Linux with the commands in [ci.yml](.github/workflows/ci.yml). With Playwright and Chromium installed, run `node tests/setup.cjs` from the project root. Set `RANGEPAIR_TEST_ASSETS` to a built Android assets directory to repeat the checks against the app pages. The simulated uplink test uses the production scheduler with fake time, station, storage and peer responses.
 
 To regenerate the screenshots, install Playwright with Chromium and run `node tools/screenshots.cjs` from the repository root. Inspect both images before updating their SHA-256 entries in `tests/privacy.py`. The check rejects other binary files and unreviewed screenshots.
 
 ## Provision a new pair
 
-Use Python 3.10+, cryptography, PlatformIO and the pinned pioarduino platform. Run from the project root. Replace example addresses with actual station MACs and replace BASE_PORT and ROVER_PORT with the actual serial ports.
+**These commands generate a new pair.** To retain an existing source-built identity, restore the private headers and skip `provision.py`. Use Python 3.10+, cryptography, PlatformIO and the pinned pioarduino platform. Run from the project root. Replace example addresses with actual station MACs and replace BASE_PORT and ROVER_PORT with the actual serial ports.
 
 ```text
 python -m pip install cryptography platformio reportlab
@@ -210,11 +268,32 @@ python tools/sign_update.py
 python tools/clients.py
 ```
 
-For other boards, specify the environment on both build and upload, for example `pio run -e s3-n16r8` and `pio run -e s3-n16r8 -t upload --upload-port BASE_PORT`. Package it with python tools/sign_update.py --target s3-n16r8 --image .pio/build/s3-n16r8/firmware.bin. To verify, supply just the target. Use wired flashing for mixed-target pairs or changing profiles. The bundled Android and Windows updater assets are for the original range target.
+The commands above target WROOM. For other boards, skip the WROOM packaging and app steps and specify the environment on both build and upload, for example `pio run -e s3-n16r8` and `pio run -e s3-n16r8 -t upload --upload-port BASE_PORT`. Package it with `python tools/sign_update.py --target s3-n16r8 --image .pio/build/s3-n16r8/firmware.bin`. To verify, supply just the target. Use wired flashing for mixed-target pairs or changing profiles. The bundled Android and Windows updater assets are for the original range target.
 
-Keep the generated src/pair_config.h, src/update_key.h and src/management_key.h private and backed up. Restore them for an existing pair. The hotspot details are in pair_config.h. Updates and staged apps live in ignored dist/. Bump RELEASE_ID, reported revision and app versions for subsequent releases. Rerun embed.py after changing the web UI.
+Keep `src/pair_config.h`, `src/update_key.h` and `src/management_key.h` backed up privately. The hotspot details are in `pair_config.h`. Builds and staged apps live in the ignored `dist/` directory. Rerun `python tools/embed.py` before compiling after web changes.
 
-On Windows run dist/clients/desktop/build.cmd with .NET Framework 4. For Android use the staged android/build.ps1 with -Sdk and -Keystore, a JDK on PATH, Android platform 35 and build tools 35.0.0. Supply RANGEPAIR_STORE_PASS through the local environment. Keep the same Android signing identity for updates. Local photo maps work offline. The default GPS plot has no preset location. Import a photo or MBTiles pack on the phone. To bundle an optional north-up, geographic PNG locally, pass `--overview FILE --bounds WEST SOUTH EAST NORTH` to tools/clients.py. Bounds are decimal degrees. Keep staged clients and logs private.
+### Build an update for a source-provisioned pair
+
+Restore the original headers and run `python tools/embed.py` and `pio run`. For a wireless update, skip the USB uploads. Run both `sign_update.py` commands above using your board profile. When upgrading from v6.9 or earlier, add `--key PATH_TO_ORIGINAL_PEM` to the command with `--image` for that transition only. The verifier checks the resulting package against the original identity.
+
+The dashboard accepts a single `.rpu` file containing the 108-byte manifest followed by the application image. After verification, assemble it locally. Replace `range` with the matching target name if needed.
+
+```sh
+python -c "from pathlib import Path; p = Path('dist/range'); p.with_suffix('.rpu').write_bytes(p.with_suffix('.sig').read_bytes() + p.with_suffix('.bin').read_bytes())"
+```
+
+Select the file in [Firmware](https://192.168.4.1/#update). Never send a factory image through this uploader.
+
+### Build the paired apps
+
+For WROOM, `python tools/clients.py` stages the apps after verifying the matching firmware. The scripts below run on Windows from the repository root.
+
+| App | Build | Output |
+| --- | --- | --- |
+| Windows | Run `dist\clients\desktop\build.cmd` with .NET Framework 4 | `dist/clients/RangePair.exe` |
+| Android | Run `.\dist\clients\android\build.ps1 -Sdk SDK_PATH -Keystore KEYSTORE_PATH` in PowerShell | `dist/clients/RangePair.apk` |
+
+Android needs a JDK on PATH, Android platform 35 and build tools 35.0.0. Supply `RANGEPAIR_STORE_PASS` through the local environment. Keep the same signing identity for updates. To bundle a private north-up geographic PNG, pass `--overview FILE --bounds WEST SOUTH EAST NORTH` to `tools/clients.py`. Bounds are in decimal degrees.
 
 ## Bench checks
 
