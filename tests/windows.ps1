@@ -8,3 +8,14 @@ foreach($revision in @(609,610,611,612,613,614,615,616,617,618,619,620,621,622,6
 }
 if($label.Invoke($null,@("build=6")) -ne "v6"){throw "Missing legacy fallback"}
 Write-Output "Windows diagnostics firmware labels passed"
+
+# Construct the actual dashboard without opening any serial port.
+$form=[Activator]::CreateInstance($dashboard)
+try{
+    $header=@($form.Controls | Where-Object {$_.Top -lt 60} | Sort-Object Left)
+    if('Connection guide' -notin $header.Text -or 'Tunnel + OTA' -notin $header.Text){throw "Missing navigation"}
+    for($i=1;$i -lt $header.Count;$i++){
+        if($header[$i-1].Right -gt $header[$i].Left){throw "Overlap before $($header[$i].Text)"}
+    }
+    Write-Output "Windows header bounds passed"
+}finally{$form.Dispose()}

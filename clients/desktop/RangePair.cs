@@ -141,6 +141,18 @@ partial class Dashboard:Form {
     ComboBox C(Control p,string[] options,int x,int y,int w) {
         var b=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,FlatStyle=FlatStyle.Flat,
             Font=Style.Font(14),BackColor=Style.field,ForeColor=Style.ink};
+        b.DrawMode=DrawMode.OwnerDrawFixed;
+        b.ItemHeight=20;
+        b.DrawItem+=(sender,e)=>{
+            if(e.Index<0)return;
+            bool selected=(e.State&DrawItemState.Selected)!=0 && (e.State&DrawItemState.ComboBoxEdit)==0;
+            Color fill=selected?Style.ink:Style.field;
+            using(var brush=new SolidBrush(fill))e.Graphics.FillRectangle(brush,e.Bounds);
+            TextRenderer.DrawText(e.Graphics,b.GetItemText(b.Items[e.Index]),e.Font,e.Bounds,
+                selected?Style.bg:b.Enabled?Style.ink:Style.dim,
+                TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+            if(b.Focused)e.DrawFocusRectangle();
+        };
         b.SetBounds(x,y,w,27);b.Items.AddRange(options);if(options.Length>0)b.SelectedIndex=0;
         p.Controls.Add(b);return b;
     }
@@ -164,20 +176,20 @@ partial class Dashboard:Form {
         AutoScroll=true;
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
-        L(this,"RangePair",18,7,119,45,22,Style.ink,true);
+        L(this,"RangePair",18,7,114,45,19,Style.ink,true);
         L(this,"v6.27",135,17,38,24,12,Style.dim,true);
-        B(this,"Connection guide",210,14,165,()=>MessageBox.Show(this,
+        B(this,"Connection guide",508,14,136,()=>MessageBox.Show(this,
             "Use the base COM port for Windows control. The rover only needs power.\n\n"+
             ("@APP_TARGET@"=="s3-n16r8"?
             "USB / UART    CH343 serial for setup and recovery.\nUSB / OTG    Serial and optional Ethernet share this socket.\n\n":"")+
             "Rover dashboard    https://192.168.4.1 on its local network.\nBase dashboard    Use the base home IP with HTTPS when enabled.\n\n"+
             "The tunnel connects the networks. Radio controls, RTCM and pings work without it.",
             "Connect to RangePair",MessageBoxButtons.OK,MessageBoxIcon.Information));
-        B(this,"Setup wizard",433,14,110,SetupWizard);
-        usbState=L(this,"Disconnected",550,13,134,34,14,Style.dim,true);
-        ports=C(this,new string[0],689,18,107);
-        scan=B(this,"Refresh",805,14,92,RefreshPorts);
-        connect=B(this,"Connect",907,14,175,Toggle,true);
+        B(this,"Setup wizard",392,14,109,SetupWizard);
+        usbState=L(this,"Disconnected",653,13,128,34,14,Style.dim,true);
+        ports=C(this,new string[0],783,18,83);
+        scan=B(this,"Refresh",873,14,82,RefreshPorts);
+        connect=B(this,"Connect",962,14,120,Toggle,true);
         down=Metric(18,"ROVER  /  DOWNLINK",Style.mint);
         up=Metric(287,"BASE  /  UPLINK",Style.blue);
         lat=Metric(556,"ROUND TRIP",Style.ink);

@@ -30,8 +30,8 @@ partial class Dashboard {
         NetworkControls();
     }
     void NetworkPage(){
-        monitorTab=B(this,"Monitor",175,14,101,()=>SelectPage(false),true);
-        networkTab=B(this,"Tunnel + OTA",283,14,142,()=>SelectPage(true));
+        monitorTab=B(this,"Monitor",175,14,85,()=>SelectPage(false),true);
+        networkTab=B(this,"Tunnel + OTA",267,14,118,()=>SelectPage(true));
         netPage=new Panel{BackColor=Style.bg,Visible=false};
         netPage.SetBounds(18,158,1064,528);Controls.Add(netPage);
         var p=Group(netPage,0,0,609,233);
