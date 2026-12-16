@@ -76,12 +76,25 @@ struct Radio {
     IPAddress subnetMask(){return IPAddress(255,255,255,0);}
     void disconnect(bool,bool){connected=false;}
 } WiFi;
+uint8_t forwardMask=0;
 struct {unsigned generation;} accessConfig{};
 #include "../src/uplink.h"
 
 int main(){
     using namespace wan;
     begin();
+    Request rule{Forward,{},0};
+    auto parseRule=[&](const char* line){return forwards::parse(line,rule.channel,rule.profile.rules.list[0]);};
+    assert(!parseRule("1 6 5090 5 80")&&!parseRule("5 6 8080 4 80"));
+    assert(!parseRule("1 6 65538 3 80")&&!parseRule("1 6 1024 254 80"));
+    assert(!parseRule("1 6 1024 1 80")&&parseRule("1 6 1024 1 443"));
+    assert(!parseRule("1 17 8080 5 70000")&&!parseRule("1 17 8080 5 80x"));
+    assert(!parseRule("1 6 8080 -1 80")&&!parseRule("1 17 65535 9 90"));
+    assert(parseRule("1 6 8080 20 80")&&validRequest(rule));
+    apply(rule);assert(info.result==Missing);
+    assert(forwards::local(0x0a000003,0x0a000002,0xffffff00));
+    assert(!forwards::local(0x0a000103,0x0a000002,0xffffff00));
+    assert(!forwards::local(0x0a000003,0x0a000002,0));
     apply({Scan,{},0});
     assert(broadScan());
     serviceStation();
@@ -93,6 +106,13 @@ int main(){
     assert(CHANNEL==6&&!broadScan());
     serviceStation();serviceStation();
     assert(CHANNEL==11&&uplink&&saved.enabled);
+    assert(!saved.rules.list[0].proto);
+    apply(rule);assert(info.result==Ok&&saved.rules.list[0].outside==8080);
+    assert(parseRule("2 6 8080 21 80"));apply(rule);assert(info.result==Failed);
+    assert(parseRule("2 6 8081 20 80"));apply(rule);assert(info.result==Failed);
+    assert(parseRule("2 17 8080 20 80"));apply(rule);assert(info.result==Ok);
+    assert(parseRule("2 0 0 0 0"));tunnelActive=true;apply(rule);assert(info.result==Busy);
+    tunnelActive=false;apply(rule);assert(info.result==Ok&&!saved.rules.list[1].proto);
     // AP moves while the tunnel is in use. Wait for the peer to stop it.
     WiFi.ap=1;serviceStation();now+=65000;serviceStation();
     assert(!uplink&&phase==Finding);
@@ -114,5 +134,6 @@ int main(){
     apply(join);serviceStation();serviceStation();
     assert(CHANNEL==1&&!WiFi.connected&&info.result==WrongChannel);
     apply({Pause,{},0});now+=120000;serviceStation();
-    assert(!saved.enabled&&phase==None);
+    assert(!saved.enabled&&phase==None&&saved.rules.list[0].outside==8080);
+    apply({Forget,{},0});assert(!saved.rules.list[0].proto);
 }

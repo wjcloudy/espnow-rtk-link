@@ -18,6 +18,7 @@
 #include <esp_random.h>
 #include <lwip/tcpip.h>
 #include <lwip/lwip_napt.h>
+#include <lwip/ip4_napt.h>
 #include "board.h"
 #include "pins.h"
 #include "indicators.h"
@@ -247,10 +248,39 @@ bool persistRadio(){
 }
 #include "channel.h"
 #include "air_update.h"
+uint8_t forwardMask=0;
+void portRules(bool enable);
 #include "air_network.h"
 #include "probe.h"
 #include "rtk.h"
 #include "uplink.h"
+// The lwIP port map is global. Keep its lifetime inside the NAPT lifetime.
+// Rules can only be edited with the tunnel down.
+uint32_t mapIP=0,mapMask=0;
+forwards::Rules installed{};
+void portRules(bool enable){
+    static uint32_t checkAt=0;
+    uint32_t ip=0,mask=0;
+    if(enable){
+        if(!due(checkAt))return;
+        checkAt=millis()+750;
+        ip=uint32_t(WiFi.localIP());mask=uint32_t(WiFi.subnetMask());
+        if(ip==mapIP&&mask==mapMask)return;
+        LOCK_TCPIP_CORE();
+    }else checkAt=0; // Shutdown caller holds the TCP/IP lock.
+    for(const auto& f:installed.list)if(f.proto)ip_portmap_remove(f.proto,f.outside);
+    installed={};forwardMask=0;mapIP=ip;mapMask=mask;
+    if(enable&&ip&&mask&&air.napt){
+        for(unsigned i=0;i<forwards::slots;i++){
+            const auto& f=wan::saved.rules.list[i];
+            if(f.proto&&ip_portmap_add(f.proto,ip,f.outside,uint32_t(IPAddress(192,168,4,f.host)),f.inside)){
+                installed.list[i]=f;forwardMask|=1u<<i;
+            }
+        }
+    }
+    if(enable)UNLOCK_TCPIP_CORE();
+    wan::sendAt=millis();
+}
 // Fresh signed WAN reports acknowledge the saved generation. Send a new
 // profile only across an encrypted link and bind it to the current nonce.
 void syncAccess(const Event& e){
@@ -288,7 +318,7 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=616 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=617 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -649,7 +679,7 @@ bool startBaseSetup(){
     esp_wifi_set_protocol(WIFI_IF_AP,BGN);
     esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR);
     configure(mode,powerIdx);
-    httpd_uri_t routes[]={{"/",HTTP_GET,correctionPage,nullptr},{"/rtk",HTTP_GET,correctionPage,nullptr},
+    httpd_uri_t routes[]={{"/layout.css",HTTP_GET,stylesheet,nullptr},{"/",HTTP_GET,correctionPage,nullptr},{"/rtk",HTTP_GET,correctionPage,nullptr},
         {"/rtk/state",HTTP_GET,correctionGet,nullptr},{"/rtk",HTTP_POST,correctionPost,nullptr}};
     return management::start(&server,routes,true);
 }
@@ -834,4 +864,26 @@ extern "C" struct netif* __wrap_ip4_route_src_hook(const ip4_addr_t* src,const i
         ip4_addr1(dst)==192 && ip4_addr2(dst)==168 && ip4_addr3(dst)==(master?4:5) &&
         ip4_addr4(dst)!=0 && ip4_addr4(dst)!=255 && netif_is_up(&air))return &air;
     return __real_ip4_route_src_hook(src,dst);
+}
+
+// Keep the two field LANs routed even when the base shares home Wi-Fi.
+// In particular, do not source-NAT a rover reply to a base laptop.
+extern "C" err_t __real_ip_napt_forward(pbuf*,ip_hdr*,netif*,netif*);
+extern "C" err_t __wrap_ip_napt_forward(pbuf* p,ip_hdr* h,netif* in,netif* out){
+    if(master&&in==&air&&fromLan(reinterpret_cast<const uint8_t*>(&h->dest),5))return ERR_OK;
+    return __real_ip_napt_forward(p,h,in,out);
+}
+// ESP lwIP looks up inbound maps by protocol and port. Limit these entries
+// to the station address and directly attached uplink subnet. Ordinary
+// replies to outbound NAT connections may come from any remote address.
+extern "C" void __real_ip_napt_recv(pbuf*,ip_hdr*);
+extern "C" void __wrap_ip_napt_recv(pbuf* p,ip_hdr* h){
+    if(master&&forwardMask&&h->dest.addr!=mapIP)return;
+    if(master&&forwardMask&&!forwards::local(h->src.addr,mapIP,mapMask)&&
+       (IPH_PROTO(h)==6||IPH_PROTO(h)==17)){
+        uint16_t port;
+        if(pbuf_copy_partial(p,&port,2,IPH_HL(h)*4+2)!=2)return;
+        for(const auto& f:installed.list)if(f.proto==IPH_PROTO(h)&&f.outside==ntohs(port))return;
+    }
+    __real_ip_napt_recv(p,h);
 }

@@ -77,6 +77,7 @@ void checkWeb(const char *arg){
         logfUSB("WEB connected %s channel=%u\n",WiFi.localIP().toString().c_str(),WiFi.channel());
         inspectPage("/");
         inspectPage("/access");
+        inspectPage("/layout.css");
         // Deliberately invalid, must never commit a change.
         if(inspectPage("/access","short\nshort"))logLineUSB("WEB ERROR password validation");
         if(arg&&!strcmp(arg,"lr"))inspectPage("/cmd","1 4 1 1000 0");

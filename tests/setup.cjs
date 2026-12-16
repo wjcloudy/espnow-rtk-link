@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 const read=f=>fs.readFileSync(f,'utf8');
 const home=read('src/dashboard.h').split('R"RP(')[1].split(')RP";')[0];
 const phone=process.env.RANGEPAIR_TEST_ASSETS;
-const state={fw:6,rev:616,boot:111,baseBoot:222,baseRev:616,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
+const state={fw:6,rev:617,boot:111,baseBoot:222,baseRev:617,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
 const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'lr250',ch:6,baseRSSI:-65,roverRSSI:-62,baud:0,roverBaud:115200,io:1,wan:1,wRows:[],gps0:[123,0,1,16,17,2,0,''],gps1:[124,0,1,16,17,2,0,'']};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
@@ -99,15 +99,15 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('transition'));
   assert(await page.isDisabled('#otaStart'));
   assert(await page.isEnabled('#updateFile'));
-  await page.evaluate(()=>update({...last,rev:616,baseRev:0}));
+  await page.evaluate(()=>update({...last,rev:617,baseRev:0}));
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('unknown'));
-  await page.evaluate(()=>update({...last,baseRev:616}));
+  await page.evaluate(()=>update({...last,baseRev:617}));
   await page.waitForFunction(()=>!document.querySelector('#otaStart').disabled);
  }
  if(!app){
   await open('update');
   await page.route('**/update',route=>route.fulfill({body:'ok'}));
-  const data=Buffer.alloc(1132);data.writeUInt32LE(616,4);data.writeUInt32LE(1024,8);
+  const data=Buffer.alloc(1132);data.writeUInt32LE(617,4);data.writeUInt32LE(1024,8);
   await page.setInputFiles('#file',{name:'mock.rpu',mimeType:'application/octet-stream',buffer:data});
   await click('#install');
   await page.waitForFunction(()=>document.querySelector('#report').textContent.includes('Waiting for the selected'));
@@ -120,6 +120,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   assert(await page.isEnabled('#file'));
   await page.goto('https://example.invalid/rtk#wifi');
   await page.waitForSelector('#rWifiBox');
+
   for(const width of [320,390,768,1024,1440]){
    await page.setViewportSize({width,height:840});
    for(const key of ['wifi','rtk','stats','diagram','receiver','pins']){
@@ -175,6 +176,12 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   window.snapshot={paired:1,enc:1,sync:1,tunnel:1,baseIP:1,roverIP:1,mode:'1m',ch:6,
    baud:115200,roverBaud:9600,io:1,limit:10,age:100,uartFrames:2,wan:1,wState:0,wRows:[]};
   const save=body=>{
+   if(body.startsWith('wifi forward ')){
+    window.portCommand=body;
+    const [slot,...rule]=body.split(' ').slice(2).map(Number);
+    snapshot.pf[slot-1]=rule;
+    return true;
+   }
    settingsPosts.push(body);
    if(body.startsWith('gp ')){
     const [,i,token,level,op,pwm,rgb,pin]=body.split(' ').map(Number);
@@ -216,6 +223,26 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  await click('#rTabs [data-view="rtk"]');
  await click('#rManage');
  await page.waitForSelector('#rWifiBox');
+ await page.evaluate(()=>Object.assign(snapshot,{wState:3,wShare:1,wIP:'192.168.10.20',wSaved:1,pfActive:1,pf:[[6,8080,20,80],[0,0,0,0],[0,0,0,0],[0,0,0,0]]}));
+ await click('#rPorts summary');
+ await page.waitForFunction(()=>document.querySelector('#rMappings').textContent.includes('Active · TCP 192.168.10.20:8080'));
+ assert(await page.isDisabled('#rForward'));
+ await page.evaluate(()=>Object.assign(snapshot,{tunnel:0,wShare:0,pfActive:0}));
+ await page.waitForFunction(()=>!document.querySelector('#rForward').disabled);
+ await page.selectOption('#rSlot','2');
+ await page.fill('#rHost','192.168.4.20');await page.fill('#rInside','80');await page.fill('#rOutside','8080');
+ await click('#rForward');assert.match(await page.textContent('#rPortNote'),/already/);
+ await page.selectOption('#rProtocol','17');
+ accept=false;await click('#rForward');assert.equal(await page.evaluate(()=>window.portCommand),undefined);
+ accept=true;await click('#rForward');
+ await page.waitForFunction(()=>document.querySelector('#rPortNote').textContent.includes('Rule saved'));
+ assert.equal(await page.evaluate(()=>window.portCommand),'wifi forward 2 17 8080 20 80');
+ await page.waitForFunction(()=>!document.querySelector('#rRemoveRule').disabled);
+ await click('#rRemoveRule');
+ await page.waitForFunction(()=>document.querySelector('#rPortNote').textContent.includes('Rule removed'));
+ assert.equal(await page.evaluate(()=>window.portCommand),'wifi forward 2 0 0 0 0');
+ await page.evaluate(()=>Object.assign(snapshot,{tunnel:1}));
+ await click('#rPorts summary');
  assert(!await page.isVisible('#rSettings'));
  if(app){
   assert.equal(await page.textContent('.pageTitle h1'),'Base Wi-Fi');
@@ -344,7 +371,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  const appCode=read('flash/app.js').replace(/^import .*$/gm,'');
  await installer.route('**/app.js',route=>route.fulfill({contentType:'application/javascript',body:[
    'const createPair=async target=>({target,dashAuth:"Basic ",dashPin:"00"});',
-   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:616})});',
+   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:617})});',
    appCode,
    'window.identify=()=>{boards=["one","two"];draw()};'
  ].join('\n')}));

@@ -45,7 +45,7 @@ void disableTunnel(){
     tunnelActive=false;
     LOCK_TCPIP_CORE();
     if(netif_default==&air)netif_set_default(oldDefault);
-    if(master&&shared)ip_napt_enable_netif(&air,0);
+    if(master&&shared){portRules(false);ip_napt_enable_netif(&air,0);}
     netif_set_down(&air);netif_remove(&air);
     UNLOCK_TCPIP_CORE();
     echoClient.stop();echoService.end();echoUDP.stop();
@@ -68,7 +68,7 @@ bool enableTunnel(bool routeInternet){
         // without disrupting the two local subnets or the correction channel.
         if(shared!=routeInternet){
             LOCK_TCPIP_CORE();
-            if(master)ip_napt_enable_netif(&air,routeInternet?1:0);
+            if(master){if(!routeInternet)portRules(false);ip_napt_enable_netif(&air,routeInternet?1:0);}
             else netif_set_default(routeInternet?&air:oldDefault);
             shared=routeInternet;
             UNLOCK_TCPIP_CORE();
@@ -233,6 +233,7 @@ void tunnelTick(){
         disableTunnel();wantTunnel=requestTunnel=false;return;
     }
     if(master&&shared!=uplink)enableTunnel(uplink);
+    if(master&&shared)portRules(true);
     echoTick();
     if(ipAllowed())sendIP();
 }

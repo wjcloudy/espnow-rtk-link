@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1032" height="534" viewBox="0 0 1032 534" role="img" aria-labelledby="title detail">
+<title id="title">Addressing with a home Wi-Fi uplink and the IP tunnel on</title>
+<desc id="detail">In this example the home router gives the base 192.168.10.20. The base gives a local laptop 192.168.5.2 and the rover gives a phone 192.168.4.2. A request from the phone crosses ESP-NOW to the base, which translates its source address before sending it to the home network.</desc>
+<style>
+text{font:18px system-ui,sans-serif;fill:#f4f5f9}
+.title{font-size:24px;font-weight:700}
+.label{font-weight:700;font-size:15px;letter-spacing:1px}
+.ip{font:20px ui-monospace,Consolas,monospace}
+.sub{fill:#c2c6d3;font-size:17px}
+.ice{fill:#84c8ff}.green{fill:#65dfaa}.gold{fill:#f3c77d}
+.card{stroke:#454955;fill:#1d2028}
+</style>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path fill="#84c8ff" d="M0 0L10 5L0 10Z"/></marker></defs>
+<rect width="1032" height="534" rx="20" fill="#101216"/>
+<rect x="24" y="22" width="984" height="94" rx="14" class="card"/>
+<text class="title" x="48" y="60">Home router</text>
+<text class="ip gold" x="48" y="92">192.168.10.1</text>
+<text class="label gold" x="460" y="58">HOME WI-FI  /  EXAMPLE</text>
+<text class="sub" x="460" y="90">Only the base joins this network and gets a lease here.</text>
+<path stroke="#84c8ff" stroke-width="3" d="M208 122V178 M208 349V411 M824 349V411 M398 261H634" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<text x="227" y="156" class="sub">2.4 GHz Wi-Fi</text>
+<rect x="24" y="184" width="368" height="159" rx="14" class="card"/>
+<rect x="640" y="184" width="368" height="159" rx="14" class="card"/>
+<text x="48" y="222" class="title">Base</text>
+<text x="48" y="256" class="ip gold">192.168.10.20</text>
+<text x="225" y="256" class="sub">Uplink / NAT</text>
+<text x="48" y="291" class="ip green">192.168.5.1</text>
+<text x="225" y="291" class="sub">Local gateway</text>
+<text x="48" y="321" class="sub">DHCP for base clients</text>
+<text x="664" y="222" class="title">Rover</text>
+<text x="664" y="256" class="sub">HTTPS dashboard</text>
+<text x="664" y="291" class="ip green">192.168.4.1</text>
+<text x="841" y="291" class="sub">Local gateway</text>
+<text x="664" y="321" class="sub">DHCP for rover clients</text>
+<g text-anchor="middle">
+<text x="516" y="241" class="label ice">ESP-NOW</text>
+<text x="516" y="295">IPv4 tunnel</text>
+<text x="516" y="320" class="sub">Separate subnets</text>
+</g>
+<text x="227" y="385" class="sub">RangePair-Base</text>
+<text x="842" y="385" class="sub">RangePair-XXXX</text>
+<rect x="24" y="417" width="368" height="94" rx="14" class="card"/>
+<rect x="640" y="417" width="368" height="94" rx="14" class="card"/>
+<text x="48" y="455" class="title">Base laptop</text>
+<text x="48" y="489" class="ip green">192.168.5.2</text>
+<text x="664" y="455" class="title">Rover phone</text>
+<text x="664" y="489" class="ip green">192.168.4.2</text>
+<g text-anchor="middle" class="sub">
+<text x="516" y="454" class="sub">Example leases</text>
+<text x="516" y="482" class="sub">Yours may differ</text>
+</g>
+</svg>

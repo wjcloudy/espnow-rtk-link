@@ -36,6 +36,81 @@ partial class Dashboard {
             return ssid+"      CH "+channel+"     "+rssi+" dBm"+(personal?"":"     unsupported");
         }
     }
+    void ForwardSettings(Form owner,Func<string> read,Action<string> issue){
+        using(var d=new Form())
+        using(var t=new Timer{Interval=400}){
+            d.Text="RangePair   /   Port forwarding";
+            d.ClientSize=new Size(598,455);d.StartPosition=FormStartPosition.CenterParent;
+            d.FormBorderStyle=FormBorderStyle.FixedDialog;d.BackColor=Style.bg;d.MaximizeBox=d.MinimizeBox=false;
+            L(d,"Home network to rover",20,12,540,32,20,Style.ink,true);
+            var list=L(d,"Reading base…",20,48,558,110,14,Style.mint);
+            L(d,"Rule",20,173,70,22,14,Style.dim);
+            L(d,"Protocol",99,173,92,22,14,Style.dim);
+            L(d,"Base port",201,173,95,22,14,Style.dim);
+            L(d,"Rover device IP",306,173,164,22,14,Style.dim);
+            L(d,"Device port",478,173,118,22,14,Style.dim);
+            var slot=C(d,new[]{"1","2","3","4"},20,200,68);
+            var proto=C(d,new[]{"TCP","UDP"},99,200,90);
+            var port=N(d,1024,49151,8080,1,201,200,93);
+            L(d,"192.168.4.",306,199,86,27,15,Style.ink);
+            var host=N(d,1,253,20,1,389,200,75);
+            var dest=N(d,1,65535,80,1,478,200,98);
+            L(d,"Use a stable rover address. Anyone on the base’s home subnet can reach an active service. Changing the saved network removes these rules.",20,238,550,57,14,Style.dim);
+            var note=L(d,"",20,301,554,63,14,Style.blue);
+            string key="",pending="";int waiting=0;DateTime until=DateTime.MinValue;
+            Action<bool> apply=remove=>{
+                int i=slot.SelectedIndex+1;
+                if(!remove&&(port.Value==5090||(host.Value==1&&(proto.SelectedIndex!=0||dest.Value!=443)))){
+                    note.Text="5090 is reserved. The rover board itself accepts only TCP 443.";return;
+                }
+                string data=remove?"0 0 0 0":(proto.SelectedIndex==0?"6":"17")+" "+port.Value+" "+host.Value+" "+dest.Value;
+                string text=remove?"Remove rule "+i+"?":"Allow "+proto.Text+" "+port.Value+" → 192.168.4."+host.Value+":"+dest.Value+" from the home subnet when sharing starts?";
+                if(MessageBox.Show(d,text,"Confirm forwarding",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+                issue("forward "+i+" "+data);waiting=i-1;pending="["+data.Replace(" ",",")+"]";until=DateTime.Now.AddSeconds(12);
+            };
+            var save=B(d,"Save rule",20,378,177,()=>apply(false),true);
+            var clear=B(d,"Remove rule",210,378,177,()=>apply(true));
+            B(d,"Close",400,378,176,()=>d.Close());
+            Action refresh=()=>{
+                string s=read();
+                string raw=Regex.Match(s,"\"pf\":\\[(.*?)\\],\"setup\"").Groups[1].Value;
+                var rows=Regex.Matches(raw,@"\[(\d+),(\d+),(\d+),(\d+)\]");
+                int mask;
+                if(rows.Count!=4||!Int32.TryParse(WifiValue(s,"pfActive"),out mask)){
+                    save.Enabled=clear.Enabled=false;list.Text="Waiting for a connected v6.17 base.";return;
+                }
+                int index=slot.SelectedIndex;
+                var row=rows[index].Groups;
+                bool empty=row[1].Value=="0";
+                string current=index+rows[index].Value;
+                if(key!=current){
+                    key=current;proto.SelectedIndex=row[1].Value=="17"?1:0;
+                    port.Value=empty?8080:Int32.Parse(row[2].Value);
+                    host.Value=empty?20:Int32.Parse(row[3].Value);
+                    dest.Value=empty?80:Int32.Parse(row[4].Value);
+                }
+                string ip=WifiValue(s,"wState")=="3"?WifiValue(s,"wIP"):"Base";
+                string[] lines=new string[4];
+                for(int j=0;j<4;j++){
+                    var g=rows[j].Groups;
+                    lines[j]=(j+1)+"    "+(g[1].Value=="0"?"Off":((mask&(1<<j))!=0?"Active":WifiValue(s,"wShare")=="1"?"Unavailable":"Saved")+"    "+(g[1].Value=="6"?"TCP":"UDP")+"    "+ip+":"+g[2].Value+"  →  192.168.4."+g[3].Value+":"+g[4].Value);
+                }
+                list.Text=String.Join("\n",lines);
+                if(pending!=""){
+                    if(rows[waiting].Value==pending){note.Text="Confirmed by the base.";pending="";}
+                    else if(DateTime.Now>until){note.Text="Unconfirmed. Check for duplicate ports or destinations.";pending="";}
+                    else note.Text="Waiting for confirmation…";
+                }
+                bool locked=routing||WifiValue(s,"tunnel")=="1"||WifiValue(s,"wSaved")!="1";
+                if(locked)note.Text="Save Wi-Fi and stop the tunnel to edit rules.";
+                else if(note.Text.StartsWith("Save Wi-Fi"))note.Text="";
+                save.Enabled=!locked&&pending==""&&WifiValue(s,"wPending")=="0";
+                clear.Enabled=save.Enabled&&!empty;
+            };
+            slot.SelectedIndexChanged+=(o,e)=>refresh();
+            t.Tick+=(o,e)=>refresh();refresh();t.Start();d.ShowDialog(owner);
+        }
+    }
     void NetworkSettings(){
         using(var d=new Form())
         using(var t=new Timer{Interval=1050}){
@@ -93,9 +168,11 @@ partial class Dashboard {
             var resume=B(d,"Reconnect",20,350,181,()=>issue("resume"));
             var pause=B(d,"Pause",213,350,181,()=>issue("pause"));
             var forget=B(d,"Forget",406,350,181,()=>{
-                if(MessageBox.Show(d,"Remove the network and password from the base?","Forget Wi-Fi",MessageBoxButtons.YesNo)==DialogResult.Yes)issue("forget");
+                if(MessageBox.Show(d,"Remove the network, password and forwarding rules?","Forget Wi-Fi",MessageBoxButtons.YesNo)==DialogResult.Yes)issue("forget");
             });
-            L(d,"Join saves one profile on the base after a successful connection. Both radios follow channel changes automatically. Pause keeps the profile for later. Use a separate LAN from 192.168.4.x and 192.168.5.x.",20,392,568,77,14,Style.dim);
+            string forwardState="";
+            L(d,"Pause keeps the profile. Avoid networks overlapping 192.168.4.x or 192.168.5.x.",20,394,338,77,14,Style.dim);
+            B(d,"Port forwarding",377,410,210,()=>ForwardSettings(d,()=>ready&&(DateTime.Now-last).TotalSeconds<=4?forwardState:"",issue));
             var tunnel=B(d,"Start tunnel",20,494,275,()=>{d.Close();ChangeRoute(!routing);});
             B(d,"Close",309,494,278,()=>d.Close());
             Action controls=()=>{
@@ -121,7 +198,7 @@ partial class Dashboard {
             wifiUpdate=s=>{
                 Func<string,string> v=k=>WifiValue(s,k);
                 if(v("wan")!="1")return;
-                last=DateTime.Now;summary.Text=WifiSummary(s);
+                last=DateTime.Now;forwardState=s;summary.Text=WifiSummary(s);
                 channel=Int32.Parse(v("ch"));saved=v("wSaved")=="1";auto=v("wAuto")=="1";
                 online=v("wState")=="3";hasUplink=online;
                 busy=v("wPending")=="1"||v("wState")=="1"||v("wState")=="2";

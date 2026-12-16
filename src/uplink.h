@@ -1,11 +1,12 @@
 // Only the Arduino loop owns the STA and NVS. The rover holds a request
 // until the base acknowledges its transaction or the deadline expires.
 #include "channel_choice.h"
+#include "forward.h"
 namespace wan {
-enum Action:uint8_t {Scan=1,Join,Pause,Resume,Forget};
+enum Action:uint8_t {Scan=1,Join,Pause,Resume,Forget,Forward};
 enum State:uint8_t {Idle,Searching,Joining,Online,Paused,Retry};
 enum Result:uint8_t {Ok,Busy,Missing,Failed,Overlap,Storage,WrongChannel,Timeout,Unsupported};
-struct Profile {char ssid[33],password[64];uint8_t enabled;};
+struct Profile {char ssid[33],password[64];uint8_t enabled;forwards::Rules rules;};
 struct Request {Action action;Profile profile;uint8_t channel;};
 struct Row {char name[33];int8_t signal;uint8_t channel,personal;};
 constexpr unsigned maxRows=12,perPage=3;
@@ -14,6 +15,8 @@ struct Report {
     char name[33];
     uint8_t state,result,saved,automatic,channel,rows,page,sharing;
     int8_t signal;
+    forwards::Rules rules;
+    uint8_t active;
     Row items[perPage];
 };
 static_assert(sizeof(Report)<=214&&sizeof(Request)<=214);
@@ -36,9 +39,10 @@ bool personal(wifi_auth_mode_t auth){
            auth==WIFI_AUTH_WPA3_PSK||auth==WIFI_AUTH_WPA2_WPA3_PSK;
 }
 bool validProfile(const Profile& p){
-    return p.ssid[0]&&!p.ssid[32]&&!p.password[63]&&strlen(p.password)>=8&&p.enabled<=1;
+    return p.ssid[0]&&!p.ssid[32]&&!p.password[63]&&strlen(p.password)>=8&&p.enabled<=1&&p.rules.valid();
 }
 bool validRequest(const Request& r){
+    if(r.action==Forward)return r.channel&&r.channel<=forwards::slots&&r.profile.rules.list[0].valid();
     return r.action>=Scan&&r.action<=Forget&&(r.action!=Join||
            (validProfile(r.profile)&&r.profile.enabled&&channelValid(r.channel)));
 }
@@ -61,6 +65,10 @@ bool queue(const char* text){
     else if(!strcmp(text,"pause"))r.action=Pause;
     else if(!strcmp(text,"resume"))r.action=Resume;
     else if(!strcmp(text,"forget"))r.action=Forget;
+    else if(!strncmp(text,"forward ",8)){
+        if(!forwards::parse(text+8,r.channel,r.profile.rules.list[0]))return false;
+        r.action=Forward;
+    }
     else if(!strncmp(text,"join ",5)){
         char name[65]={},pass[127]={},channel[3]={},extra;
         r.action=Join;r.profile.enabled=1;
@@ -129,6 +137,14 @@ void apply(const Request& r){
         stopStation();info.state=saved.ssid[0]?Paused:Idle;logLineUSB("UPLINK paused");return;
     }
     if(phase!=None){info.result=Busy;return;}
+    if(r.action==Forward){
+        if(!saved.ssid[0]){info.result=Missing;return;}
+        Profile p=saved;
+        p.rules.list[r.channel-1]=r.profile.rules.list[0];
+        if(!p.rules.valid())info.result=Failed;
+        else if(!storeProfile(p))info.result=Storage;
+        wipe(&p,sizeof(p));return;
+    }
     if(r.action==Scan){
         info.rows=0;info.scanId=esp_random()|1;pageNumber=receivedPages=0;
         startScan(true);return;
@@ -239,6 +255,7 @@ void serviceStation(){
         if(WiFi.status()==WL_CONNECTED&&uint32_t(WiFi.localIP())&&uint32_t(WiFi.subnetMask())){
             if(WiFi.channel()!=CHANNEL||WiFi.SSID()!=candidate.ssid){schedule(WrongChannel);return;}
             if(overlaps()){schedule(Overlap);return;}
+            if(tryingNew)candidate.rules=!strcmp(saved.ssid,candidate.ssid)?saved.rules:forwards::Rules{};
             if(tryingNew&&!storeProfile(candidate)){schedule(Storage);return;}
             wipe(&candidate,sizeof(candidate));tryingNew=false;phase=None;uplink=true;oldChannel=0;
             info.state=Online;info.result=Ok;sendAt=millis();backoff=4000;
@@ -292,7 +309,9 @@ void begin(){
     requests=xQueueCreate(2,sizeof(Request));configASSERT(requests);
     if(!master)return;
     WiFi.setAutoReconnect(false);info.nonce=esp_random()|1;
-    if(prefs.getBytesLength("wan65")==sizeof(Profile))prefs.getBytes("wan65",&saved,sizeof(saved));
+    // Older profiles ended immediately after the enabled byte.
+    size_t len=prefs.getBytesLength("wan65");
+    if(len==sizeof(Profile)||len==offsetof(Profile,rules))prefs.getBytes("wan65",&saved,len);
     if(!validProfile(saved))wipe(&saved,sizeof(saved));
     info.state=saved.enabled?Retry:saved.ssid[0]?Paused:Idle;
     nextAttempt=millis()+2800;
@@ -324,6 +343,7 @@ void tick(){
     info.saved=saved.ssid[0]!=0;info.automatic=saved.enabled;info.channel=CHANNEL;
     info.ip=uplink?uint32_t(WiFi.localIP()):0;info.signal=uplink?WiFi.RSSI():0;
     info.sharing=uplink&&tunnelActive&&shared;
+    info.rules=saved.rules;info.active=forwardMask;
     strlcpy(info.name,tryingNew?candidate.ssid:saved.ssid,sizeof(info.name));
     info.page=pageNumber;unsigned first=pageNumber*perPage;
     unsigned n=std::min(perPage,info.rows-first);
@@ -345,6 +365,12 @@ void append(char* json,size_t size){
     auto add=[&](const char* fmt,auto... values){
         if(pos<size)pos+=snprintf(json+pos,size-pos,fmt,values...);
     };
+    add(",\"pfActive\":%u,\"pf\":[",live?info.active:0);
+    for(unsigned i=0;live&&i<forwards::slots;i++){
+        const auto& f=info.rules.list[i];
+        add("%s[%u,%u,%u,%u]",i?",":"",f.proto,f.outside,f.host,f.inside);
+    }
+    add("]");
     add(",\"setup\":%d,\"wan\":%d,\"wState\":%u,\"wResult\":%u,\"wSaved\":%u,\"wAuto\":%u,\"wRSSI\":%d,"
         "\"wIP\":\"%s\",\"wName\":\"%s\",\"wShare\":%u,\"wPending\":%d,\"wScan\":%u,\"wTotal\":%u,\"wRows\":[",
         setupAP,live,info.state,info.result,info.saved,info.automatic,int(info.signal),

@@ -49,7 +49,7 @@ bool hasLights=false;
 uint32_t ports(){
     return (buffers::radioSlots()<<24)|0x60|(RANGE_USB_NCM?0x80:0)|(gpsRx<<8)|(gpsTx<<16)|(usbLan?(UsbLan::mounted()?2:1):0);
 }
-char rtkJson[3700]="{}";
+char rtkJson[3920]="{}";
 bool linked(){return encrypted&&remoteBoot&&millis()-remoteAt<4200;}
 bool ready(){return linked() && local.config==other.config && applied;}
 #include "gps_io.h"
