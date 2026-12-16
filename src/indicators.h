@@ -74,7 +74,14 @@ inline Output render(unsigned mode,const Report& r,bool pulse,bool traffic){
     const Output dark{0,0},lost{red,1},fair{amber,2},good{green,3};
     switch(mode){
     case Ping:return pulse?Output{green,4}:dark;
-    case Signal:return !r.signal?dark:r.signal<-85?lost:r.signal<-70?fair:good;
+    case Signal:{
+        if(!r.signal)return dark;
+        // Sweep the colour wheel through yellow. Keep PWM bars independent.
+        unsigned t=r.signal<=-95?0:r.signal>=-55?40:r.signal+95;
+        unsigned redPart=t<=20?255:(40-t)*255/20;
+        unsigned greenPart=t>=20?255:t*255/20;
+        return {(redPart<<16)|(greenPart<<8),r.signal<-85?1u:r.signal<-70?2u:3u};
+    }
     case Services:
         if(r.services&4)return {purple,4};
         if(!r.signal)return lost;
@@ -90,6 +97,7 @@ inline Output render(unsigned mode,const Report& r,bool pulse,bool traffic){
     default:return dark;
     }
 }
+inline uint32_t updateColor(uint32_t now){return now%200<100?purple:0;}
 inline bool lit(Output o,uint32_t now){
     // A single-colour indicator shows one to three short flashes per 2 s.
     unsigned t=now%2000;

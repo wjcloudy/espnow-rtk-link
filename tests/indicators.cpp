@@ -41,12 +41,25 @@ int main(){
     auto color=[&](unsigned mode){return render(mode,r,false,false).color;};
     assert(!color(Off)&&!color(Ping)&&!color(Traffic));
     assert(render(Ping,r,true,false).color==green&&render(Traffic,r,false,true).color==blue);
+    assert(updateColor(0)==purple&&updateColor(99)==purple&&!updateColor(100)&&updateColor(200)==purple);
+    for(int db=-100;db<=-50;db++){
+        r.signal=db;
+        auto a=color(Signal);
+        if(db<=-95)assert(a==red);
+        if(db>=-55)assert(a==green);
+        if(db==-75)assert(a==0xffff00);
+        if(db>=-95&&db<-55){
+            ++r.signal;
+            auto b=color(Signal);
+            assert(a!=b&&(a>>16)>=(b>>16)&&(a&0xff00)<=(b&0xff00));
+        }
+    }
     assert(color(Signal)==green&&color(Services)==cyan&&color(Corrections)==green);
     assert(color(Used)==green&&color(Observed)==amber&&color(Fix)==green);
     r.age=2;r.signal=-85;r.fix=5;
-    assert(color(Corrections)==amber&&color(Signal)==amber&&color(Fix)==amber);
+    assert(color(Corrections)==amber&&render(Signal,r,false,false).bars==2&&color(Fix)==amber);
     r.age=5;r.signal=-86;r.fix=0;
-    assert(color(Corrections)==red&&color(Signal)==red&&color(Fix)==red);
+    assert(color(Corrections)==red&&render(Signal,r,false,false).bars==1&&color(Fix)==red);
     r.age=255;r.signal=0;r.fix=r.used=r.observed=-1;
     assert(!color(Corrections)&&!color(Signal)&&!color(Fix)&&!color(Used)&&!color(Observed));
     assert(lit({green,3},560)&&!lit({green,2},560)&&!lit({green,3},680));

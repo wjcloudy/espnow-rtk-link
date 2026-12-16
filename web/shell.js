@@ -34,7 +34,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.24</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.25</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -102,7 +102,7 @@ if(!rtk){
  async function select(f){
   file=null;controls(last);
   if(!f)return msg('Waiting for an update package.');
-  if(f.size<1132||f.size>0x140000+108)return msg('Select a RangePair .rpu package.',true);
+  if(f.size<1132||f.size>(last?.board==='s3-n16r8'?0x640000:0x140000)+108)return msg('Select a RangePair .rpu package.',true);
   const h=new DataView(await f.slice(0,12).arrayBuffer()),v=h.getUint32(4,true);
   if(h.getUint32(8,true)+108!==f.size||!v||v<last?.rev)return msg('Invalid package or older firmware.',true);
   file={body:f,v};controls(last);
@@ -119,7 +119,7 @@ if(!rtk){
    receiving=true;controls(last);msg('Opening the update for this pair…');
    try{
     const {iv,data}=e.data;
-    if(!(iv instanceof Uint8Array)||iv.length!==12||!(data instanceof ArrayBuffer)||data.byteLength>0x140000+124)throw Error();
+    if(!(iv instanceof Uint8Array)||iv.length!==12||!(data instanceof ArrayBuffer)||data.byteLength>(last?.board==='s3-n16r8'?0x640000:0x140000)+124)throw Error();
     const r=await fetch('/transfer',{method:'POST',headers:{'X-RangePair':'1'},cache:'no-store',redirect:'error'});
     if(!r.ok)throw Error();
     const key=await crypto.subtle.importKey('raw',await r.arrayBuffer(),'AES-GCM',false,['decrypt']);

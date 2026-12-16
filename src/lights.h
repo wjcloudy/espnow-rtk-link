@@ -111,6 +111,7 @@ void draw(){
     unsigned duty=on?ledDuty():0;
     if(refreshPwm||last!=duty){refreshPwm=false;ledcWrite(ledPin,duty);last=duty;}
     if(config.pin){
+        if(updating()){writePixel(updateColor(now),config.level);return;}
         uint32_t color=render(config.rgb,r,ledOn,traffic).color;
         if(testing)color=now-testStart<1000?red:now-testStart<2000?green:0x0000ff;
         bool pulse=flash.lit(now)&&overlay.level&&!testing;

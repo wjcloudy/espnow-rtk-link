@@ -35,7 +35,7 @@ elif args.pack:
     out.mkdir(parents=True,exist_ok=True)
     app=(build/'firmware.bin').read_bytes()
     # ELF section totals can omit alignment padding in the final ESP image.
-    if not 1024<=len(app)<=0x140000:
+    if not 1024<=len(app)<=(0x640000 if target=="s3-n16r8" else 0x140000):
         parser.error(f"{target} image ({len(app)} bytes) outside the OTA size limits")
     factory=(build/'firmware.factory.bin').read_bytes()
     assert factory[65536:]==app and app.count(marker)==1

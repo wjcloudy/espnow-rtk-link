@@ -163,7 +163,7 @@ public class Main extends Activity {
                     ByteArrayOutputStream out=new ByteArrayOutputStream();
                     byte[] buf=new byte[8192];int n;
                     while((n=in.read(buf))!=-1){
-                        if(out.size()+n>0x140000+108)throw new IOException();
+                        if(out.size()+n>("s3-n16r8".equals("@APP_TARGET@")?0x640000:0x140000)+108)throw new IOException();
                         out.write(buf,0,n);
                     }
                     byte[] pkg=out.toByteArray();
@@ -211,7 +211,7 @@ public class Main extends Activity {
         @JavascriptInterface public void wireless(int target){
             if(usb.busy()||target<1||target>3||Survey.current!=null)return;
             runOnUiThread(()->new AlertDialog.Builder(Main.this).setTitle("Wireless firmware update")
-                .setMessage("Install v6.24 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
+                .setMessage("Install v6.25 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target,null)).show());
         }

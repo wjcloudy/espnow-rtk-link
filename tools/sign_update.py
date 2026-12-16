@@ -36,7 +36,7 @@ chip, magic = targets[args.target]
 if args.key and not args.image:
     parser.error("Supply --image when using the legacy key")
 image = (args.image or assets / f"{args.target}.bin").read_bytes()
-if not (1024 <= len(image) <= 0x140000 and image[0] == 0xe9):
+if not (1024 <= len(image) <= (0x640000 if args.target=="s3-n16r8" else 0x140000) and image[0] == 0xe9):
     raise ValueError("Expected an ESP32 application for the existing slots")
 marker = b"RANGEPAIR_BOARD=" + args.target.encode("ascii") + b"\0"
 if struct.unpack_from("<H", image, 12)[0] != chip or marker not in image:

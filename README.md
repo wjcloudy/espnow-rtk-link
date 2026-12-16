@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.24.0">v6.24 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.25.0">v6.25 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** takes RTCM3 corrections from a fixed GNSS receiver. The **rover** delivers them to a mobile receiver over serial or to a local TCP client on port 2101. An optional IPv4 tunnel shares the ESP-NOW radio link, with corrections taking priority.
 
@@ -290,7 +290,7 @@ Choose **Menu → Status LEDs** on Android, **Hardware → Status LEDs** in the 
 | Mode | RGB indication | Single LED |
 | --- | --- | --- |
 | Confirmed ping | Green blink | One blink per reply |
-| Signal strength | Red below −85 dBm, amber −85 to −71, green −70 or stronger. Dark after lost pings | 1, 2 or 3 flashes |
+| Signal strength | Blends from red at −95 through yellow at −75 to green at −55 dBm. Dark after lost pings. Wireless updates override RGB with a 5 Hz purple flash at the configured brightness | 1, 2 or 3 flashes |
 | Operating mode | White link only, green RTK serial enabled, blue IP tunnel, cyan both, purple busy, red link lost | 1 link only or lost, 2 tunnel, 3 RTK or both, steady while busy |
 | RTCM freshness | Green under 2 seconds, amber from 2 to under 5, red waiting or stale, dark when disabled | 3 fresh, 2 ageing, 1 stale |
 | GPS fix | Green RTK fixed, amber float, blue standard or differential, red no fix or other quality | 3 fixed, 2 float, 1 other |

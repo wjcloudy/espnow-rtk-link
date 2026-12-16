@@ -11,7 +11,7 @@ for(const file of fs.readdirSync(folder).filter(f=>f.endsWith('.json')&&f!=='ind
  assert(cert.checkIP('192.168.4.1')&&cert.checkIP('192.168.5.1')&&cert.verify(cert.publicKey));
  const raw=fs.readFileSync(folder+'/'+meta.target+'.template.bin');
  const {factory,update}=await assemble(pair,meta,raw);
- assert(update.length-108<=0x140000);
+ assert(update.length-108<=(meta.target==='s3-n16r8'?0x640000:0x140000));
  assert(!pair.signing);
  const mac=createHmac('sha256',Buffer.from(pair.authKey,'hex')).update(Buffer.from([79,84,65,2])).update(update.slice(0,44)).digest();
  assert(mac.equals(update.slice(44,76)));
