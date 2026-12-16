@@ -1,6 +1,6 @@
-<h1 align="center">RangePair · ESP-NOW RTK Link</h1>
+<h1 align="center">RangePair · RTK corrections and TCP/IP over ESP-NOW</h1>
 
-<p align="center">Send RTCM corrections to a rover, route IP traffic and measure radio range with two ESP32 boards.</p>
+<p align="center">Two ESP32 boards carry RTK corrections and a bidirectional TCP/IP tunnel over a single ESP-NOW radio link.</p>
 
 <p align="center">
   <a href="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/ci.yml"><img src="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/ci.yml/badge.svg?branch=main" alt="Firmware and dashboard builds"></a>
@@ -11,11 +11,13 @@
 
 <p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.11.0">v6.11 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
-The **base** (also called the master) stays in place. The **rover** moves with you. The base sends regular pings over ESP-NOW and the rover replies. You can test range and speed with just the two boards. Add GNSS receivers for RTK corrections.
+The **base** ESP32 reads RTCM3 corrections from a fixed GNSS receiver and sends them over ESP-NOW to the **rover** ESP32. The rover delivers the corrections to a mobile GNSS receiver over serial, or to a local TCP client on port 2101.
+
+At the same time, the **TCP/IP tunnel** connects the networks at both ends. For example, a laptop on the rover hotspot can reach a device on the base network while the rover continues to receive corrections. RangePair gives corrections priority when both streams are busy.
+
+![RTK diagram showing the base and rover, radio path, UARTs, Wi-Fi uplink and tunnel](docs/screens/link.png)
 
 **Start with the browser installer** for a new pair. The rover hosts its own dashboard, so no app or home Wi-Fi is required. Public Android and Windows downloads are demos. [Private app builds](#configuration-apps) use your pair’s credentials.
-
-![RangePair v6.11 dashboard with simulated signal readings, reply rate and round-trip time](docs/screens/signal.png)
 
 [Setup wizard](#check-the-link-and-choose-a-task) · [Dashboard pages](#web-dashboard) · [Offline maps](#map-a-walk-offline-on-android) · [Receiver wiring](#connect-the-receivers) · [S3 USB modes](#s3-usb-modes-and-flashing) · [Recovery](#reset-and-recovery) · [Bench checks](#bench-checks)
 
@@ -60,11 +62,13 @@ The dashboard links below open on your own rover. Join its hotspot or connect to
 | Dim the LED or check the board | [LED brightness](https://192.168.4.1/#light) or [Diagnostics](https://192.168.4.1/#diagnose) |
 | Install a prepared package | [Firmware](https://192.168.4.1/#update) |
 
-The live diagram follows RTCM frames from the base UART to the rover and shows Wi-Fi status, active ports and IP traffic. Both screenshots use simulated data.
+The dashboard shows signal strength in both directions, round-trip time and the percentage of confirmed pings. Both screenshots use simulated data.
 
-![RTK diagram showing the base and rover, radio path, UARTs, Wi-Fi uplink and tunnel](docs/screens/link.png)
+![RangePair v6.11 dashboard with simulated signal readings, reply rate and round-trip time](docs/screens/signal.png)
 
 ### Test range and speed
+
+You can test the radio link with just the two ESP32 boards before connecting GNSS receivers. The base (also called the master) sends regular pings and the rover replies.
 
 For a first walk, leave the base stationary and choose **Range walk → Start walk**. Use **Mark point** at landmarks. Select **Finish walk** and **Download walk CSV** before restarting or starting another walk. The rover keeps the most recent 1,024 samples in RAM. The optional external LEDs flash on successful pings. Set their PWM brightness under **LED brightness**.
 
