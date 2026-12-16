@@ -64,9 +64,9 @@ int main(){
     assert(!save("same-login\nsame-login")&&!save("short\nnew Wi-Fi password"));
     assert(!save(std::string(64,'A')+"\nnew Wi-Fi password"));
     assert(!save(pair+std::string(1,'\0'))&&!save(pair+"\n"));
-    tunnelActive=true;assert(!save(pair));tunnelActive=false;
+    tunnelActive=true; // First login can come through the base over ESP-NOW.
     prefs.fail=true;assert(!save(pair)&&management::initial&&!accessPending);prefs.fail=false;
-    assert(save(pair)&&accessPending&&!management::initial);
+    assert(save(pair)&&accessPending&&!management::initial);tunnelActive=false;
     assert(!save(pair));
     accessPending=false;loadAccess(true);
     assert(!strcmp(accessConfig.wifi,"new Wi-Fi password"));

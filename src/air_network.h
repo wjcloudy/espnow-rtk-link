@@ -43,6 +43,7 @@ netif* oldDefault=nullptr;
 void disableTunnel(){
     if(!tunnelActive)return;
     tunnelActive=false;
+    UsbLan::setResolver(0);
     LOCK_TCPIP_CORE();
     if(netif_default==&air)netif_set_default(oldDefault);
     if(master&&shared){portRules(false);ip_napt_enable_netif(&air,0);}
@@ -202,15 +203,20 @@ void setTunnelRequest(bool enabled){
     if(!enabled)disableTunnel();
     message(enabled?"Starting encrypted tunnel":"Stopping tunnel");
 }
-void tunnelControl(const Header& h){
+void tunnelControl(const Header& h,uint32_t dns=0){
     if((stationBusy()&&!tunnelActive&&!(master&&h.kind==IP_REQUEST&&!h.seq))||!encrypted||updating()||switching||trial||alternate||runUntil)return;
     if(master&&h.kind==IP_REQUEST&&h.count==bootId){
         if(h.seq==0){disableTunnel();requestTunnel=wantTunnel=false;}
         else if(h.seq==1&&!enableTunnel(uplink&&WiFi.status()==WL_CONNECTED))return;
         leaseExpiry=millis()+15000;
-        sendFrame(frame(IP_READY,h.id,h.seq,shared?1:0));
+        if(shared){
+            dns=uint32_t(WiFi.dnsIP(0));
+            if(!dns)dns=uint32_t(WiFi.gatewayIP());
+        }
+        sendFrame(frame(IP_READY,h.id,h.seq,shared?1:0),shared?sizeof(dns):0,&dns);
     }else if(!master&&h.kind==IP_READY&&h.id==bootId&&h.seq==unsigned(wantTunnel)){
         if(wantTunnel&&!enableTunnel(h.count==1))return;
+        UsbLan::setResolver(wantTunnel&&shared?dns:0);
         requestTunnel=false;leaseExpiry=millis()+15000;
     }else if(!master&&h.kind==IP_WANT&&h.id==lastId){
         setTunnelRequest(h.seq==1);

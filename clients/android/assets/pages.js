@@ -32,7 +32,7 @@ window.Pages=(()=>{
  paths.light='M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0';
  paths.moon='M20.5 14a9 9 0 0 1-10.6-11A9.2 9.2 0 1 0 20.5 14z';
  paths.screen='M3 4h18v13H3zM8 21h8M12 17v4';
- const labels={indicators:'Status LEDs',setup:'Setup wizard',wifi:'Base Wi-Fi',pins:'Pins & USB',receiver:'GPS receiver',rtk:'RTK + IP tunnel',diagram:'RTK + IP tunnel',stats:'RTK + IP tunnel',live:'Live signal',gps:'Signal map',tunnel:'IP tests',radio:'Radio',menu:'Menu',speed:'Radio speed test',walk:'Rover walk',connect:'USB & hotspot',light:'PWM brightness',security:'Encryption',channel:'Wi-Fi channel',firmware:'Firmware',diagnose:'Diagnostics',layers:'Map layers',tracks:'Saved GPS walks'};
+ const labels={indicators:'Status LEDs',setup:'Setup wizard',wifi:'Base Wi-Fi',pins:'Pins & USB',receiver:'GPS receiver',rtk:'RTK + IP tunnel',diagram:'RTK + IP tunnel',stats:'RTK + IP tunnel',live:'Live signal',gps:'Signal map',tunnel:'IP tunnel',radio:'Radio',menu:'Menu',speed:'Radio speed test',walk:'Rover walk',connect:'USB & hotspot',light:'PWM brightness',security:'Encryption',channel:'Wi-Fi channel',firmware:'Firmware',diagnose:'Diagnostics',layers:'Map layers',tracks:'Saved GPS walks'};
  const tabs={live:'Live',rtk:'Link',gps:'Map',radio:'Radio',menu:'Menu'};
  const main=qs('main'),bar=qs('nav'),header=qs('header'),gps=el('gps');
  const screens={},stack=[],positions={};
@@ -49,7 +49,7 @@ window.Pages=(()=>{
  const groups=[
   ['Overview',['live','setup','connect']],
   ['Connections',['rtk','tunnel','wifi']],
-  ['Hardware',['pins','indicators','light','receiver']],
+  ['Hardware',['pins','indicators','receiver']],
   ['Radio',['radio','channel','security']],
   ['Field tests',['speed','walk']],
   ['GPS mapping',['gps','tracks','layers']],
@@ -93,11 +93,12 @@ window.Pages=(()=>{
  add('rtk',el('rtkPanel'));
  add('tunnel',air,guide,card('checkIPs'),card('tcpProbe'),group('Link settings',['rtk','wifi']),help);
  air.insertBefore(counts,el('airSwitch'));
- add('radio',el('radio'),group('Pair settings',['channel','security','indicators','light']));
+ add('radio',el('radio'),group('Pair settings',['channel','security','indicators']));
  add('channel',card('move'));
  add('security',card('switchEnc'));
  const flash=el('blink');
- add('light',card('lamp'),flash);
+ el('rBrightness').hidden=true;
+ el('rLights').append(card('lamp'),flash);
  add('connect',box('Dashboard connection',transport,el('cableNote'),make('p','','@APP_TARGET@'==='range'?'Join @SSID@ over Wi-Fi or connect the rover with a CP210x USB adapter.':'Join the rover hotspot @SSID@. For USB flashing, use the S3 browser installer.')),card('saveon'));
  screens.connect.append(box('Secure dashboard',make('p','','The app verifies the board automatically. For browser access, check the certificate fingerprint before entering your dashboard password.'),make('details','tip','<summary>Show private web login</summary><p>https://192.168.4.1/</p><p>User · admin</p><p style="overflow-wrap:anywhere">Initial password · @DASH_PASSWORD@</p><p>Initial Wi-Fi password · @PASSWORD@</p><p>Saved passwords replace these defaults.</p><p style="overflow-wrap:anywhere">SHA-256 · @DASH_FINGERPRINT@</p>')));
  const passwords=make('details','tip','<summary>Change passwords</summary><p>Join the rover Wi-Fi. Set both passwords on first use. Later, leave a section blank to keep its password. Use 8–63 printable ASCII characters.</p>');
@@ -118,7 +119,7 @@ window.Pages=(()=>{
  };
  screens.connect.lastElementChild.append(passwords);
  add('firmware',card('otaStart'),card('usbFlash'));
- add('diagnose',card('details'),make('p','mint','<span id="revision"></span>'),group('Tools',['connect','light','firmware']));
+ add('diagnose',card('details'),make('p','mint','<span id="revision"></span>'),group('Tools',['connect','indicators','firmware']));
  add('speed',el('speed'),group('Other tests',['tunnel','walk']));
  add('walk',el('walk'),group('Record with phone GPS',['gps','tracks']));
  const awake=make('button','item','<span>Keep screen on</span><small></small>');
@@ -147,11 +148,13 @@ window.Pages=(()=>{
  awake.onclick=()=>{const enabled=awake.getAttribute('aria-checked')!=='true';Phone.setKeepScreen(enabled);showAwake(enabled)};
  add('menu',...groups.map(([name,items])=>group(name,items.filter(id=>id!=='live'))),display);
  main.replaceChildren(title,...Object.values(screens),note);
+ installStatus(title,go);
+ window.showSecurity=s=>window.showStrip(s);
  const restriction=make('button','lockHint','Tunnel active · Stop it to change these settings '+icon('next'));
  restriction.dataset.go='tunnel';restriction.hidden=true;title.after(restriction);
  const fix=el('fix');title.append(fix);
  gps.querySelector('h2').parentElement.remove();
- for(const k of ['radio','light','security','channel','walk','speed']){
+ for(const k of ['radio','security','channel','walk','speed']){
    const heading=screens[k].querySelector('h2');
    if(heading)heading.textContent=({radio:'ESP-NOW settings',light:'PWM brightness',security:'ESP-NOW',channel:'2.4 GHz',walk:'On the rover',speed:'ESP-NOW'})[k];
  }
@@ -181,6 +184,7 @@ window.Pages=(()=>{
  function render(id){
    if(current)positions[current]=window.scrollY;
    current=id;
+   el('linkHealth').hidden=['gps','layers','tracks'].includes(id);
    const shared=['rtk','diagram','stats','wifi','receiver','pins','indicators'].includes(id);
    for(const k of Object.keys(screens))screens[k].hidden=k!==(shared?'rtk':id);
    if(shared)window.openReceiver(id);
@@ -203,6 +207,7 @@ window.Pages=(()=>{
    if(id==='live')plot()
  }
  function go(id){
+   if(id==='light')id='indicators';
    if(!screens[id]&&!['diagram','stats','wifi','receiver','pins','indicators'].includes(id))return;
    if(!el('stationPanel').hidden&&id!=='gps')Station.back();
    const links=['rtk','diagram','stats'];

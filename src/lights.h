@@ -130,4 +130,4 @@ bool saveBrightness(uint32_t value){
     brightness=value;
     pulse(450);lights::draw();return true;
 }
-void tickLed(){UsbLan::tick();lights::draw();}
+void tickLed(){UsbLan::tick(usbBridge);lights::draw();}

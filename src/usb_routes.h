@@ -7,7 +7,9 @@ namespace usb_routes {
 // DHCP options 3 (router) and 6 (DNS) default to the board on ESP-IDF.
 // On isolated USB links replace them with one RFC 3442 route, option 121.
 // Keep BOOTP, client addressing, lease time and server ID unchanged.
-inline bool localOnly(uint8_t* msg,size_t size,bool base){
+// A shared rover instead advertises itself as router and hands out the
+// upstream resolver in network byte order. Never advertise a local DNS proxy.
+inline bool configure(uint8_t* msg,size_t size,bool base,uint32_t dns=0){
     constexpr size_t options=240;
     if(size<=options||msg[0]!=2||msg[236]!=99||msg[237]!=130||msg[238]!=83||msg[239]!=99)return false;
     size_t out=options;
@@ -15,7 +17,12 @@ inline bool localOnly(uint8_t* msg,size_t size,bool base){
     for(size_t i=options;i<size;){
         uint8_t code=msg[i];
         if(code==255){
-            if(offer){
+            if(offer&&!base&&dns){
+                const uint8_t gateway[]={3,4,192,168,4,1,6,4};
+                if(size-out<sizeof(gateway)+5)return false;
+                memcpy(msg+out,gateway,sizeof(gateway));out+=sizeof(gateway);
+                memcpy(msg+out,&dns,4);out+=4;
+            }else if(offer){
                 const uint8_t route[]={121,8,24,192,168,uint8_t(base?4:5),192,168,uint8_t(base?5:4),1};
                 if(size-out<sizeof(route)+1)return false;
                 memcpy(msg+out,route,sizeof(route));

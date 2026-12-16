@@ -55,13 +55,6 @@ inline esp_err_t guard(httpd_req_t *r){
         httpd_resp_sendstr(r,"Dashboard login required.");
         return ESP_FAIL; // never reuse a session with an unread POST body
     }
-    if(!paired&&initial&&strcmp(r->uri,"/access")){
-        httpd_resp_set_status(r,"303 See Other");
-        httpd_resp_set_hdr(r,"Location","/access");
-        httpd_resp_set_hdr(r,"Connection","close");
-        httpd_resp_sendstr(r,"Set both passwords first.");
-        return ESP_FAIL;
-    }
     return reinterpret_cast<Handler>(r->user_ctx)(r);
 }
 

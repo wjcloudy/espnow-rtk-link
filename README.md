@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.19.0">v6.19 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.21.0">v6.21 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** takes RTCM3 corrections from a fixed GNSS receiver. The **rover** delivers them to a mobile receiver over serial or to a local TCP client on port 2101. An optional IPv4 tunnel shares the ESP-NOW radio link, with corrections taking priority.
 
@@ -33,7 +33,7 @@ Use a laptop at the base to open the rover dashboard, or let equipment in the fi
 1. Power both boards. On a fresh pair the rover hotspot is on, the base waits for the rover, and the IP tunnel and RTCM output are off. Expect **one** hotspot.
 2. Join **`RangePair-XXXX`** from a phone or laptop. The final four characters identify your rover. On new pairs created with v6.16 or later, the initial Wi-Fi password is **`RangePair-Setup`**. Stay connected if the device reports no internet.
 3. Type **`192.168.4.1`** in a browser. The rover redirects to [HTTPS](https://192.168.4.1/). [Compare the certificate fingerprint](#dashboard-login-and-upgrades) before signing in. The new-pair login is **`admin`** with **`RangePair-Admin`**. Existing pairs keep their own passwords.
-4. On first login, choose two different passwords and reconnect to Wi-Fi. Keep both boards powered, in range and encrypted so the base can receive the changes.
+4. You can open the dashboard immediately after signing in. The amber warning stays visible while you use public defaults. Select **Change passwords**, choose two different passwords and rejoin Wi-Fi if using it. Keep both boards powered, in range and encrypted so the base can receive the changes.
 5. Open **Dashboard**. Check for recent replies from the base. This works without a router, GNSS receiver, app or tunnel. Public app builds are demos. [Paired app builds](#configuration-apps) use your own board credentials.
 
 | What you want to do next | Where to start | How to tell it works |
@@ -91,7 +91,7 @@ The gateway addresses on the two boards are fixed. Client leases can change. Eac
 
 For example, a rover phone at `192.168.4.2` can open a home service at `192.168.10.50`. The base translates the source address and port ([ESP lwIP NAT](https://github.com/espressif/esp-lwip/blob/2.1.3-esp/src/core/ipv4/ip4_napt.c)), so that service sees the base at `192.168.10.20`. Replies return over ESP-NOW automatically. The home router needs no route to `192.168.4.x` for this. The base hotspot is intended for traffic to the rover. Sharing applies to traffic arriving over the radio from the rover.
 
-**Will devices show up on my home LAN?** Only the base gets a lease there. RangePair routes IPv4 packets. It does not bridge Ethernet, relay home DHCP, carry IPv6 or repeat broadcast and multicast discovery such as mDNS. Use numeric addresses first. The rover has no DNS proxy and does not copy the router’s DNS settings to clients. If numeric IPs work but names fail, configure a reachable DNS resolver on the client, such as your home router if it serves DNS. A phone may prefer mobile data and a laptop may prefer another gateway. Disable the competing connection for the test.
+**Will devices show up on my home LAN?** Only the base gets a lease there. RangePair routes IPv4 packets. It does not bridge Ethernet, relay home DHCP, carry IPv6 or repeat broadcast and multicast discovery such as mDNS. Use numeric addresses first. The rover has no DNS proxy. With sharing active, the USB Ethernet DHCP server passes the base’s DNS server to clients. The Wi-Fi hotspot uses its own DHCP defaults. If numeric IPs work but names fail, configure a reachable DNS resolver on the client, such as your home router if it serves DNS. A phone may prefer mobile data and a laptop may prefer another gateway. Disable the competing connection for the test.
 
 ### Can the rover use home DHCP?
 
@@ -121,7 +121,7 @@ Stop the tunnel to suspend forwarding immediately. Choose **Remove rule** to del
 ### Check one hop at a time
 
 1. On the rover network, check for a `192.168.4.x` lease and open [the dashboard](https://192.168.4.1/).
-2. Start the tunnel. On Android use **Link → IP tests → Check both IPs**, then TCP or UDP echo to `192.168.5.1:5090`. This tests the radio path independently of home Wi-Fi.
+2. Start the tunnel. On Android use **IP tunnel → Check both IPs**, then TCP or UDP echo to `192.168.5.1:5090`. This tests the radio path independently of home Wi-Fi.
 3. For outbound sharing, verify **Shared** and open a known service on the home LAN by its numeric IP. Then test DNS. Guest Wi-Fi isolation or a device firewall may block access.
 4. For inbound access, first test the service on the rover network. Then use a **different** home client and the displayed base IP and port. Check that the device still owns the configured IP and uses the rover as its gateway.
 
@@ -319,9 +319,9 @@ Join the rover hotspot and open [the dashboard](https://192.168.4.1/). Base reco
 | New pair created with v6.16 or later | `RangePair-Setup` | `admin` | `RangePair-Admin` |
 | Existing pair or restored older backup | Original pair password or your saved replacement | `admin` | Original dashboard password or your saved replacement |
 
-The new defaults are public. Complete setup in a trusted area. On the first browser login to a new rover, choose two different passwords (8–63 printable ASCII characters). To change them later, select **Setup wizard → Set dashboard and hotspot passwords**, **Rover hotspot → Manage passwords** or [open password settings](https://192.168.4.1/access). Leave either section blank to keep that password. On Android, join the rover Wi-Fi and use **Menu → USB & hotspot → Change passwords**. Stop the tunnel, tests and logging first. Rejoin after a Wi-Fi change and sign in again after a web password change.
+The new defaults are public. Complete setup in a trusted area. The dashboard requires authentication even on USB Ethernet. When replacing the public defaults, choose two different passwords (8–63 printable ASCII characters). To change them later, select **Setup wizard → Set dashboard and hotspot passwords**, **Rover hotspot → Manage passwords** or [open password settings](https://192.168.4.1/access). Leave either section blank to keep that password. On Android, join the rover Wi-Fi and use **Menu → USB & hotspot → Change passwords**. Finish tests, updates and logging first. With v6.20 on both boards, you can save passwords over the encrypted tunnel. Rejoin after a Wi-Fi change and sign in again after a web password change.
 
-The rover saves the settings locally. Keep both boards on v6.16 or newer, in range with encryption on and the tunnel off. The base receives changes over the encrypted radio link outside recovery mode. Until then it retains its previous settings. Both hotspots use the same Wi-Fi password after sync. The home network password is independent. Paired Android and base clients use a separate token over pinned HTTPS. Update them before changing passwords. The initial QR, app login hints and provisioning backup do not track custom passwords.
+The rover saves the settings locally. Keep both boards powered, in range and encrypted. If either is older than v6.20, turn off the tunnel before changing passwords. The base receives changes over the encrypted radio link outside recovery mode. Until then it retains its previous settings. Both hotspots use the same Wi-Fi password after sync. The home network password is independent. Paired Android and base clients use a separate token over pinned HTTPS. Update them before changing passwords. The initial QR, app login hints and provisioning backup do not track custom passwords.
 
 For a browser install, see **Show private login and certificate fingerprint** in the backup step. For paired apps, find the login and SHA-256 fingerprint under **Menu → USB & hotspot → Show private web login** on Android or **Web login** in the Windows hotspot dialog. Verify the entire fingerprint in your browser before accepting the self-signed certificate or entering credentials. If the browser hides it, use the paired app. Close the private browsing session to clear cached credentials. A BOOT reset restores the initial login on that board. Keep the backup private because it contains the pairing keys.
 
@@ -340,6 +340,27 @@ For a pre-6.7 source build, restore the original pairing and signing material, g
 
 ### S3 USB modes and flashing
 
+On a DUBEUYEW N16R8, with the antenna up and USB sockets facing you, the **left USB / OTG** socket carries USB serial and optional Ethernet on one cable. The **right UART / USB** socket is a separate serial bridge for flashing, recovery and commands. Follow the silkscreen if your revision differs.
+
+| Connection | PC gets | How to reach the dashboard |
+| --- | --- | --- |
+| Base USB Ethernet | 192.168.5.x via DHCP | Start the tunnel, then open [192.168.4.1](https://192.168.4.1/) |
+| Rover USB Ethernet | 192.168.4.x via DHCP | Open [192.168.4.1](https://192.168.4.1/) directly |
+| USB serial only | A COM port without an IP address | Join the rover hotspot for the dashboard |
+| Home network | The base gets its own router-assigned IP | See **Base Wi-Fi** for that address. Access to rover services requires an appropriate forwarding rule or route. |
+
+The full dashboard runs on the rover. **192.168.5.1** is the base’s local address. It serves a limited Wi-Fi setup page in recovery mode. A home Wi-Fi connection adds another address to the base and leaves both local subnets intact.
+
+See [Link → Diagram](https://192.168.4.1/rtk#diagram) for both USB ports and their modes. Select **Pins & USB** on either board to change its mode. USB host status depends on bus activity. A suspended host can look unplugged. The UART bridge only reports input received within ten seconds.
+
+### Test internet sharing with one USB cable
+
+1. Power the rover through **USB / OTG** with a data cable. The UART cable is optional. Open [192.168.4.1](https://192.168.4.1/) on the connected device. The header identifies the **Rover dashboard**, even when you open it from the base.
+2. Check **Base Wi-Fi**. Once connected, start **IP tunnel**. Both functions are needed for internet access. The status strip shows **Base Wi-Fi · Sharing** when the base reports routing enabled. This does not test the provider’s internet service.
+3. Leave the cable connected. With v6.21 on both boards the rover briefly reconnects USB Ethernet to refresh DHCP. It advertises gateway `192.168.4.1` and the DNS server learned by the base. With a serial terminal or USB bridge active, renew the lease manually. In Windows run `ipconfig /renew "Ethernet 2"` with the correct adapter name. A new default route can change which connection your PC uses.
+4. For a phone test, temporarily turn off Wi-Fi and mobile data. Open a small web page using its name and check the tunnel counters in both directions. Try a known home LAN service by IP to distinguish a DNS issue from a routing issue. Restore the other connections after the test.
+5. Unplugging the only cable restarts the rover when power returns. Start the tunnel again after boot. Leave it off for standalone RTCM, local configuration and range walks. An isolated USB link deliberately has no default gateway.
+
 Choose an image for the chip and flash layout. The 16 MB S3 build also enables octal PSRAM. Base and rover use the same image. Switching between Wi-Fi and Ethernet needs a restart, with no change of firmware.
 
 - The default is Wi-Fi plus native USB serial (CDC). Under **Pins & USB** on the web or **Menu → Pins & USB** on Android, select the base or rover. Only boards that announce native USB support show the additional controls. Windows exposes them under **GPS receiver & pins**. Stop the tunnel and walks first. The console commands **lan usb** and **lan wifi** also save and restart the selected board.
@@ -354,7 +375,7 @@ A board uses one local interface at a time. The other end can use either transpo
 1. Choose **USB Ethernet** on the base. Keep the rover on its hotspot. Plug the base’s native USB/OTG connector into the laptop. The UART cable is optional. The COM number may change when switching USB mode.
 2. Check for **RangePair Ethernet** and a DHCP address such as 192.168.5.2. Use the Windows console on the base serial port to start the tunnel. Open [the rover dashboard](https://192.168.4.1/). A 12 Mbps adapter speed describes the USB connection. Use TCP or UDP echo to measure the radio.
 3. For the opposite direction, select USB Ethernet on the rover and plug only its native port into the laptop. The local dashboard is on 192.168.4.1 and the remote base echoes on 192.168.5.1 port 5090 with the tunnel running. Keeping both native ports on the same laptop can bypass the radio.
-4. For an isolated USB network, DHCP supplies the opposite /24 as a classless static route (option 121) and leaves the laptop’s default gateway and DNS alone. When the rover shares an active base uplink, renew the rover USB lease to get its gateway. Renew again when sharing stops. Hosts ignoring option 121 may need a route added manually.
+4. For an isolated USB network, DHCP supplies the opposite /24 as a classless static route (option 121) and leaves the laptop’s default gateway and DNS alone. When sharing starts or stops, the rover requests a fresh lease by reconnecting the adapter if the serial port is idle. Hosts ignoring option 121 may need a route added manually.
 5. For older builds showing WinUSB or Code 10, update both boards via UART to v6.19 or later. Ethernet mode uses the Espressif TinyUSB CDC product ID and reports four-byte NCM alignment. Keep the USB Serial/JTAG driver for recovery.
 
 ### S3 N16R8 memory profile
@@ -386,7 +407,7 @@ On loss of the saved network, the base first checks the current channel. If miss
 3. Choose the desired scan result. Use an upstream subnet that does not overlap 192.168.4.0/24 or 192.168.5.0/24.
 4. Enter the password and select **Join and save**. If the channel differs, select **Move, join and save**, confirm the move and reconnect after the hotspot restarts. The master checks the network and local address before replacing its single saved profile. The diagram reports association, IP, RSSI and sharing status. Association alone does not guarantee internet access. Automatic retries back off up to 60 seconds. **Pause** persists across reboot, **Reconnect** re-enables retries, and **Forget** clears the stored profile. Pause the uplink for direct Wi-Fi OTA and client tests.
 5. Start the encrypted tunnel to provide outbound IPv4 access through the base. The base AP is separate from its upstream station. Turning the tunnel off leaves the upstream station connected. While the uplink is unavailable the two local networks can still communicate. The default mode uses IPv4 address translation (NAT). See [how to reach rover devices from home](#access-a-rover-device-from-home).
-6. Join the rover hotspot, keep the phone on Wi-Fi despite any no-internet prompt, then run **Link → IP tests → Check both IPs** and the echo tests. To test forwarding separately, open a known service by its numeric home LAN address. If Android chooses mobile data, temporarily disable it for this check. Confirm the service allows LAN clients.
+6. Join the rover hotspot, keep the phone on Wi-Fi despite any no-internet prompt, then run **IP tunnel → Check both IPs** and the echo tests. To test forwarding separately, open a known service by its numeric home LAN address. If Android chooses mobile data, temporarily disable it for this check. Confirm the service allows LAN clients.
 
 Credentials travel over the local USB connection or pinned HTTPS in the app or browser HTTPS on the password-protected hotspot, then over the paired encrypted and authenticated radio link. Use trusted clients. SSIDs may be visible in diagnostics. The password is never included in telemetry. The base uses the ESP32 Preferences namespace in NVS. The standard build does not enable flash encryption. Keep physical access controlled. The Windows join QR is generated locally at build time from the provisioned pair settings. Never deploy old binaries to a newly provisioned pair.
 

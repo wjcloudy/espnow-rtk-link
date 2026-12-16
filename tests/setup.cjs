@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 const read=f=>fs.readFileSync(f,'utf8');
 const home=read('src/dashboard.h').split('R"RP(')[1].split(')RP";')[0];
 const phone=process.env.RANGEPAIR_TEST_ASSETS;
-const state={fw:6,rev:619,boot:111,baseBoot:222,baseRev:619,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
+const state={fw:6,rev:621,boot:111,baseBoot:222,baseRev:621,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
 const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'lr250',ch:6,baseRSSI:-65,roverRSSI:-62,baud:0,roverBaud:115200,io:1,wan:1,wRows:[],gps0:[123,0,1,16,17,2,0,''],gps1:[124,0,1,16,17,2,0,'']};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
@@ -24,7 +24,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   if(app&&/^\/[a-z]+\.(html|js|css)$/.test(path))return route.fulfill({path:phone+path});
   if(!app&&['/','/rtk'].includes(path)){
    const html=path==='/'?home:read('web/rtk.html');
-   return route.fulfill({contentType:'text/html',body:html.replace('/*THEME*/',read('web/style.css')).replace('</head>','<style>'+read('web/layout.css')+'</style></head>').replace('</body>','<script>'+read('web/setup.js')+'\n'+read('web/shell.js')+'</script></body>')});
+   return route.fulfill({contentType:'text/html',body:html.replace('/*THEME*/',read('web/style.css')).replace('</head>','<style>'+read('web/layout.css')+'</style></head>').replace('</body>','<script>'+read('web/setup.js')+'\n'+read('web/status.js')+'\n'+read('web/shell.js')+'</script></body>')});
   }
   if(path==='/state'||path==='/rtk/state')return route.fulfill({json:path==='/state'?state:rtk});
   return route.fulfill({status:404});
@@ -61,10 +61,10 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  assert(await page.isDisabled('#nextStep'));
  // Same mode on a stale state or before the base has acknowledged is insufficient.
  await page.evaluate(()=>update({...last,mode:1,age:10000}));
- await page.waitForTimeout(620);
+ await page.waitForTimeout(621);
  assert(!/confirmed/.test(await page.textContent('#rateNote')));
  await page.evaluate(()=>update({...last,age:100,confirmedSeq:92}));
- await page.waitForTimeout(620);
+ await page.waitForTimeout(621);
  assert(await page.isDisabled('#nextStep'));
  await page.evaluate(()=>update({...last,rateRequest:11,rateSaved:1}));
  await page.waitForFunction(()=>document.querySelector('#rateNote').textContent.includes('saved on the base'));
@@ -75,13 +75,15 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  await page.waitForSelector(app?'#gps':'#walk');
  for(const width of [320,390,768,1024,1440]){
   await page.setViewportSize({width,height:820});
-  for(const key of (app?'menu live setup connect radio channel light security rtk diagram stats receiver pins wifi tunnel firmware walk speed':'live walk speed setup radio light tunnel hotspot update diagnose').split(' ')){
+  for(const key of (app?'menu live setup connect radio channel indicators security rtk diagram stats receiver pins wifi tunnel firmware walk speed':'live walk speed setup radio tunnel hotspot update diagnose').split(' ')){
    await open(key);await page.waitForTimeout(32);
    const over=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
    assert(over<2,[app,width,key,over].join(' '));
    if(key==='menu'&&width===390)await capture('phone-menu');
   }
  }
+ assert.equal(await page.locator('#linkHealth a').count(),6);
+ if(!app)assert.match(await page.textContent('#crumb'),/Rover dashboard/);
  await open('speed');
  await page.evaluate(()=>update({...last,correcting:1}));
  assert(await page.isDisabled('#run'));
@@ -99,15 +101,15 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('transition'));
   assert(await page.isDisabled('#otaStart'));
   assert(await page.isEnabled('#updateFile'));
-  await page.evaluate(()=>update({...last,rev:619,baseRev:0}));
+  await page.evaluate(()=>update({...last,rev:621,baseRev:0}));
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('unknown'));
-  await page.evaluate(()=>update({...last,baseRev:619}));
+  await page.evaluate(()=>update({...last,baseRev:621}));
   await page.waitForFunction(()=>!document.querySelector('#otaStart').disabled);
  }
  if(!app){
   await open('update');
   await page.route('**/update',route=>route.fulfill({body:'ok'}));
-  const data=Buffer.alloc(1132);data.writeUInt32LE(619,4);data.writeUInt32LE(1024,8);
+  const data=Buffer.alloc(1132);data.writeUInt32LE(621,4);data.writeUInt32LE(1024,8);
   await page.setInputFiles('#file',{name:'mock.rpu',mimeType:'application/octet-stream',buffer:data});
   await click('#install');
   await page.waitForFunction(()=>document.querySelector('#report').textContent.includes('Waiting for the selected'));
@@ -220,6 +222,17 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  assert.deepEqual(await page.evaluate(()=>settingsPosts),['230400 10 9600','230400 60 9600']);
  await click('#rTabs [data-view="diagram"]');
  await page.waitForSelector('#rDiagram');
+ await page.evaluate(()=>Object.assign(snapshot,{baseUsb:2,baseNative:1,roverNative:1,baseHost:1,baseUart:1,roverHost:0,roverUart:0,roverUsb:0,factoryAccess:1}));
+ await page.waitForFunction(()=>document.getElementById('rBaseHost').textContent==='USB active');
+ assert.match(await page.textContent('#rBaseMode'),/Ethernet/);
+ assert.match(await page.textContent('#rRoverHost'),/Idle/);
+ assert.match(await page.textContent('#rBaseActivity'),/10 s/);
+ if(!app)assert(await page.isVisible('#publicAccess'));
+ await click('#rRoverUsbSettings');
+ await page.waitForSelector('#rChangeUsb');
+ assert.equal(await page.inputValue('#rSide'),'1');
+ await open('diagram');
+ await page.evaluate(()=>Object.assign(snapshot,{baseUsb:0,baseHost:0,baseUart:0,factoryAccess:0}));
  assert(!await page.isVisible('#rSave'));
  await click('#rTabs [data-view="stats"]');
  await page.waitForSelector('#rStats');
@@ -254,6 +267,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   assert.deepEqual(await page.evaluate(()=>posts),[]);
  }
  await open('indicators');
+ await page.selectOption('#rSide','0');
  await page.waitForSelector('#rLights');
  assert(await page.isHidden('#rLightFields'));
  await page.evaluate(()=>Object.assign(snapshot,{
@@ -348,6 +362,8 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  const saves=[];
  await login.route('**/*',route=>{
   const req=route.request();
+  if(new URL(req.url()).pathname==='/state')return route.fulfill({json:{factoryAccess:1,tunnel:1}});
+  if(new URL(req.url()).pathname==='/layout.css')return route.fulfill({contentType:'text/css',body:read('web/layout.css')});
   assert.equal(new URL(req.url()).pathname,'/access');
   if(req.method()==='GET')return route.fulfill({contentType:'text/html',body:read('web/access.html')});
   assert.equal(req.headers()['x-rangepair'],'1');
@@ -378,7 +394,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  const appCode=read('flash/app.js').replace(/^import .*$/gm,'');
  await installer.route('**/app.js',route=>route.fulfill({contentType:'application/javascript',body:[
    'const createPair=async target=>({target,dashAuth:"Basic ",dashPin:"00"});',
-   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:619})});',
+   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:621})});',
    appCode,
    'window.identify=()=>{boards=["one","two"];draw()};'
  ].join('\n')}));

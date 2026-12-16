@@ -50,14 +50,14 @@ esp_err_t saveAccess(httpd_req_t *r){
         if(n<=0)return ESP_FAIL;
         pos+=n;
     }
-    if(accessPending||updating()||pendingBoot()||tunnelActive||runUntil||book->running)
-        return reject("Finish the update, tunnel, test or walk first.");
+    if(accessPending||updating()||pendingBoot()||runUntil||book->running)
+        return reject("Finish the update, test or walk first.");
     char *wifi=strchr(body,'\n');
     if(!wifi||strlen(body)!=r->content_len)return reject("Invalid request");
     *wifi++=0;
     if((!*body&&!*wifi)||(management::initial&&(!*body||!*wifi))||
        (*body&&!passOK(body))||(*wifi&&!passOK(wifi)))
-        return reject("Use 8 to 63 printable characters. Replace both factory passwords on first use.");
+        return reject("Choose two new passwords on first use, each 8 to 63 printable characters.");
     AccessConfig change=accessConfig;
     if(*wifi)strlcpy(change.wifi,wifi,sizeof(change.wifi));
     if(*body)management::password(body,change.web);

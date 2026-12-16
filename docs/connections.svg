@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="606" viewBox="0 0 1100 606" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="712" viewBox="0 0 1100 712" role="img" aria-labelledby="title desc">
 <title id="title">RangePair connections at the base and rover</title>
 <desc id="desc">RTCM travels from the fixed GNSS receiver to the base and on to the rover over ESP-NOW. The optional IP tunnel goes both ways. Each end can use a local hotspot or S3 USB Ethernet. The base alone can join upstream Wi-Fi. USB serial is a separate control path.</desc>
 <defs>
@@ -14,10 +14,10 @@
     .arrow {stroke-width:3;fill:none}
   </style>
 </defs>
-<rect width="1100" height="606" rx="24" fill="#101115"/>
-<rect class="card" x="24" y="24" width="390" height="558" rx="18"/>
-<rect class="card" x="686" y="24" width="390" height="558" rx="18"/>
-<path stroke="#3b3c48" d="M48 110H390M710 110H1052M48 222H390M710 222H1052M48 351H390M710 351H1052M48 462H390M710 462H1052"/>
+<rect width="1100" height="712" rx="24" fill="#101115"/>
+<rect class="card" x="24" y="24" width="390" height="664" rx="18"/>
+<rect class="card" x="686" y="24" width="390" height="664" rx="18"/>
+<path stroke="#3b3c48" d="M48 110H390M710 110H1052M48 222H390M710 222H1052M48 351H390M710 351H1052M48 462H390M710 462H1052M48 569H390M710 569H1052"/>
 <text class="cap" x="48" y="55">FIXED END</text><text class="title" x="48" y="89">Base</text>
 <text class="cap" x="710" y="55">MOBILE END</text><text class="title" x="710" y="89">Rover</text>
 <text class="b" text-anchor="end" x="390" y="87">192.168.5.1</text>
@@ -32,23 +32,28 @@
 <text class="sub" x="550" y="314">Optional · TCP / UDP</text>
 <text class="cap" x="550" y="401">LOCAL NETWORK</text>
 <text class="sub" x="550" y="427">Choose per board</text>
-<text class="cap" x="550" y="507">USB SERIAL</text>
-<text class="sub" x="550" y="533">Independent of IP</text>
+<text class="cap" x="550" y="507">USB / OTG</text>
+<text class="sub" x="550" y="533">Native S3 port</text>
+<text class="cap" x="550" y="612">UART / USB</text>
+<text class="sub" x="550" y="638">Serial bridge</text>
 </g>
 <g transform="translate(48)">
 <text class="cap g" y="141">GNSS INPUT</text>
 <text y="170">Fixed receiver TX → ESP RX</text>
 <text class="sub" y="196">ESP TX → receiver RX for commands</text>
 <text class="cap b" y="254">OPTIONAL UPLINK</text>
-<text y="283">Base joins 2.4 GHz Wi-Fi</text>
-<text class="sub" y="311">Home LAN or internet via the router</text>
+<text y="283">Home router gives base a LAN IP</text>
+<text class="sub" y="311">Separate from 192.168.5.1</text>
 <text class="sub" y="333">Shares the radio channel</text>
 <text class="cap" y="381">LAPTOP OR NETWORK DEVICE</text>
 <text y="409">RangePair-Base with tunnel on</text>
 <text class="sub" y="436">or S3 native USB Ethernet</text>
-<text class="cap v" y="495">PC → BASE</text>
-<text y="524">Windows app or serial console</text>
-<text class="sub" y="552">Configure, test or flash</text>
+<text class="cap v" y="495">USB / OTG · NATIVE S3</text>
+<text y="524">Serial + optional Ethernet</text>
+<text class="sub" y="552">One cable for COM and network</text>
+<text class="cap v" y="602">UART / USB · BRIDGE</text>
+<text y="631">Flash, recover or use the console</text>
+<text class="sub" y="659">Independent serial port · 115200 baud</text>
 </g>
 <g transform="translate(710)">
 <text class="cap g" y="141">GNSS OUTPUT</text>
@@ -61,8 +66,11 @@
 <text class="cap" y="381">PHONE OR NETWORK DEVICE</text>
 <text y="409">Pair-specific rover hotspot</text>
 <text class="sub" y="436">or S3 native USB Ethernet</text>
-<text class="cap v" y="495">HOST ↔ ROVER</text>
-<text y="524">Android via CP210x or serial console</text>
-<text class="sub" y="552">Or use USB for GPS data with RTCM</text>
+<text class="cap v" y="495">USB / OTG · NATIVE S3</text>
+<text y="524">Serial + optional Ethernet</text>
+<text class="sub" y="552">Console or GPS data with RTCM</text>
+<text class="cap v" y="602">UART / USB · BRIDGE</text>
+<text y="631">Flash, recover or use the console</text>
+<text class="sub" y="659">Independent serial port · 115200 baud</text>
 </g>
 </svg>

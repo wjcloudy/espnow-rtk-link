@@ -259,3 +259,7 @@ body.app68 .group .item:not(:active):not(:focus-visible):hover{background:transp
 body.app68 .screen .quickLinks button.item svg:first-child{flex-shrink:0}
 @media(max-width:365px){body.app68 .screen .quickLinks button.item{padding-inline:5px}}
 @media(min-width:880px){body.app68 .rail .item{cursor:pointer}body.app68 .rail .item:focus-visible{outline:2px solid var(--sky)}}
+
+.app68 #linkHealth{position:static;height:auto;max-width:none;z-index:auto;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:12px;padding:8px 12px;margin-bottom:12px}
+.app68 #linkHealth[hidden]{display:none}
+@media(min-width:600px){.app68 #linkHealth{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -97,7 +97,7 @@ import receivers
 with (stage/"android/assets/pages.css").open("a",encoding="utf8") as f:
     f.write("\n"+(root/"web/layout.css").read_text("utf8"))
 pages = stage/"android/assets/pages.js"
-pages.write_text((root/"web/setup.js").read_text("utf8")+"\n"+pages.read_text("utf8"),encoding="utf8")
+pages.write_text((root/"web/setup.js").read_text("utf8")+"\n"+(root/"web/status.js").read_text("utf8")+"\n"+pages.read_text("utf8"),encoding="utf8")
 (stage/"android/rtk.html").write_text(receivers.panel((root/"web/rtk.html").read_text("utf8")),encoding="utf8")
 (stage/"desktop/receivers.tsv").write_text("".join("\t".join(row)+"\n" for row in receivers.items),encoding="utf8")
 for ext in ("bin", "sig", "sha256"):

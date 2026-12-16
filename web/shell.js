@@ -21,8 +21,8 @@ icons.wifi=icons.hotspot;
 const groups=[
  ['Overview',['live','Dashboard'],['setup','Setup wizard']],
  ['Field tests',['walk','Range walk'],['speed','Speed test']],
- ['Connections',['rtk','RTK + IP tunnel'],['tunnel','Tunnel details'],['wifi','Base Wi-Fi'],['hotspot','Rover hotspot']],
- ['Hardware',['radio','Radio settings'],['receiver','GPS receiver'],['pins','Pins & USB'],['indicators','Status LEDs'],['light','PWM brightness']],
+ ['Connections',['rtk','RTK + IP tunnel'],['tunnel','IP tunnel'],['wifi','Base Wi-Fi'],['hotspot','Rover hotspot']],
+ ['Hardware',['radio','Radio settings'],['receiver','GPS receiver'],['pins','Pins & USB'],['indicators','Status LEDs']],
  ['System',['diagnose','Diagnostics'],['update','Firmware']]
 ];
 const labels={};
@@ -34,7 +34,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.19</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.21</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -49,6 +49,15 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){menu(false);el('men
 document.querySelector('aside').onclick=()=>menu(false);
 const card=id=>el(id).closest('article'),main=document.querySelector('main');
 let views;
+installStatus(document.querySelector('.topline'));
+window.showSecurity=s=>{
+ window.showStrip(s);
+ const parent=rtk?el('rtkPanel'):main;
+ if(!parent||!s)return;
+ if(!el('publicAccess')&&s.factoryAccess)parent.insertAdjacentHTML('afterbegin',
+  '<div id="publicAccess" role="status"><div><b>Default passwords are public</b><span>Change the admin and hotspot passwords before using this pair outside a trusted area.</span></div><a href="/access">Change passwords ↗</a></div>');
+ if(el('publicAccess'))el('publicAccess').hidden=!s.factoryAccess;
+};
 if(!rtk){
  main.insertAdjacentHTML('beforeend',`
  <section id="updatePanel">
@@ -77,8 +86,9 @@ if(!rtk){
  card('airSwitch').insertAdjacentHTML('beforeend','<a class="action" href="/rtk#rtk">RTK + IP tunnel settings →</a>');
  const net=card('saveon');
  net.insertAdjacentHTML('afterend','<article id="homeWifi"><h2>Passwords</h2><p>Change the admin login or the password used by both hotspots.</p><a href="/access">Manage passwords →</a><h2>Base Wi-Fi</h2><p>Connect the base to your home network. Both boards must use the same 2.4 GHz channel.</p><a href="/rtk#wifi">Set up base Wi-Fi →</a></article>');
- views={setup:[setup],live:[el('live')],walk:[el('walk')],speed:[el('speed')],radio:[el('radio'),card('move'),card('switchEnc')],light:[card('lamp')],tunnel:[card('airSwitch')],hotspot:[net,el('homeWifi')],diagnose:[card('details')],update:[el('updatePanel')]};
- main.replaceChildren(...Object.values(views).flat(),el('note'));
+ views={setup:[setup],live:[el('live')],walk:[el('walk')],speed:[el('speed')],radio:[el('radio'),card('move'),card('switchEnc')],tunnel:[card('airSwitch')],hotspot:[net,el('homeWifi')],diagnose:[card('details')],update:[el('updatePanel')]};
+ card('lamp').hidden=true;
+ main.replaceChildren(card('lamp'),...Object.values(views).flat(),el('note'));
 
  let uploading=false,watch=null,file=null,receiving=false,previouslyActive=false;
  const msg=(t,bad=false)=>{el('report').textContent=t;el('report').classList.toggle('error',bad)};
@@ -168,6 +178,7 @@ if(!rtk){
 }
 function show(){
  let key=location.hash.slice(1);
+ if(key==='light'){location.replace('/rtk#indicators');return}
  if(rtk){
   if(!['receiver','pins','indicators','wifi','diagram','stats'].includes(key))key='rtk';
   window.openReceiver?.(key);
@@ -178,7 +189,7 @@ function show(){
  body.classList.toggle('recovery',recovery);
  const [group,name]=recovery?['Recovery','Base Wi-Fi setup']:labels[key]||['Connections','Base Wi-Fi'];
  document.querySelectorAll('aside a').forEach(a=>{if(a.dataset.key===key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
- el('crumb').innerHTML='RangePair / '+group;el('title').textContent=name;body.dataset.page=key;document.title=name+' · RangePair';
+ const host=recovery?'Base':'Rover';el('crumb').textContent=host+' dashboard / '+group;el('title').textContent=name;body.dataset.page=key;document.title=host+' · '+name+' · RangePair';
  menu(false);window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',show);show();

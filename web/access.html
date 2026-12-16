@@ -1,32 +1,56 @@
-<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Passwords · RangePair</title>
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rover passwords · RangePair</title>
+<link rel="stylesheet" href="/layout.css">
+<script>if(localStorage.getItem('rpTheme')==='light')document.documentElement.className='light'</script>
 <style>
-*{box-sizing:border-box}body{margin:0 auto;padding:5vh 18px;max-width:620px;background:#101619;color:#eef4f4;font:16px/1.5 system-ui;color-scheme:dark}
-a,small,output{color:#80dfba}a{display:inline-block;padding:8px 0}h1{font-size:28px;letter-spacing:-1px;margin:14px 0 0}
-p{margin:8px 0 18px;color:#bbcacd}fieldset{border:1px solid #364549;border-radius:16px;padding:18px;margin:16px 0;background:#192327;min-width:0}
-legend{font-weight:650}label{display:block}input,button{display:block;width:100%;font:inherit;padding:10px;margin:6px 0 10px;border-radius:9px;border:1px solid #506367;background:#101619}
-button{background:#85e3b6;color:#12241c;font-weight:650;cursor:pointer}button:disabled{opacity:.5}output{display:block;margin:14px 0}
-</style>
-<main><small>RANGEPAIR &nbsp; / &nbsp; SECURITY</small>
-<h1>Dashboard &amp; hotspot</h1>
-<p>Set both passwords on first use. Later, leave either section blank to keep its password. Use different passwords, each 8–63 printable ASCII characters.</p>
+*{box-sizing:border-box}body{margin:0;background:var(--bg,#101012);color:var(--text,#eee);font:15px/1.5 "Inter Tight","Segoe UI",system-ui,sans-serif;min-height:100vh}
+header{border-bottom:1px solid var(--line);background:var(--glass)}
+nav,main{max-width:870px;margin:auto;padding:0 24px}
+nav,.brand,footer{display:flex;align-items:center;gap:12px;justify-content:space-between}
+nav{min-height:72px}.brand{font-weight:700;font-size:18px;letter-spacing:-.6px}
+svg{stroke:currentColor;fill:none;stroke-linecap:round;stroke-width:1.7;width:36px;height:36px;padding:6px;border-radius:11px;border:1px solid var(--line);background:linear-gradient(var(--surface3),transparent)}
+main{padding-block:clamp(26px,6vh,68px)}small{color:var(--dim);font:600 11px var(--mono);text-transform:uppercase;letter-spacing:1.4px}
+h1{font-size:clamp(29px,5vw,40px);line-height:1.16;letter-spacing:-1.6px;margin:6px 0 12px}h2{font-size:19px;letter-spacing:-.5px;margin:0}
+a{color:var(--text);text-decoration:none;font-weight:600}a:hover{text-decoration:underline}
+p{margin:5px 0 0;color:var(--text2)}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:24px 0 18px}
+article{border:1px solid var(--line);border-radius:18px;background:var(--pane);padding:22px;box-shadow:var(--shadow)}
+article p,footer p{font-size:14px}footer p{max-width:480px}
+label{display:block;font-size:14px;font-weight:550;margin-top:18px}input{display:block;width:100%;min-width:0;font-family:inherit;font-size:16px;margin:6px 0 0;padding:12px;border-radius:11px;color:var(--text);background:var(--bg);border:1px solid var(--edge)}
+:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+button{background:var(--text);color:var(--bg);border:0;border-radius:12px;min-height:46px;padding:0 22px;font:inherit;font-weight:650;cursor:pointer}button:disabled{opacity:.55}
+output{display:block;color:var(--amber);margin-top:14px}output:empty{display:none}
+#notice{color:var(--amber);font-weight:600;margin-top:14px}#done{margin-top:20px}#done a{color:var(--sky)}
+@media(max-width:660px){nav,main{padding-inline:16px}nav{min-height:60px;font-size:14px}.pair{grid-template-columns:1fr;gap:12px;margin-top:16px}article{padding:16px}label{margin-top:12px}footer{display:grid}button{width:100%}.brand{font-size:16px;gap:7px}}
+</style></head><body>
+<header><nav><div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>RangePair</div><a href="/">← Open dashboard</a></nav></header>
+<main><small>Rover dashboard / Security</small><h1>Dashboard &amp; hotspot</h1>
+<p id="guide">Choose two different passwords, each 8–63 printable ASCII characters.</p>
+<p id="notice" hidden>Default passwords are public. Change both before using this pair outside a trusted area.</p>
 <form id="change" method="post" action="/access">
-<fieldset><legend>Dashboard · admin</legend>
-<label>New web password<input type="password" autocomplete="new-password" minlength="8" maxlength="63" id="web"></label>
-<label>Confirm web password<input type="password" autocomplete="new-password" maxlength="63" id="web2"></label></fieldset>
-<fieldset><legend>Wi-Fi · both hotspots</legend>
+<div class="pair">
+<article><h2>Dashboard</h2><p>Sign in to the rover as <strong>admin</strong>.</p>
+<label>New dashboard password<input type="password" autocomplete="new-password" minlength="8" maxlength="63" id="web"></label>
+<label>Confirm dashboard password<input type="password" autocomplete="new-password" maxlength="63" id="web2"></label></article>
+<article><h2>Wi-Fi hotspots</h2><p>Used by the rover and base hotspots.</p>
 <label>New hotspot password<input type="password" autocomplete="new-password" minlength="8" maxlength="63" id="wifi"></label>
-<label>Confirm hotspot password<input type="password" autocomplete="new-password" maxlength="63" id="wifi2"></label></fieldset>
-<p>The rover shares changes with the base when the encrypted link is available. Changing Wi-Fi disconnects hotspot clients. Rejoin with the new password.</p>
-<button>Save passwords</button></form>
-<output role="status"></output><a href="/">Open dashboard →</a></main>
+<label>Confirm hotspot password<input type="password" autocomplete="new-password" maxlength="63" id="wifi2"></label></article>
+</div>
+<footer><p>Changing the hotspot password disconnects Wi-Fi clients. USB Ethernet stays available. Your home Wi-Fi password stays the same.</p><button>Save passwords</button></footer>
+</form><output role="status"></output><article id="done" hidden><h2>Passwords saved</h2><p id="next"></p><p><a href="/">Open dashboard →</a></p></article></main>
 <script>
+let first=false;
+fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(s=>{
+ first=!!s.factoryAccess;
+ document.getElementById('notice').hidden=!first;
+ if(!first)document.getElementById('guide').textContent='Leave a section blank to keep its password. Use 8–63 printable ASCII characters.';
+}).catch(()=>{});
 const form=document.querySelector('form'),notice=document.querySelector('output'),save=document.querySelector('button');
 form.onsubmit=async event=>{
  event.preventDefault();
  const val=k=>document.getElementById(k).value,a=val('web'),b=val('wifi');
  if(a!==val('web2')||b!==val('wifi2'))return notice.textContent='The confirmation does not match.';
+ if(first&&(!a||!b))return notice.textContent='Change both default passwords on first use.';
  if(!a&&!b)return notice.textContent='Enter a new password.';
  if(a===b)return notice.textContent='Choose different passwords.';
  if([a,b].some(v=>v&&(!/^[ -~]{8,63}$/.test(v)||['RangePair-Admin','RangePair-Setup'].includes(v))))return notice.textContent='Choose a new password with 8–63 printable ASCII characters.';
@@ -36,8 +60,9 @@ form.onsubmit=async event=>{
   const r=await fetch('/access',{method:'POST',headers:{'X-RangePair':'1'},body:a+'\n'+b,redirect:'error'});
   if(!r.ok){notice.textContent=await r.text();return}
   form.reset();form.hidden=true;
-  notice.textContent='Saved. '+(b?'Reconnect to the hotspot. ':'')+(a?'Sign in as admin with the new password.':'');
+  notice.textContent='';document.getElementById('notice').hidden=true;document.getElementById('done').hidden=false;
+ document.getElementById('next').textContent=(b?'If connected by Wi-Fi, rejoin with the new password. ':'')+(a?'Sign in as admin with the new password.':'');
  }catch{notice.textContent='Connection lost. Check the hotspot and sign in again.'}
  finally{save.disabled=false}
 };
-</script></html>
+</script></body></html>

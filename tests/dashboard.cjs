@@ -19,15 +19,19 @@ for (const file of fs.readdirSync('clients/android/assets').filter(n=>n.endsWith
 // Exercise the real diagram against only the elements present in the template.
 const nodes = new Map([...page.matchAll(/id="(r\w+)"/g)].map(([,id])=>{
   const title = {}
-  return [id,{dataset:{},title,querySelector:()=>title}]
+  return [id,{dataset:{},title,querySelector:()=>title,setAttribute(k,v){this[k]=v}}]
 }))
 const document = {getElementById(id){assert(nodes.has(id),id);return nodes.get(id)}}
 const source = page.slice(page.indexOf('const get=id=>'),page.indexOf('const utf8='))
-const diagram = vm.runInNewContext(source+'\ndiagram',{document})
+const diagram = vm.runInNewContext(source+'\ndiagram',{document,window:{},pending:null})
 const snapshot = {paired:1,enc:1,mode:'lr250',baseNative:1,baseUsb:2,roverUsb:1,baseRx:4,roverTx:5,baud:9600}
 diagram(snapshot)
-assert.equal(nodes.get('rBaseSerial').textContent,'USB serial · CDC')
-assert.equal(nodes.get('rRoverSerial').textContent,'Serial · 115200')
+assert.equal(nodes.get('rBaseSerial').textContent,'Console & flashing · 115200')
+assert.equal(nodes.get('rRoverSerial').textContent,'Console & flashing · 115200')
+assert.equal(nodes.get('rBaseHost').textContent,'USB active')
+assert.equal(nodes.get('rBaseMode').textContent,'USB serial + Ethernet')
+assert.equal(nodes.get('rRoverActivity').textContent,'No recent input')
+assert.equal(nodes.get('rBaseUsbSettings')['aria-label'],'Base pins and USB settings')
 assert.equal(nodes.get('rBasePin').textContent,'UART · RX4')
 assert.equal(nodes.get('rRoverPin').textContent,'UART · TX5')
 assert.equal(nodes.get('rBaseNet').title.textContent,'USB Ethernet · Base')

@@ -30,6 +30,8 @@ struct View {
     uint32_t boot,n,time,age,confirmed,missed,timeout,uptime,heap,lastTest,bytes,sent,rx,elapsed;
     int down,up,us,interval,m,p,cap,clients,testMode,ch,lamp;
     bool saved,busy,waiting,secure,testSecure,local,ap;
+    int wanState;
+    bool sharing;
     LinkInfo base;
     uint32_t confirmSeq,baseBoot;
     char note[84];
@@ -56,6 +58,7 @@ void refreshView() {
     if (millis()-lastWeb<100) return;
     lastWeb=millis();
     View v{};
+    networkView(v.wanState,v.sharing);
     v.base=baseInfo;v.confirmSeq=confirmedSeq;v.baseBoot=lastId;
     v.local=localLamp;v.ap=hotspot;v.ch=CHANNEL;v.lamp=brightness;v.boot=bootId;v.n=lastSeq;v.time=millis();
     v.age=lastOk?millis()-lastOk:UINT32_MAX;
@@ -104,13 +107,13 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":619,\"board\":\"" RP_TARGET "\",\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":621,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
       "\"testmode\":%d,\"test\":%lu,\"bytes\":%lu,\"sent\":%lu,\"rx\":%lu,\"elapsed\":%lu,"
       "\"logging\":%d,\"count\":%lu,\"mark\":%u,\"note\":\"%s\",\"history\":[",
-      phaseCode(),int(pendingBoot()),otaProgress(),int(tunnelActive),ipTx.load(),ipRx.load(),ipDrops.load(),ledPin,v.local,v.ap,int(usbLan),v.ch,v.lamp,v.secure,v.testSecure,v.boot,v.n,v.time,v.age,v.confirmed,v.missed,v.down,v.up,v.us,v.interval,v.m,v.p,
+      v.wanState,int(v.sharing),phaseCode(),int(pendingBoot()),otaProgress(),int(tunnelActive),ipTx.load(),ipRx.load(),ipDrops.load(),ledPin,v.local,int(management::initial),v.ap,int(usbLan),v.ch,v.lamp,v.secure,v.testSecure,v.boot,v.n,v.time,v.age,v.confirmed,v.missed,v.down,v.up,v.us,v.interval,v.m,v.p,
       v.base.revision,v.baseBoot,v.confirmSeq,v.base.request,v.base.saved,v.base.correcting,
       v.cap,v.clients,v.saved,v.busy,v.waiting,v.heap,v.testMode,v.lastTest,v.bytes,v.sent,v.rx,v.elapsed,
       logging,count,mark,v.note);
@@ -240,13 +243,24 @@ bool openPoint=false;
 void finishPoint(){
     if(openPoint){addPoint(point);openPoint=false;}
 }
+// Apply credentials without tearing down the IP tunnel or HTTPS server.
+bool rekeyHotspot(){
+    wifi_config_t conf{};
+    if(esp_wifi_get_config(WIFI_IF_AP,&conf)!=ESP_OK)return false;
+    memset(conf.ap.password,0,sizeof(conf.ap.password));
+    strlcpy(reinterpret_cast<char*>(conf.ap.password),accessConfig.wifi,sizeof(conf.ap.password));
+    if(esp_wifi_set_config(WIFI_IF_AP,&conf)!=ESP_OK)return false;
+    esp_wifi_deauth_sta(0);
+    return true;
+}
 void roverService(){
     if(accessPending&&due(accessAt)){
         bool restart=hotspot&&strcmp(accessConfig.wifi,nextAccess.wifi);
         accessConfig=nextAccess;
         accessPending=false;
-        if(restart){
-            if(!setHotspot(false,false)||!setHotspot(true,false))logLineUSB("ERROR restart Wi-Fi to apply password");
+        if(restart&&!rekeyHotspot()){
+            logLineUSB("ERROR restart Wi-Fi to apply password");
+            if(!setHotspot(false,false)||!setHotspot(true,false))message("Restart rover to apply hotspot password.");
         }
     }
     if(openPoint&&millis()-point.stamp>450)finishPoint();

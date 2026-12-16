@@ -41,7 +41,10 @@ static QueueHandle_t frames=nullptr;
 static std::atomic<bool> pending{false};
 static char host[13];
 static uint8_t device[6];
-bool mounted(){return frames && tud_mounted();}
+// With power on the UART connector, unplugging OTG can leave the last
+// USB configuration mounted. Suspend clears readiness without a bus reset.
+bool hostDetected(){return tud_ready();}
+bool mounted(){return frames && hostDetected();}
 
 uint16_t descriptor(uint8_t* out,uint8_t* itf){
     ncmInterface=*itf;
@@ -73,7 +76,24 @@ void pump(void*){
         tud_network_xmit(frame.bytes,frame.len);
     pending=false;
 }
-void tick(){
+// USB hosts retain a local-only DHCP lease across tunnel changes. A
+// delayed soft detach gives the browser time to receive the command reply.
+// Do not interrupt an open CDC console or a GNSS serial session.
+static std::atomic<uint32_t> resolver{0};
+static uint32_t refreshAt=0;
+static bool detached=false;
+void setResolver(uint32_t value){
+    if(!frames||baseSide||resolver.exchange(value)==value)return;
+    if(!detached)refreshAt=mounted()?(millis()+1800u)|1u:0;
+}
+void tick(bool bridge){
+    if(refreshAt&&int32_t(millis()-refreshAt)>=0){
+        refreshAt=0;
+        if(detached){tud_connect();detached=false;}
+        else if(mounted()&&!terminal()&&!bridge){
+            tud_disconnect();detached=true;refreshAt=(millis()+600u)|1u;
+        }
+    }
     if(!frames||pending||!uxQueueMessagesWaiting(frames))return;
     if(!mounted()){xQueueReset(frames);return;}
     pending=true;
@@ -123,11 +143,10 @@ bool begin(bool base,const uint8_t* sta){
 }
 // Only adjust the USB DHCP server's own replies before lwIP computes
 // checksums. Never take the host default route on a local-only link.
-namespace {bool usbSharesInternet();}
 extern "C" err_t __real_udp_sendto(udp_pcb*,pbuf*,const ip_addr_t*,uint16_t);
 extern "C" err_t __wrap_udp_sendto(udp_pcb* pcb,pbuf* p,const ip_addr_t* dest,uint16_t port){
-    if(port==68&&pcb&&pcb->local_port==67&&UsbLan::leases&&p&&!usbSharesInternet()){
-        if(p->len!=p->tot_len||!usb_routes::localOnly(static_cast<uint8_t*>(p->payload),p->len,UsbLan::baseSide))
+    if(port==68&&pcb&&pcb->local_port==67&&UsbLan::leases&&p){
+        if(p->len!=p->tot_len||!usb_routes::configure(static_cast<uint8_t*>(p->payload),p->len,UsbLan::baseSide,UsbLan::resolver.load()))
             return ERR_VAL;
     }
     return __real_udp_sendto(pcb,p,dest,port);
@@ -162,8 +181,10 @@ extern "C" bool tud_network_recv_cb(const uint8_t* src,uint16_t size){
 }
 #else
 namespace UsbLan {
+inline bool hostDetected(){return false;}
 inline bool mounted(){return false;}
 inline bool begin(bool,const uint8_t*){return false;}
-inline void tick(){}
+inline void tick(bool){}
+inline void setResolver(uint32_t){}
 }
 #endif

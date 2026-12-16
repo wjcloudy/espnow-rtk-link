@@ -63,7 +63,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <p>If the link fails four times, the previous settings return. Transmit power also affects the hotspot.</p>
 </article></section>
 <article><div class="row"><h2>PWM brightness</h2><strong class="mint" id="lampNow">—</strong></div>
-<p>Single LED only. For RGB brightness and modes, open Status LEDs.</p>
+<p>Single LED only. RGB brightness is set separately.</p>
 <div class="form"><label>Brightness (%)<input type="number" step="0.1" min="0" max="100" inputmode="decimal" id="lamp" value="5"></label>
 <button id="lampSave" class="primary" style="align-self:end" disabled>Save on both</button></div>
 <button id="lampLocal" class="primary wide" hidden>Save rover only</button><p id="lampHelp">0 switches off both LEDs. Try 1% at night. Saved across restarts.</p></article>
@@ -72,9 +72,11 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <button id="switchEnc" class="wide" disabled>Change encryption</button>
 <p id="encNote" role="status"></p></article>
 <article><div class="row"><h2>IP tunnel</h2><strong class="sky" id="airMode">—</strong></div>
+<p>Turn on to reach devices across ESP-NOW or share the base’s home Wi-Fi with the rover. RTCM corrections have priority.</p>
+<p>Leave off for local dashboard access, corrections alone or range walks. Stopping disconnects remote users.</p>
 <p id="airInfo">Requires v6 on both boards. Use encrypted mode.</p>
 <button class="wide" id="airSwitch" disabled>Start tunnel</button>
-<p>Connect the remote laptop to RangePair-Base with the rover Wi-Fi password. The rover uses 192.168.4.x and the base uses 192.168.5.x. The master offers TCP and UDP echo on 192.168.5.1 port 5090.</p>
+<p>From the base USB Ethernet port or RangePair-Base hotspot, open the rover dashboard at 192.168.4.1 through the tunnel. The base at 192.168.5.1 offers TCP and UDP echo on port 5090. Its home Wi-Fi address is separate.</p>
 <p id="airCounts"></p></article>
 <article><h2>2.4 GHz channel</h2>
 <p id="channelInfo">Waiting for rover</p>
@@ -89,7 +91,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <article><h2>RTK corrections</h2><a style="color:#61e5c5" href="/rtk">Open RTCM dashboard &rarr;</a></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.19 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.21 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250'];
@@ -107,7 +109,7 @@ function plot(){
  c.fillRect(x(i)-1.5,y(a[k])-1.5,3,3)});c.stroke()});
 }
 function update(s){
- window.showOta?.(s);
+ window.showOta?.(s);window.showSecurity?.(s);
  if(!last||last.ch!==s.ch)$('newch').value=s.ch;
  text('channel',s.ch);text('channelInfo','Current channel '+s.ch+' · ESP-NOW and Wi-Fi');
  $('move').disabled=!!(s.busy||s.pending||s.logging||s.age>5000);
@@ -156,7 +158,7 @@ function update(s){
  const upgrading=[1,2,3,4,5,8].includes(s.ota);
  text('airMode',s.tunnel?'On':'Off');text('airSwitch',s.tunnel?'Stop tunnel':'Start tunnel');
  text('airCounts',s.fw===6?'IP packets · '+s.iptx+' sent / '+s.iprx+' received / '+s.ipdrop+' dropped':'');
- text('airInfo',s.fw!==6?'Update both boards to v6.':!s.enc?'Enable ESP-NOW encryption first.':s.tunnel?'IPv4 routing enabled. Stop it before a radio change or update.':s.note&&s.note.toLowerCase().includes('tunnel')?s.note:'Transport for TCP, UDP and ping between the two local networks.');
+ text('airInfo',s.fw!==6?'Update both boards to v6.':!s.enc?'Enable ESP-NOW encryption first.':s.tunnel?(s.wShare?'Base Wi-Fi shared · Check internet access on your device.':'Local networks linked · Connect the base to Wi-Fi for internet.'):s.note&&s.note.toLowerCase().includes('tunnel')?s.note:'Transport for TCP, UDP and ping between the two local networks.');
  $('airSwitch').disabled=s.fw!==6||upgrading||s.busy||s.pending||s.logging||!s.enc||(!live&&!s.tunnel);
  if(upgrading||s.tunnel)for(const id of ['move','apply','run','switchEnc','off','saveoff','saveon'])$(id).disabled=true;
  if(upgrading||s.tunnel&&!s.logging)$('record').disabled=$('mark').disabled=true;
@@ -202,7 +204,7 @@ function off(save){if(confirm('This will disconnect your phone. Hold BOOT for 2 
 $('off').onclick=()=>off(0);$('saveoff').onclick=()=>off(1);
 $('airSwitch').onclick=()=>{
  if(!online||!last)return;
- if(last.tunnel||confirm('Enable encrypted IP routing between the two local networks? Devices on each network can reach the other.'))cmd(13,last.tunnel?0:1)
+ if(last.tunnel||confirm('Connect both networks? USB Ethernet may reconnect and take over internet traffic when the base has Wi-Fi.'))cmd(13,last.tunnel?0:1)
 };
 $('lampLocal').onclick=()=>saveLamp(12);
 $('lampSave').onclick=()=>saveLamp(11);

@@ -49,6 +49,17 @@ h1{font-size:26px;margin:24px 0 15px}
 #rtkPanel .wiring{display:grid;grid-template-columns:minmax(0,1fr);--signal:#10a482;--route:#3289df}
 #rtkPanel .wiring[hidden],#rtkPanel #rOffline[hidden]{display:none}
 #rtkPanel .board{border-radius:13px;border:1px solid var(--edge);background:var(--port);padding:12px}
+#rtkPanel .connectors{margin-top:12px;border-top:1px solid var(--edge);padding-top:12px;display:grid;gap:12px}
+#rtkPanel .socket{display:grid;grid-template-columns:24px 1fr;align-items:center;gap:2px 9px;overflow-wrap:anywhere}
+#rtkPanel .socket[hidden]{display:none}
+#rtkPanel .socket i{width:23px;height:11px;border:1.6px solid currentColor;display:grid;place-items:center;border-radius:6px;color:var(--rsub)}
+#rtkPanel .socket i:after{content:"";background:currentColor;width:13px;height:2px;border-radius:2px}
+#rtkPanel .socket b,#rtkPanel .socket span{display:block;font-size:13px}
+#rtkPanel .socket span,#rtkPanel .socket small{color:var(--rsub);font-size:12px}
+#rtkPanel .socket small{grid-column:2;display:flex;align-items:center;gap:6px}
+#rtkPanel .socket small:before{content:"";height:6px;width:6px;border-radius:50%;background:currentColor}
+#rtkPanel .socket[data-on="1"] :is(i,small){color:var(--signal)}
+#rtkPanel .connectors button{margin:0;width:100%;font-size:13px;min-height:38px;padding:7px 12px}
 #rtkPanel .boardHead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 #rtkPanel .boardHead b{font-size:17px;letter-spacing:-.3px}
 #rtkPanel .boardHead svg{height:21px;width:21px;fill:none;stroke:currentColor;stroke-width:1.6}
@@ -137,8 +148,13 @@ h1{font-size:26px;margin:24px 0 15px}
 <output id="rLedResult" role="status"></output><p id="rLightHint"></p>
 <details><summary>Wiring and GPS data</summary><p>For a WS2812-compatible pixel, try GPIO 48 on the N16R8 or GPIO 38 on some revisions. Check the wiring first. Use GRB initially. Try RGB if red and green are swapped. Save, then test for red, green and blue in order. A zero brightness stays dark.</p>
 <p>GPS fix and satellites used need NMEA GGA from the receiver TX to this board’s RX. Enable the serial link and match the baud rate. RTCM counts come from one constellation per MSM message. Both satellite readings clear after 5 seconds.</p></details>
-<div class="gpgrid"><button data-link="light">PWM brightness</button><button data-link="pins">Pins &amp; USB</button></div>
-</div></div>
+<button data-link="pins">Pins &amp; USB</button>
+</div>
+<div id="rBrightness"><h2>Single LED · PWM brightness</h2>
+<p>Separate from the RGB pixel. Both boards keep this setting after restart. Use 0 to switch off.</p>
+<label>Brightness (%)<input id="rPowerLed" type="number" inputmode="decimal" step="0.1" min="0" max="100" required></label>
+<div class="gpgrid"><button class="primary" id="rBoth" disabled>Save on both</button><button id="rLocal" disabled>Save rover only</button></div>
+<output id="rPowerResult" role="status"></output></div></div>
 <div id="rPins" hidden>
 <label>Board preset<select id="rPreset" disabled><option value="">Custom pins</option></select></label>
 <p id="rWiringNote"></p>
@@ -150,9 +166,9 @@ h1{font-size:26px;margin:24px 0 15px}
 <div id="rNative" hidden style="border-top:1px solid var(--line);padding-top:18px;margin-top:20px">
 <h2>Native USB · ESP32-S3</h2>
 <p id="rUsbState"></p>
-<p>USB serial stays available on the native connector. Ethernet replaces this board’s local Wi-Fi hotspot. Use the other connector marked UART for flashing.</p>
+<p>USB / OTG carries serial and optional Ethernet together. Ethernet replaces this board’s hotspot. UART / USB is the independent serial and flashing port.</p>
 <button id="rChangeUsb" disabled>Change USB mode</button>
-<p>Stop the tunnel, tests and walks first. The selected board will restart. To return to Wi-Fi over a serial console, enter <code>lan wifi</code>.</p>
+<p>Stop the tunnel, tests and walks first. If connected through the tunnel, switch to the rover hotspot or a local serial console first. The selected board will restart. To return to Wi-Fi over a serial console, enter <code>lan wifi</code>.</p>
 </div>
 </div><output id="rResult" role="status"></output></article>
 <div id="rNormal">
@@ -178,7 +194,7 @@ h1{font-size:26px;margin:24px 0 15px}
 </details></article>
 <article class="dash-box compact">
 <h2>IP tunnel</h2>
-<p>Reach the rover from the base while RTCM continues. For internet, connect the base to Wi-Fi first.</p>
+<p>Enable to open the rover dashboard from the base or share the base’s home Wi-Fi with rover devices. Leave off for RTCM alone, local setup and range walks. Stopping disconnects remote clients.</p>
 <button id="rToggle" disabled>Start IP tunnel</button><output id="rTunnelNote" role="status"></output>
 <div class="linkActions"><button id="rManage" data-link="wifi">Base Wi-Fi</button><button id="rChecks" data-link="tunnel">IP tests</button></div>
 <details class="advanced"><summary>IP bandwidth limit</summary>
@@ -196,8 +212,12 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="board" id="rBase">
 <div class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Base</b><span id="rBaseSignal"></span></div>
 <div class="ports"><div><div class="portName"><span id="rBasePin">RTCM in</span></div><em id="rInput"></em><span id="rInputBytes"></span>
-<div class="portName" id="rBaseSerial">Serial · 115200</div><em>Control console</em></div>
+</div>
 <div id="rBaseNet"><div class="portName">Wi-Fi · Base</div><em>192.168.5.1</em><span id="rBaseCount"></span><div class="portName">TCP / UDP</div><em id="rBaseEcho"></em></div></div>
+<div class="connectors">
+<div class="socket" id="rBaseOtg" hidden><i></i><div><b>USB / OTG</b><span id="rBaseMode"></span></div><small id="rBaseHost"></small></div>
+<div class="socket" id="rBaseBridge"><i></i><div><b>UART / USB</b><span id="rBaseSerial"></span></div><small id="rBaseActivity"></small></div>
+<button type="button" id="rBaseUsbSettings">Pins &amp; USB ↗</button></div>
 <div class="uplinkPort" id="rWanPort"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8Q12 -1 22 8M5 12Q12 5 19 12M8 16Q12 12 16 16M12 20h.1"/></svg><div><b id="rWanTitle">Wi-Fi uplink</b><span id="rWanPath">Checking base…</span></div></div></div>
 <div class="wires">
 <div class="wire" id="rAir"><i class="rev"></i><div><b>ESP-NOW</b><span id="rAirText"></span></div><i></i></div>
@@ -207,10 +227,14 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="board" id="rRover">
 <div class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Rover</b><span id="rRoverSignal"></span></div>
 <div class="ports"><div><div class="portName"><span id="rRoverPin">RTCM out</span></div><em id="rOutput"></em><span id="rOutputBytes"></span>
-<div class="portName" id="rRoverSerial">Serial · 115200</div><em id="rUsb"></em></div>
-<div id="rRoverNet"><div class="portName">Wi-Fi · Rover</div><em>192.168.4.1</em><span id="rRoverCount"></span>
-<div class="portName">Network ports</div><em id="rRoverEcho"></em><span>443 · HTTPS dashboard</span><span id="rRtcmClient"></span></div></div></div>
 </div>
+<div id="rRoverNet"><div class="portName">Wi-Fi · Rover</div><em>192.168.4.1</em><span id="rRoverCount"></span>
+<div class="portName">Network ports</div><em id="rRoverEcho"></em><span>443 · HTTPS dashboard</span><span id="rRtcmClient"></span></div></div><div class="connectors">
+<div class="socket" id="rRoverOtg" hidden><i></i><div><b>USB / OTG</b><span id="rRoverMode"></span></div><small id="rRoverHost"></small></div>
+<div class="socket" id="rRoverBridge"><i></i><div><b>UART / USB</b><span id="rRoverSerial"></span></div><small id="rRoverActivity"></small></div>
+<button type="button" id="rRoverUsbSettings">Pins &amp; USB ↗</button></div></div>
+</div>
+<p class="connectorNote">USB / OTG shows an active host. Sleep and unplugging can look the same. UART shows input in the last 10 seconds and cannot detect an idle cable.</p>
 <p id="rSummary"></p></article>
 <div id="rCounters" hidden>
 <div class="rnums">
@@ -278,6 +302,7 @@ function rows(id,items){
 }
 let prev,tunnelWant=null,tunnelUntil=0;
 function diagram(s){
+ window.showSecurity?.(s);
  const on=(id,state,flow=false)=>{get(id).dataset.on=state?'1':'0';get(id).dataset.flow=state&&flow?'1':'0'};
  const joined=!!s.paired,ip=joined&&s.baseIP&&s.roverIP,
    fresh=s.sync&&s.baud&&s.age>=0&&s.age<=3000,sim=s.sim>0;
@@ -292,7 +317,7 @@ function diagram(s){
  const rx=s.roverRx||16,tx=s.roverTx||17;
  set('BasePin',joined?'UART · RX'+(s.baseRx||16):'RTCM in');
  set('RoverPin','UART · TX'+tx);
- set('Usb',s.io===2?'GPS ↔ RX'+rx+'/TX'+tx:'Control console');
+
  on('Air',joined);set('AirText',!s.enc?'Encryption off':joined?s.mode.toUpperCase()+' · CH '+s.ch:'Offline');
  on('Stream',joined&&(fresh||sim),prev&&(prev.output!==s.output||prev.testOut!==s.testOut));
  set('StreamText',!joined?'Unavailable':sim?'Test · '+s.testOut+' received':!s.baud?'Off':fresh?s.outBps+' B/s':s.age<0?'Waiting':'Stale');
@@ -301,7 +326,16 @@ function diagram(s){
  function ap(role,known,active,n,tunnel){
   const usb=role==='Base'?s.baseUsb:s.roverUsb;
   const native=role==='Base'?s.baseNative:s.roverNative;
-  set(role+'Serial',native?'USB serial · CDC':'Serial · 115200');
+  const k=role.toLowerCase(),bridge=!!s[k+'Uart'],host=!!s[k+'Host']||usb===2;
+  const inject=role==='Rover'&&s.io===2;
+  get(role+'Otg').hidden=!native;
+  on(role+'Otg',known&&host);on(role+'Bridge',known&&bridge);
+  set(role+'Mode',(inject?'GPS serial':'USB serial')+(usb?' + Ethernet':' only'));
+  set(role+'Host',!known?'Unknown':host?'USB active':'Idle or disconnected');
+  set(role+'Serial',inject&&!native?'GPS serial':'Console & flashing · 115200');
+  set(role+'Activity',!known?'Unknown':bridge?'Input in last 10 s':'No recent input');
+  get(role+'UsbSettings').disabled=!known||!!pending;
+  get(role+'UsbSettings').setAttribute('aria-label',role+' pins and USB settings');
   document.getElementById('r'+role+'Net').querySelector('.portName').textContent=
    (known?(usb?'USB Ethernet':'Wi-Fi'):'LAN')+' · '+role;
   on(role+'Net',known&&(usb?usb===2:active));
@@ -443,7 +477,38 @@ get('Move').onclick=async()=>{
   set('WanNote','Waiting for channel confirmation. Reconnect to the rover if needed.');
  }catch(e){set('WanNote','Channel request failed.')}
 };
+let appliedPower='',expectedPower=null;
+function pwm(s){
+ if(app)return;
+ const input=get('PowerLed'),key=s?.lamp+'/'+s?.localLamp;
+ const valid=s?.lamp!=null&&!s.setup;
+ if(valid&&key!==appliedPower){
+  if(document.activeElement!==input)input.value=s.lamp/10;
+  appliedPower=key;
+ }
+ if(expectedPower&&valid){
+  if(expectedPower.key===key){expectedPower=null;set('PowerResult','Saved · '+s.lamp/10+'%')}
+  else if(Date.now()>expectedPower.until){expectedPower=null;set('PowerResult','Save unconfirmed. Check the link and try again.')}
+ }
+ get('Both').disabled=!valid||!s.paired||!!expectedPower;
+ get('Local').disabled=!valid||!!expectedPower;
+}
+function bindPower(id,op){
+ get(id).onclick=async()=>{
+  const input=get('PowerLed');
+  if(!input.reportValidity())return;
+  const value=Math.round(input.value*10);
+  expectedPower={key:value+'/'+Number(op===12),until:Date.now()+9000};
+  set('PowerResult','Waiting for confirmation…');
+  get('Both').disabled=get('Local').disabled=true;
+  try{
+   if(!(await fetch('/cmd',{method:'POST',headers:{'X-RangePair':'1'},body:[op,value,0,0,0].join(' ')})).ok)throw Error();
+  }catch(e){expectedPower=null;set('PowerResult','Save failed. Check the rover.')}
+ };
+}
+bindPower('Both',11);bindPower('Local',12);
 function render(s){
+ pwm(s);
  if(!s||!('uartFrames' in s))throw Error('Install v6.5 on the rover');
  latest=s;receivedAt=performance.now();diagram(s);refreshWan(s);updateGps();
  if(s.setup){
@@ -505,7 +570,7 @@ get('Limit').oninput=()=>{limitDirty=true;set('LimitNote','')};
 get('Baud').onchange=get('Rb').onchange=()=>{get('Rb').disabled=!+get('Baud').value;dirty=true;set('Saved','')};
 get('Io').onchange=()=>{dirtyOut=true;set('Applied','')};
 get('Toggle').onclick=async()=>{
- if(!latest||(!latest.tunnel&&!confirm('Connect both local networks over the encrypted IP tunnel?')))return;
+ if(!latest||(!latest.tunnel&&!confirm('Connect both networks? USB Ethernet may reconnect and take over internet traffic when the base has Wi-Fi.')))return;
  tunnelWant=latest.tunnel?0:1;tunnelUntil=Date.now()+15000;get('Toggle').disabled=true;set('TunnelNote','Waiting for radios…');
  const body='13 '+tunnelWant+' 0 0 0';
  try{
@@ -627,7 +692,8 @@ function updateGps(){
  const live=!!(g?.[0]&&s.enc&&(s.paired||side===1)&&!s.setup);
  const native=side?s?.roverNative:s?.baseNative, wired=side?s?.roverUsb:s?.baseUsb;
  get('Native').hidden=!native;
- set('UsbState',sideName()+' · '+(wired?'Serial + Ethernet':'Serial + Wi-Fi'));
+ set('UsbState',sideName()+' · '+(wired?'Serial + Ethernet':'Serial + Wi-Fi')+' · '+
+  ((side?s?.roverHost:s?.baseHost)||wired===2?'USB active':'Idle or disconnected'));
  set('ChangeUsb',wired?'Switch to Wi-Fi and restart':'Enable USB Ethernet and restart');
  get('ChangeUsb').disabled=!native||!live||!!pending||!!s?.tunnel||s?.io===2;
  const speed=side?s?.roverBaud:s?.baud;
@@ -686,6 +752,10 @@ async function submitGps(pins){
  set('Result','Waiting for '+sideName().toLowerCase()+'…');updateGps();
  try{await request(['gp',i,g[0],baud,op,...values].join(' '))}catch(e){pending=null;set('Result','Request failed. Check connection and settings.')}
 }
+for(const [i,role] of ['Base','Rover'].entries())get(role+'UsbSettings').onclick=()=>{
+ if(pending)return;
+ get('Side').value=String(i);get('Side').onchange();jump('pins');
+};
 get('ChangeUsb').onclick=async()=>{
  const i=selected(),g=latest?.['gps'+i],wired=i?latest?.roverUsb:latest?.baseUsb;
  if(!g?.[0]||pending||get('ChangeUsb').disabled)return;
@@ -717,16 +787,16 @@ window.openReceiver=key=>{
 };
 function jump(key){
  if(app)window.Pages.go(key);
- else if(key==='tunnel'||key==='light')location.href='/#'+key;
+ else if(key==='tunnel')location.href='/#'+key;
  else location.hash=key;
 }
-if(!app)get('Checks').textContent='Tunnel details';
+if(!app)get('Checks').textContent='IP tunnel';
 for(const b of panel.querySelectorAll('[data-link],[data-view]'))b.onclick=()=>jump(b.dataset.view||b.dataset.link);
 buildChoices();window.openReceiver('rtk');
 
 let receivedAt=0;
 function stale(reason){
- get('Diagram').hidden=true;get('Offline').hidden=false;latest=prev=null;refreshWan(null);updateGps();
+ pwm(null);get('Diagram').hidden=true;get('Offline').hidden=false;latest=prev=null;refreshWan(null);updateGps();
  set('Network','Unknown');get('Network').dataset.state='idle';set('OutputMode','Unknown');set('Status',reason);get('Status').style.color='var(--rfg)';
  for(const id of ['Toggle','Save','SaveLimit','Apply','Finish'])get(id).disabled=true;
  ['Rate','Age','Radio','Type','Sats','Summary','Stats','IP'].forEach(id=>set(id,'—'));

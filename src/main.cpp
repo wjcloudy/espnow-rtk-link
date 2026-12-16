@@ -238,6 +238,7 @@ bool exchange(Header request,Kind reply,Event &out,unsigned ms=180) {
     }
     return false;
 }
+void networkView(int& state,bool& sharing);
 #include "field.h"
 bool trial=false,storeTrial=false;
 uint32_t trialRequest=0;
@@ -252,12 +253,14 @@ bool persistRadio(){
 uint8_t forwardMask=0;
 void portRules(bool enable);
 #include "air_network.h"
-#if RANGE_USB_NCM
-bool usbSharesInternet(){return !master&&shared&&tunnelActive;}
-#endif
 #include "probe.h"
+uint32_t uartSeenAt=0;
 #include "rtk.h"
 #include "uplink.h"
+void networkView(int& state,bool& sharing){
+    state=wan::fresh()?int(wan::info.state):-1;
+    sharing=state==wan::Online&&shared&&tunnelActive;
+}
 // The lwIP port map is global. Keep its lifetime inside the NAPT lifetime.
 // Rules can only be edited with the tunnel down.
 uint32_t mapIP=0,mapMask=0;
@@ -288,7 +291,7 @@ void portRules(bool enable){
 // Fresh signed WAN reports acknowledge the saved generation. Send a new
 // profile only across an encrypted link and bind it to the current nonce.
 void syncAccess(const Event& e){
-    if(!encrypted||updating()||directProbe||tunnelActive||setupAP)return;
+    if(!encrypted||updating()||directProbe||setupAP)return;
     const auto &h=e.h;
     if(!master&&h.kind==WAN_REPORT&&accessConfig.generation&&
        h.seq!=accessConfig.generation&&wan::fresh()&&h.id==lastId&&!wan::waitRemote){
@@ -300,7 +303,12 @@ void syncAccess(const Event& e){
         memcpy(&change,e.tag,sizeof(change));
         if(change.generation==h.seq&&validAccess(change)&&
            prefs.putBytes("access",&change,sizeof(change))==sizeof(change)){
+            bool rotate=apMaster&&strcmp(accessConfig.wifi,change.wifi);
             accessConfig=change;
+            if(rotate&&!rekeyHotspot()){
+                logLineUSB("ERROR base hotspot key change, stopping tunnel");
+                setTunnelRequest(false);
+            }
             wan::info.nonce=esp_random()|1;
             wan::sendAt=millis();
         }
@@ -322,7 +330,7 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=619 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=621 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -369,7 +377,11 @@ void receiveRover(const Event &e) {
     static unsigned size=0;
     const auto &h=e.h;
     if(h.kind>=FW_BEGIN&&h.kind<=FW_STATUS){incomingOTA(e);return;}
-    if(h.kind==IP_READY||h.kind==IP_WANT){tunnelControl(h);return;}
+    if(h.kind==IP_READY||h.kind==IP_WANT){
+        uint32_t dns=0;
+        if(e.length==sizeof(dns))memcpy(&dns,e.tag,sizeof(dns));
+        tunnelControl(h,dns);return;
+    }
     if(updating())return;
     if(tunnelActive&&(h.kind==CH_ARM||h.kind==START||h.kind==AP_SET))return;
     if(roverChannel(h)||sw.id)return;
@@ -828,6 +840,7 @@ void loop() {
     if(lanRestart&&due(lanRestart)&&!updating()&&!probing)ESP.restart();
     if(!usbBridge){
         static ConsoleInput uart;
+        if(Serial.available())uartSeenAt=millis();
         console(Serial,uart);
 #if RANGE_USB_NCM
         static ConsoleInput native;
