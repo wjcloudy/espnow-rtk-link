@@ -12,32 +12,70 @@ For a signal test, power both boards and open **Live signal** on the rover. A br
 
 You can test the radio link with just the two ESP32 boards before connecting GNSS receivers. The base sends regular pings and the rover replies.
 
-For a first walk, leave the base stationary and choose **Range walk → Start walk**. Use **Mark point** at landmarks. Select **Finish walk** and **Download walk CSV** before restarting or starting another walk. The rover keeps the most recent 1,024 samples in RAM. The optional external LEDs flash on successful pings. Set their brightness under **PWM brightness**.
+For a first walk, leave the base stationary and choose **Range walk → Start walk**. Use **Mark point** at landmarks. Select **Finish walk** and **Download walk CSV** before restarting or starting another walk. The rover keeps the most recent 1,024 samples in RAM. Set LED brightness under **Status LEDs**.
 
-For a raw radio test, stop walks and the tunnel, switch off RTCM, then set the duration and packet size in **Speed test**. Pings pause during a transfer. Compare delivered kilobits per second and packet loss at the same locations. Try **LR 250 kbps** for distance and a faster mode at short range.
+**When routing is on**, use the local board or the base dashboard on home Wi-Fi. On S3 N16R8 v6.36, starting a board walk or speed test asks permission to pause the IP tunnel for everyone. The base restores it after the test or when you finish the walk. Closing the page leaves the walk running. Return to the same board to finish. A page reached through the tunnel cannot pause its own connection. For an uninterrupted IP connection, use the phone's GPS walk instead.
+
+### Read more than one value on the RGB LED
+
+Open **Status LEDs**, select the board and choose a background and an optional flash. Set their brightness separately, then save on that board.
+
+| What you want to see | Background | Flash |
+| --- | --- | --- |
+| Range and connectivity | Signal + active services | Confirmed ping |
+| Position and satellites used | Fix + satellite count | Correction age on ping |
+| Radio and routed traffic | Signal strength | IP direction |
+
+Signal blends from red at −95 dBm through yellow at −75 to green at −55. Every four seconds, dark ticks on the signal colour show corrections (one), routing (two) or both (three). With satellite count, each tick represents up to five satellites used, capped at five ticks. IP flashes are blue for sending, cyan for receiving and white for both. A firmware update takes priority and flashes purple.
+
+For a raw radio test, finish walks, switch off RTCM, then set the duration and packet size in **Speed test**. Pings pause during a transfer. Compare delivered kilobits per second and packet loss at the same locations. Try **LR 250 kbps** for distance and a faster mode at short range.
 
 Finish any rover walk before enabling the tunnel. To measure raw ESP-NOW throughput, pause RTCM first. For routed throughput, start **IP tunnel**, then use **TCP echo** or **UDP echo** in Android **Link → IP tests** or Windows **Tunnel + OTA**. These five-second checks use 480-byte messages. [Check both networks](networking.md#configure-the-base-from-either-end) before interpreting the results.
 
+### Measure throughput below 0.1% loss
+
+On a pair of S3 N16R8 boards running v6.35 or later, open **Speed test** on either dashboard. Direct Wi-Fi uses adaptive pacing by default. The rover sends progress reports every four sequence numbers. The base slows down if reports show gaps, or if the network cannot queue a message. A stalled sender can send occasional probes to restart feedback. Missed payloads still count against the result. The pacing control only affects the raw speed test. The receiver task and larger buffer also serve normal Wi-Fi traffic.
+
+For an automated search, plug the base UART USB port into a computer and close other serial monitors. Select the link mode and radio setting first. Stop RTCM and walk logging. The tool pauses IP routing for each run and resumes an active tunnel afterwards, so use a direct USB connection. From the repository root, replace the port in these commands with your base port.
+
+```sh
+python -m pip install pyserial
+python tools/sustain.py COM5
+```
+
+The tool tests the selected rate. It requires one 20-second confirmation on ESP-NOW or two consecutive 20-second confirmations at the same setting on direct Wi-Fi. Each must miss fewer than one message per thousand attempted. If adaptive Wi-Fi misses the target, five-second probes search for a lower ceiling, then the longer tests run again with some headroom. The result reports the lowest confirmed speed. Repeat at different distances and with your normal background traffic. To verify a specific ceiling, use `python tools/sustain.py COM5 --ceiling 500 --seconds 30`. The ceiling is in payload kb/s. It applies to that test only.
+
+For individual tests, pause routing and send commands over USB serial at 115200 baud.
+
+| Command | What it measures |
+| --- | --- |
+| `test 20 230` | 20 seconds of 230-byte payloads with normal pacing for the current link |
+| `test 20 230 500` | Direct Wi-Fi with adaptive pacing and a 500 kb/s payload ceiling |
+| `test 4 230 max` | Unpaced Wi-Fi saturation, useful for reproducing queue pressure |
+| `linkstats` | Local Wi-Fi receive queue, rejected messages and socket counters on either board |
+
+On direct Wi-Fi, a receive task on core 0 drains the socket into a 256-datagram PSRAM queue. The application checks each packet before accepting it. **Failed sends** never reached the network queue. **Missing after queue** counts queued messages the rover did not record. It can include lower-level network drops. **Overflow** counts full application queues. **Auth**, **old sequences**, **invalid** and **socket errors** count other events observed during the run. These are diagnostic clues and should not be added to the missing count. `linkstats` counters accumulate since boot, with queue peak reset at link startup and on the rover at the start of a run.
+
 ### S3 bench results
 
-Two S3 N16R8 boards running v6.34 at close range, with encryption on, channel 6 and an 18 dBm power cap. The base remained on its Wi-Fi uplink. RTCM was off. All speeds are in kb/s.
+We tested two S3 N16R8 boards at close range with v6.35, encryption on, channel 6 and an 18 dBm power cap. The base stayed on its Wi-Fi uplink. RTCM was off. All speeds are in kb/s. The IP tunnel was paused for the payload tests and active for the echo tests.
 
-| Mode | Payload | Missing | TCP echo | UDP echo |
-| --- | ---: | ---: | ---: | ---: |
-| ESP-NOW 18M | 2,019.1 | 0.00% | 130.2 | 174.1 |
-| ESP-NOW 6M | 1,543.4 | 0.00% | 143.7 | 163.6 |
-| ESP-NOW 1M | 487.0 | 0.00% | 95.7 | 107.3 |
-| ESP-NOW LR500 | 221.9 | 0.00% | 59.6 | 66.4 |
-| ESP-NOW LR250 | 130.7 | 0.00% | 38.4 | 42.8 |
-| Wi-Fi auto | 1,018.0 | 9.38% | 106.3 | 112.8 |
-| Wi-Fi max 54M | 701.7 | 10.15% | 112.3 | 122.6 |
-| Wi-Fi max 11M | 805.8 | 21.13% | 74.1 | 123.8 |
+| Mode | Payload pacing | Confirmed payload | Highest loss | TCP echo | UDP echo |
+| --- | --- | ---: | ---: | ---: | ---: |
+| ESP-NOW 18M | MAC completion | 2,061.5 | 0.0000% | 148.5 | 168.5 |
+| ESP-NOW 6M | MAC completion | 1,489.6 | 0.0000% | 140.6 | 155.8 |
+| ESP-NOW 1M | MAC completion | 397.7 | 0.0000% | 62.0 | 93.6 |
+| ESP-NOW LR500 | MAC completion | 189.1 | 0.0000% | 59.3 | 65.2 |
+| ESP-NOW LR250 | MAC completion | 106.2 | 0.0000% | 38.6 | 37.3 |
+| Wi-Fi Auto | 700 ceiling | 594.2 | 0.0755% | 97.3 | 124.8 |
+| Wi-Fi max 54M | 700 ceiling | 442.7 | 0.0826% | 111.0 | 107.1 |
+| Wi-Fi max 11M | Adaptive | 565.2 | 0.0000% | 77.5 | 80.1 |
 
-- **Payload** is the median delivered speed of three four-second runs using 230-byte messages, with the IP tunnel paused. **Missing** counts all messages the rover did not receive across those runs. This includes full transmit queues and receiver overload as well as radio losses.
-- **TCP and UDP echo** each ran once for five seconds with the tunnel active and no traffic limit. The base sent one 480-byte message at a time and waited for the reply. Each verified round trip counts 480 bytes. These figures depend on latency and can differ from streaming throughput.
-- **Direct Wi-Fi** carries RangePair messages over encrypted UDP. The [Wi-Fi setting](rovers.md#set-the-maximum-direct-wi-fi-rate) limits which rates the radio can negotiate. The actual payload speed also depends on packet handling at each end.
+- **Confirmed payload** uses 230-byte messages. The table shows one 20-second confirmation for each ESP-NOW mode. For Wi-Fi, it shows the slower speed and higher loss from two passing 20-second confirmations at the same setting. Short exploratory runs are excluded.
+- **TCP and UDP echo** each ran once for five seconds with no tunnel traffic limit. The base sent one 480-byte message at a time and waited for the reply. Each verified round trip counts 480 bytes. These figures depend on latency and can differ from streaming throughput.
+- **Direct Wi-Fi** carries RangePair messages over encrypted UDP. The [Wi-Fi setting](rovers.md#set-the-maximum-direct-wi-fi-rate) limits which rates the radio can negotiate. A separate payload ceiling controls the raw test only. The fastest short run can exceed a rate that is repeatable under load.
 
-Use these numbers to compare short-range performance. For outdoor range, repeat the walk with each mode on the same route.
+Use these results as a starting point. For outdoor range, repeat the walk with each mode on the same route.
 
 ## Map a walk offline on Android
 
@@ -73,7 +111,7 @@ The preview apps use synthetic board addresses and disposable identities. They c
 
 1. Install your paired **RangePair S3** APK over the existing S3 app to keep maps and walks. Connect one board using a USB data cable. Allow USB access when Android asks. If already plugged in, tap the connection badge or open **Menu → Connections → Connect serial**.
 2. Check the board name and transport in the header. The separate **Confirmed** indicator reports the ESP-NOW link. Base serial control needs N16R8 firmware v6.27 with working PSRAM. Older bases can use the home dashboard if enabled. For the classic ESP32 use the WROOM app and the rover’s CP210x bridge.
-3. For a phone GPS survey take the rover and open **Map → Start GPS walk**. The IP tunnel can stay on or off. **Rover walk** and **Base walk** record to the connected board without phone GPS. Stop the tunnel before board walks or raw speed tests. Export board logs before rebooting.
+3. For a phone GPS survey take the rover and open **Map → Start GPS walk**. The IP tunnel can stay on or off. **Rover walk** and **Base walk** record to the connected board without phone GPS. Accept the temporary routing pause for board walks or raw speed tests. Export board logs before rebooting. For USB serial export, accept a five-minute pause or export while the walk is still running. You can resume routing sooner under **IP routing** after saving the CSV.
 4. If serial is unavailable, check USB host mode and the data cable. Exit USB GPS injection first. If using USB Ethernet, disconnecting serial in the app leaves the network available.
 
 The source build tools create a new identity when you run `tools/provision.py`. They do not import an installer JSON backup. Use the rover web dashboard for a browser-provisioned pair. If you need paired native apps, [provision from source](development.md#provision-a-new-pair) and build the firmware and apps with the same private headers.

@@ -2,16 +2,16 @@
 #include <stdint.h>
 namespace indicator {
 // Keep numeric values stable across firmware, NVS and companion apps.
-enum Mode : uint8_t { Off, Ping, Signal, Services, Corrections, Fix, Used, Observed, Traffic };
+enum Mode : uint8_t { Off, Ping, Signal, Services, Corrections, Fix, Used, Observed, Traffic, LinkServices, FixCount, FixAge, Direction, LinkFix };
 struct Config {
     uint16_t level;
     uint8_t pin,pwm,rgb,order;
-    bool valid() const {return level<=1000&&pwm<=Traffic&&rgb<=Traffic&&order<6;}
+    bool valid() const {return level<=1000&&pwm<=Traffic&&rgb<=LinkFix&&order<6;}
 };
 struct Overlay {
     uint16_t level;
-    uint8_t mode; // 0 off, 1 confirmed ping, 2 any accepted packet
-    bool valid() const {return level<=1000&&mode<=2;}
+    uint8_t mode; // off, ping, packet, services, fix, correction age, IP direction, satellites
+    bool valid() const {return level<=1000&&mode<=7;}
 };
 struct Flash {
     bool active=false;
@@ -95,6 +95,42 @@ inline Output render(unsigned mode,const Report& r,bool pulse,bool traffic){
     }
     case Traffic:return traffic?Output{blue,4}:dark;
     default:return dark;
+    }
+}
+// A four-second frame leaves room for up to five distinct notches.
+inline unsigned satBars(const Report& r){
+    return r.used<=0?0:r.used>20?5:(r.used+4)/5;
+}
+inline bool pattern(unsigned count,uint32_t now){
+    unsigned t=now%4000;
+    return t<count*320&&t%320<130;
+}
+inline uint32_t pixel(unsigned mode,const Report& r,bool ping,bool traffic,uint32_t direction,uint32_t now){
+    if(mode==Direction)return direction;
+    if(mode<=Traffic)return render(mode,r,ping,traffic).color;
+    if(mode==LinkServices){
+        if(!r.signal)return pattern(2,now)?red:0;
+        return pattern(r.services&3,now)?0:render(Signal,r,false,false).color;
+    }
+    uint32_t fix=r.fix<0?white:render(Fix,r,false,false).color;
+    if(mode==FixCount)return pattern(satBars(r),now)?0:fix;
+    if(mode==FixAge){
+        if(r.age==255)return fix;
+        if(r.age>=5)return pattern(2,now)?red:0;
+        return r.age>=2&&pattern(1,now)?amber:fix;
+    }
+    if(mode==LinkFix)return now%4000<3000?render(Signal,r,false,false).color:fix;
+    return 0;
+}
+inline uint32_t accent(unsigned mode,const Report& r,bool event,uint32_t direction,uint32_t now){
+    switch(mode){
+    case 1:case 2:return event?white:0;
+    case 3:return pattern(r.services&3,now)?white:0;
+    case 4:return event?(r.fix<0?white:render(Fix,r,false,false).color):0;
+    case 5:return event?render(Corrections,r,false,false).color:0;
+    case 6:return direction;
+    case 7:return pattern(satBars(r),now)?white:0;
+    default:return 0;
     }
 }
 inline uint32_t updateColor(uint32_t now){return now%200<100?purple:0;}

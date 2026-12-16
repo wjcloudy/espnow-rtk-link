@@ -169,10 +169,11 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="gpgrid ledSelection"><label>Show on RGB<select id="rRgbMode"></select></label>
 <label>Steady brightness (%)<input type="number" id="rLevel" min="0" max="100" step="0.1" inputmode="decimal"></label></div>
 <p id="rRgbHelp"></p>
+<p id="rFixKey" hidden><b>Fix colour</b> · <span style="color:#f44">●</span> None · <span style="color:#509aff">●</span> GPS · <span style="color:#ea8a16">●</span> Float · <span style="color:#15ba70">●</span> Fixed · ○ No GGA</p>
 <div id="rOverlayFields" hidden>
-<div class="gpgrid"><label>Flash over colour<select id="rOverlay"><option value="0">Off</option><option value="1">Confirmed ping</option><option value="2">Packet received</option></select></label>
+<div class="gpgrid"><label>Flash over colour<select id="rOverlay"><option value="0">Off</option><option value="1">Confirmed ping</option><option value="2">Packet received</option><option value="3">Active services · 1–3 pulses</option><option value="4">Fix colour on ping</option><option value="5">RTCM age on ping</option><option value="6">IP traffic direction</option><option value="7">GPS satellites · 1–5 pulses</option></select></label>
 <label>Flash brightness (%)<input type="number" id="rFlashLevel" min="0" max="100" step="0.1" inputmode="decimal"></label></div>
-<p>Each flash lasts 90 ms. Busy links show up to four flashes per second. White changes to cyan on a white background.</p>
+<p id="rAccentHelp"></p>
 </div>
 <h2>Single LED · PWM</h2>
 <label id="rPwmLabel">Flash pattern<select id="rPwmMode"></select></label>
@@ -201,7 +202,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <p id="rUsbState"></p>
 <div class="connections"><div><b>USB / UART</b><span>CH343 serial · setup and recovery</span></div><div><b>USB / OTG</b><span>Native serial · optional Ethernet on the same cable</span></div></div>
 <p>USB / OTG carries serial and optional Ethernet together. Ethernet replaces this board’s hotspot. UART / USB is the independent serial and flashing port.</p>
-<button id="rChangeUsb" disabled>Change USB mode</button>
+<button id="rChangeUsb" disabled>Change USB mode</button><p id="rUsbWhy"></p><button id="rUsbPause" hidden>Pause IP routing for changes</button>
 <p>Stop the tunnel, tests and walks first. If connected through the tunnel, switch to the rover hotspot or a local serial console first. The selected board will restart. To return to Wi-Fi over a serial console, enter <code>lan wifi</code>.</p>
 </div>
 </div><output id="rResult" role="status"></output></article>
@@ -298,7 +299,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <button id="rFinish">Finish setup and restart</button></div>
 <div id="rWifiBox" hidden>
 <h2>Base Wi-Fi connection</h2>
-<p id="rWanInfo"></p><button id="rToLink" data-link="settings" hidden>Manage IP tunnel</button>
+<p id="rWanInfo"></p><button id="rToLink" hidden>Pause IP routing for changes</button><p id="rRouteFeedback" role="status"></p>
 <button id="rScan" disabled>Scan at the base</button>
 <p>Scanning briefly pauses corrections. If the channel differs, confirm the move and reconnect to the hotspot.</p>
 <label>Networks seen by the base<select id="rAccess"><option value="">Select a network</option></select></label>
@@ -466,10 +467,19 @@ function refreshWan(s){
  const dashboard=online&&s.pf?.find(([p,,h,d],i)=>p===6&&h===1&&d===443&&(s.pfActive&(1<<i)));
  set('HomeUrl',dashboard?'Home access · https://'+s.wIP+':'+dashboard[1]+'/':'');
  const block=!live||s.tunnel||s.wPending||waitingWifi>0||!s.enc;
- get('ToLink').hidden=!s?.tunnel||s?.setup;
+ const paused=!!(s?.routeFlags&2);
+ for(const k of ['ToLink','UsbPause']){
+  get(k).hidden=!s||s.setup||!(s.routeFlags&16)||s.viaPeer||s.subnet>4||(!s.tunnel&&!paused);
+  get(k).disabled=!!(routeWait||!s?.enc||!s?.paired);
+  set(k,s?.tunnel?'Pause IP routing for changes':'Resume IP routing now');
+ }
+ if(routeWait&&s&&(Date.now()>routeWait||s.tunnel===routeTarget)){
+  routeWait=0;
+  set('RouteFeedback',s.tunnel!==routeTarget?'Change unconfirmed. Check IP routing.':s.tunnel?'Routing active.':'Paused for five minutes. Resume sooner when finished.');
+ }
  const working=live&&[1,2].includes(s.wState);
  ports(s,block||working);
- set('WanInfo',!live?'Connect both boards and enable encryption.':s.tunnel?'Stop the IP tunnel to change Wi-Fi.':s.wPending||scanWait?'Waiting for the base…':state+(name?' · '+name:'')+' · CH '+s.ch+(s.wResult?' · '+reasons[s.wResult]:''));
+ set('WanInfo',!live?'Connect both boards and enable encryption.':s.tunnel?(s.viaPeer?'This dashboard uses the tunnel. Open your local board to change Wi-Fi or forwarding.':'Pause IP routing to change Wi-Fi or forwarding. Routing resumes after five minutes.'):s.wPending||scanWait?'Waiting for the base…':state+(name?' · '+name:'')+' · CH '+s.ch+(s.wResult?' · '+reasons[s.wResult]:''));
  const key=JSON.stringify(live?s.wRows:[]);
  if(key!==scanKey){
   scanKey=key;const list=get('Access'),was=list.value;
@@ -494,6 +504,18 @@ function refreshWan(s){
  get('Pause').disabled=!!(block||(!s?.wAuto&&!working));
  get('Forget').disabled=!!(block||!s?.wSaved);
 }
+let routeWait=0,routeTarget=0;
+get('UsbPause').onclick=get('ToLink').onclick=async()=>{
+ if(!latest||latest.viaPeer||routeWait)return;
+ const active=!!latest.tunnel;
+ if(!confirm(active?'Pause routing for five minutes? Routed clients will disconnect. Resume earlier when finished.':'Resume IP routing now?'))return;
+ routeTarget=active?0:1;routeWait=Date.now()+16000;
+ const body='13 '+(active?4:5)+' 0 0 0';
+ try{
+  if(app){if(!Phone.command(body))throw Error()}
+  else if(!(await fetch('/cmd',{method:'POST',headers:{'X-RangePair':'1'},body})).ok)throw Error();
+ }catch{routeWait=0;set('RouteFeedback','Routing change failed. Check the local link.');set('UsbWhy','Routing change failed.')}
+};
 get('Access').onchange=()=>{
  choice=get('Access').selectedOptions[0].row||null;
  get('Name').value=choice?fromHex(choice[0]):'';get('Key').value='';
@@ -610,6 +632,10 @@ function render(s){
  if(!dirtyOut)get('Io').value=s.io;
  get('SaveLimit').disabled=get('Save').disabled=!s.enc||(!s.paired&&!s.isBase)||s.subnet>4||!!s.pending||!!want;
  get('SaveLimit').disabled||=!s.sync;
+ const reason=!s.enc?'Enable encryption to configure the link.':s.subnet>4?'Change shared settings on the base.':
+   !s.isBase&&!s.paired?'Reconnect to the base first.':s.pending||want?'Waiting for both boards.':'';
+ if(reason)set('Saved',reason);
+ if(get('SaveLimit').disabled)set('LimitNote',reason||'Wait for settings to sync before changing the IP limit.');
  get('Baud').disabled=get('Limit').disabled=!!want;
  get('Rb').disabled||=!!want;
  get('Apply').disabled=desired>=0||!s.enc||!!(s.isBase&&!s.paired);
@@ -691,9 +717,23 @@ const ledModes=[
  ['GPS fix','Red for no fix, blue for standard or differential, amber for RTK float, green for RTK fixed.','1 no RTK, 2 float, 3 fixed.'],
  ['GPS satellites','Red below 6 satellites, amber for 6–11, green for 12 or more.','1 below 6 satellites, 2 for 6–11, 3 for 12 or more.'],
  ['RTCM satellites','Red below 6 satellites, amber for 6–11, green for 12 or more.','1 below 6 satellites, 2 for 6–11, 3 for 12 or more.'],
- ['Tunnel traffic','Blue pulses while IP packets pass.','Blink on IP traffic.']
+ ['Tunnel traffic','Blue pulses while IP packets pass.','Blink on IP traffic.'],
+ ['Signal + active services','Signal colour with dark ticks every 4 s. One for RTK, two for IP routing, three for both. Two red flashes mean link lost.'],
+ ['Fix + satellite count','Fix colour with one dark tick per group of five satellites used, rounded up to five ticks maximum. White means no GGA.'],
+ ['Fix + correction age','Fix colour. One amber flash at 2–4 s, two red flashes on black if waiting or stale. White means no GGA.'],
+ ['IP direction','Blue sending, cyan receiving, white for both directions within 140 ms. Dark when idle.'],
+ ['Signal + GPS fix','Signal colour for three seconds, then fix colour for one. White means no GGA.']
 ];
-for(const id of ['RgbMode','PwmMode'])ledModes.forEach(([label],i)=>get(id).add(new Option(label,i)));
+ledModes.forEach(([label],i)=>{
+ get('RgbMode').add(new Option(label,i));
+ if(i<=8)get('PwmMode').add(new Option(label,i));
+});
+const accentHelp=['Only the base colour is shown.','White for 90 ms on a confirmed ping.','White on received packets, up to four flashes per second.',
+ 'Every 4 s, one pulse for RTK, two for IP routing, three for both.',
+ 'Each ping shows fix quality. White means no GGA.',
+ 'Each ping shows correction age. Green under 2 s, amber under 5 s, red if waiting or stale. Off when disabled.',
+ 'Blue sending, cyan receiving, white for both. The base colour returns when IP traffic stops.',
+ 'Every 4 s, one pulse for each five GPS satellites used, rounded up. Five pulses means 21 or more. Needs GGA.'];
 let lightKey='';
 const ledIds=['PwmMode','RgbPin','RgbMode','Level','Order','Overlay','FlashLevel'];
 const ledValues=()=>ledIds.map((id,i)=>i===3||i===6?Math.round(+get(id).value*10):+get(id).value);
@@ -725,6 +765,9 @@ function refreshLights(side,g,live){
  if(!pin)get('Level').value=l[3]/10;
  if(get('FlashLevel').disabled)get('FlashLevel').value=saved[6]/10;
  set('RgbHelp',!pin?'Choose a free GPIO to enable a WS2812-compatible pixel.':!level?'Base colour is off.':ledModes[rgb][1]);
+ const effect=+get('Overlay').value;
+ set('AccentHelp',accentHelp[effect]+(effect&&!+get('FlashLevel').value?' Flash brightness is zero.':''));
+ get('FixKey').hidden=!(pin&&([5,10,11,13].includes(rgb)||effect===4));
  set('PwmHelp','GPIO '+g[5]+' · '+ledModes[pwm][2]+(pwm>=2&&pwm<=7?' Flashes repeat every 2 s.':''));
  const invalid=['Level','FlashLevel'].some(id=>!get(id).disabled&&(!get(id).value||!get(id).checkValidity()));
  const dirty=ledValues().some((v,i)=>v!==saved[i]);
@@ -732,7 +775,7 @@ function refreshLights(side,g,live){
  get('LightSave').disabled=busy||invalid||!dirty;
  get('LightTest').disabled=busy||dirty||invalid;
  set('LightSave','Save on '+sideName().toLowerCase());
- set('LightHint',latest.io===2?'Stop USB injection to change settings.':invalid?'Choose 0 to 100% in steps of 0.1%.':dirty?'Save before testing. Only this board will change.':'Test runs for 3 seconds at saved brightness. RGB cycles red, green, blue.');
+ set('LightHint',pending?'Waiting for the previous change.':latest.io===2?'Stop USB injection to change settings.':invalid?'Choose 0 to 100% in steps of 0.1%.':dirty?'Save before testing. Only this board will change.':'Test runs for 3 seconds at saved brightness. RGB cycles red, green, blue.');
 }
 async function saveLight(test){
  const i=selected(),g=latest?.['gps'+i];
@@ -757,6 +800,9 @@ function updateGps(){
   ((side?s?.roverHost:s?.baseHost)||wired===2?'USB active':'Idle or disconnected'));
  set('ChangeUsb',wired?'Restore hotspot and restart':'Enable Ethernet and restart');
  get('ChangeUsb').disabled=!native||!live||!!pending||!!s?.tunnel||s?.io===2;
+ set('UsbWhy',!live?'Connect the selected board with encryption enabled.':s.io===2?'Stop USB injection first.':
+  s.tunnel?(s.viaPeer?'Open the local dashboard first. This connection needs the tunnel.':'Pause routing first. Changing USB mode restarts the board.'):
+  pending?'Waiting for the previous change.':(s.routeFlags&2)?'Routing will resume automatically. Reconnect after the restart.':'');
  const speed=side?s?.roverBaud:s?.baud;
  const supported=!!(s?.presets&(1<<side));
  const key=g?.[0]?[side,g[2],g[3],g[4],g[5],speed,supported].join('/'):'';

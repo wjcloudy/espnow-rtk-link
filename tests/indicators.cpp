@@ -15,7 +15,18 @@ int main(){
     Config c{1000,48,0,2,5};
     assert(c.valid());c.order=6;assert(!c.valid());
     Overlay extra{1000,2};
-    assert(extra.valid());extra.mode=3;assert(!extra.valid());
+    assert(extra.valid());extra.mode=7;assert(extra.valid());extra.mode=8;assert(!extra.valid());
+    Report ex{};ex.used=16;ex.signal=-55;ex.services=3;ex.fix=4;ex.age=0;
+    assert(satBars(ex)==4&&pixel(FixCount,ex,false,false,0,960)==0);
+    assert(pixel(FixCount,ex,false,false,0,1280)==green);
+    assert(pixel(LinkServices,ex,false,false,0,640)==0);
+    assert(pixel(LinkServices,ex,false,false,0,960)==green);
+    assert(accent(7,ex,false,0,960)==white&&accent(7,ex,false,0,1280)==0);
+    assert(accent(6,ex,false,cyan,18)==cyan&&accent(4,ex,true,0,1)==green);
+    ex.age=5;assert(pixel(FixAge,ex,false,false,0,0)==red);
+    assert(pixel(FixAge,ex,false,false,0,800)==0);
+    ex.fix=5;assert(pixel(LinkFix,ex,false,false,0,3300)==amber);
+    c.order=0;c.rgb=LinkFix;assert(c.valid());c.rgb=14;assert(!c.valid());
     extra={1001,1};assert(!extra.valid());
     Gga g;
     auto feed=[&](std::string s,uint32_t now,bool corrupt=false){

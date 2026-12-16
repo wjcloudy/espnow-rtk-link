@@ -11,6 +11,30 @@
  function direct(){
   return !state?.viaPeer&&(!window.Phone||!JSON.parse(Phone.transport?.()||'{}').busy);
  }
+ let pausing=false;
+ window.canPauseTask=s=>!!(s&&(s.routeFlags&16)&&!s.viaPeer&&!(s.subnet>4)&&s.enc&&s.rev>=636&&s.baseRev>=636&&!pausing);
+ // Submit the action only after a fresh snapshot confirms the pause.
+ // The base owns resumption, including after the browser is closed.
+ window.pauseForTask=async(task,notify)=>{
+  if(!window.canPauseTask(state)||!direct()||waitFor!=null||Date.now()-fresh>5000){
+   notify(state?.viaPeer?'Use the local dashboard. This connection needs the tunnel.':'Connect both updated boards and wait for radio contact.');return false;
+  }
+  if(!confirm('Pause the IP tunnel for this '+task+'? All routed connections will stop. Routing resumes automatically afterwards.'))return false;
+  pausing=true;
+  const boot=state.boot;
+  try{
+   notify('Waiting for both boards to pause routing…');
+   await request('/cmd',{method:'POST',headers:{'X-RangePair':'1'},body:'13 4 0 0 0'});
+   const end=Date.now()+16000;
+   while(Date.now()<end){
+    await new Promise(resolve=>setTimeout(resolve,240));
+    if(!online||state.boot!==boot||state.viaPeer)break;
+    if(!state.tunnel&&(state.routeFlags&2)&&!state.pending&&state.age<4500)return true;
+   }
+  }catch{}finally{pausing=false}
+  notify('Pause unconfirmed. Check IP routing before retrying.');return false;
+
+ };
  function draw(){
   if(!primary||!state)return;
   const f=state.routeFlags||0,on=!!(f&1),paused=!!(f&2),active=!!state.tunnel;
@@ -36,7 +60,7 @@
    link.href=other.origin+'/#tunnel';
    link.textContent='Manage routing on the '+(state.isBase?'rover':'base')+' →';
   }
-  const locked=state.subnet>4||remote||!current||waitFor!=null||state.pending||state.busy||state.logging||state.bootPending||[1,2,3,4,5,8].includes(state.ota);
+  const locked=state.subnet>4||remote||!current||waitFor!=null||state.pending||state.busy||state.logging||state.roverWalk||state.bootPending||[1,2,3,4,5,8].includes(state.ota);
   choice.disabled=!!locked;
   el('saveRoute').disabled=!!locked||(!state.isBase&&!live)||(+choice.value===+on&&(on||!active))||(+choice.value&&!live);
   const pause=el('pauseRoute');
@@ -44,9 +68,9 @@
   pause.disabled=!!locked||!live;
   pause.textContent=active?'Pause for 5 minutes':'Resume now';
   el('airMode').textContent=active?'On':paused?'Paused':on?'Waiting':'Off';
-  el('routeInfo').textContent=remote?'This page uses the tunnel. Change routing on your local board to stay connected.':!current?'Reconnect to read the saved setting.':!live?'Waiting for encrypted radio contact.':on?
-   (paused?'Paused. Restarts after the test, update or timeout.':'Saved on. Returns after restart or link loss. Pause for a speed test or update.'):
-   active?'Running for this session only. Save On to reconnect automatically.':'Saved off. Radio control, pings and RTCM still work.';
+  el('routeInfo').textContent=state.subnet>4?'Manage routing from the base.':state.logging||state.roverWalk?'Finish the walk to restore routing.':state.busy?'The transfer is running. Routing resumes afterwards.':state.pending?'Waiting for the boards to confirm.':remote?'This page uses the tunnel. Change routing on your local board to stay connected.':!current?'Reconnect to read the saved setting.':!live?'Waiting for encrypted radio contact.':on?
+   (paused?'Paused. Restarts after the test, update or timeout.':'Saved on. Walks, tests and updates can pause routing temporarily. Change the selection to save a different preference.'):
+   active?'Running for this session only. Save On to reconnect automatically.':'Saved off. Radio control, pings and RTCM still work. Select On to enable routing.';
  }
  async function change(code){
   if(!state||state.viaPeer||waitFor!=null||Date.now()-fresh>=5000)return;
@@ -75,21 +99,16 @@
  window.showSecurity=s=>{previous?.(s);show(s)};
  if(primary){
   setInterval(draw,750);
-  for(const id of ['speed','updatePanel']){
-   const node=el(id);
-   if(!node)continue;
-   const b=document.createElement('button');
-   b.className='wide';b.textContent='Pause tunnel for '+(id==='speed'?'speed test':'firmware update');
-   node.prepend(b);b.hidden=true;
-   b.onclick=()=>{
-    if(direct())change(4);
-    else if(state.viaPeer&&el('otherBoard')?.hasAttribute('href'))location.href=el('otherBoard').origin+'/'+location.hash;
-   };
+  const panel=el('updatePanel');
+  if(panel){
+   const note=document.createElement('p');
+   note.id='updateWhy';panel.prepend(note);
    setInterval(()=>{
-    b.hidden=state?.subnet>4||!(online&&state?.tunnel&&(state.routeFlags&1));
-    b.disabled=(!direct()&&!(state.viaPeer&&el('otherBoard')?.hasAttribute('href')))||waitFor!=null;
-    if(!b.hidden)b.textContent=direct()?'Pause tunnel for '+(id==='speed'?'speed test':'firmware update'):'Use the local dashboard to pause routing';
-   },500);
+    note.textContent=!online?'Connect to a board to update firmware.':state?.viaPeer?'Open a local dashboard to update. The tunnel carries this page.':
+      state?.logging||state?.roverWalk?'Finish walks and export your data first.':state?.busy?'Finish the speed test first.':
+      state?.tunnel?'Installing firmware temporarily pauses the IP tunnel. Saved routing resumes afterwards.':
+      el('install')?.disabled?'Choose a compatible firmware file or check for an update first.':'';
+   },600);
   }
  }
 })();

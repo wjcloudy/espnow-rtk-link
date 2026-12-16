@@ -14,8 +14,8 @@ struct GpsRequest {
     bool valid() const {
         if(target>1||!token||rx>48||led>48)return false;
         // Low ten bits per level (permille), then the flash trigger.
-        if(command==65531)return (baud&1023)<=1000&&((baud>>10)&1023)<=1000&&(baud>>20)<=2
-            &&rx<=indicator::Traffic&&tx%16<=indicator::Traffic&&tx<96;
+        if(command==65531)return (baud&1023)<=1000&&((baud>>10)&1023)<=1000&&(baud>>20)<=7
+            &&rx<=indicator::Traffic&&tx%16<=indicator::LinkFix&&tx<96;
         if(tx>48)return false;
         if(command==65532)return baud==0||baud==38||baud==48;
         if(command==65533)return !baud&&!rx&&!tx&&!led;

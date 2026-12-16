@@ -249,9 +249,10 @@ void setTunnelRequest(bool enabled){
 #if RANGE_N16R8
 // Base owns the preference. A lost lease never changes NVS. A pause ends on
 // reboot, after a benchmark/update, or on its deadline if no task was started.
-bool savedRoute=false,pausedRoute=false;
+bool savedRoute=false,pausedRoute=false,resumeSession=false;
 uint32_t pauseUntil=0,autoAt=0,routeRetry=0,routeTimeout=0;
 unsigned askRoute=0;
+bool routeChanging(){return requestTunnel||askRoute;}
 void publishRoute(){
     routeFlags=16u|(savedRoute?1u:0u)|(pausedRoute?2u:0u)|
         (management::localBase&&server?4u:0u)|(management::homeIP&&server?8u:0u);
@@ -283,7 +284,9 @@ void routeCommand(unsigned action){
         }
         savedRoute=start;
     }
-    pausedRoute=!start&&savedRoute;
+    // Pausing a session-only route must not change its boot preference.
+    resumeSession=action==4&&!savedRoute&&(tunnelActive||resumeSession);
+    pausedRoute=!start&&(savedRoute||resumeSession);
     pauseUntil=millis()+300000;
     autoAt=millis()+3500;publishRoute();
     setTunnelRequest(start);
@@ -293,7 +296,7 @@ void routeTick(){
         if(!askRoute)return;
         unsigned mode=routeFlags.load()&3;
         bool done=askRoute==2?!mode&&!tunnelActive:askRoute==3?mode==1&&tunnelActive:
-            askRoute==4?!tunnelActive&&(mode==0||mode==3):tunnelActive&&!(mode&2);
+            askRoute==4?!tunnelActive&&(mode==0||(mode&2)):tunnelActive&&!(mode&2);
         if(done||due(routeTimeout)){
             askRoute=0;message(done?"Tunnel setting confirmed":"Tunnel change unconfirmed");return;
         }
@@ -302,8 +305,14 @@ void routeTick(){
         }
         return;
     }
-    if(pausedRoute&&due(pauseUntil))routeAfterTask();
-    if(!savedRoute||pausedRoute||tunnelActive||requestTunnel||pendingBoot()||
+    // The rover reports its walk in every pong. Hold routing even after
+    // the browser goes away or a long walk exceeds the normal pause.
+    static bool wasWalking=false;
+    bool walking=(book&&book->running)||roverStatus.walking;
+    if(!walking&&pausedRoute&&(wasWalking||due(pauseUntil)))routeAfterTask();
+    wasWalking=walking;
+    if(tunnelActive&&!pausedRoute)resumeSession=false;
+    if((!savedRoute&&!resumeSession)||pausedRoute||tunnelActive||requestTunnel||pendingBoot()||
        stationBusy()||setupAP||switching||trial||alternate||runUntil||!due(autoAt)||
        (book&&book->running)||roverStatus.walking||!lastOk||millis()-lastOk>4500)return;
     autoAt=millis()+5000;

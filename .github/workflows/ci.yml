@@ -21,6 +21,8 @@ jobs:
           persist-credentials: false
       - name: Check tracked files for private build data
         run: python3 tests/privacy.py
+      - name: Check adaptive throughput search and strict loss threshold
+        run: python3 tests/sustain.py
       - name: Test RTCM, IP reassembly, channel changes and BOOT timing
         run: |
           for test in tests/*.cpp; do

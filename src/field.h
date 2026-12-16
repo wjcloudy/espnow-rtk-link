@@ -4,6 +4,9 @@
 LinkInfo baseInfo{};
 uint32_t confirmedSeq=0;
 bool routeStarting();
+#if RANGE_N16R8
+bool routeChanging();
+#endif
 constexpr uint8_t BGN=WIFI_PROTOCOL_11B|WIFI_PROTOCOL_11G|WIFI_PROTOCOL_11N;
 bool hotspot=false, savedAP=true;
 httpd_handle_t server=nullptr;
@@ -30,6 +33,9 @@ struct Log {
 Log *book;
 SemaphoreHandle_t lockData;
 struct View {
+#if RANGE_N16R8
+    TransferDiag diag;
+#endif
     uint32_t boot,n,time,age,confirmed,missed,timeout,uptime,heap,lastTest,bytes,sent,rx,elapsed;
     int down,up,us,interval,m,p,cap,clients,testMode,ch,lamp;
     bool saved,busy,waiting,secure,testSecure,local,ap;
@@ -75,6 +81,9 @@ void refreshView() {
     v.down=down;v.up=up;v.us=rtt;v.interval=intervalMs;v.m=mode;v.p=powerIdx;
     v.cap=cap;v.clients=WiFi.softAPgetStationNum();v.saved=savedAP;
     v.busy=runUntil&&!due(runUntil);v.waiting=waiting||switching;v.secure=encrypted;v.testSecure=testEncrypted;v.heap=ESP.getFreeHeap();
+#if RANGE_N16R8
+    v.diag=testDiag;v.waiting|=routeChanging();
+#endif
     v.testMode=testMode;v.lastTest=resultId;v.bytes=testBytes;v.sent=testSent;v.rx=testRx;v.elapsed=testUs;
 #if RANGE_N16R8
     if(master){
@@ -133,7 +142,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":634,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":636,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
@@ -143,7 +152,7 @@ esp_err_t getState(httpd_req_t *r){
       v.base.revision,v.baseBoot,v.confirmSeq,v.base.request,v.base.saved,v.base.correcting,
       v.cap,v.clients,v.saved,v.busy,v.waiting,v.heap,v.testMode,v.lastTest,v.bytes,v.sent,v.rx,v.elapsed,
       logging,count,mark,v.note);
-    for(unsigned i=0;i<v.cnt && n<int(5400-100);i++){
+    for(unsigned i=0;i<v.cnt && n<int(5400-620);i++){
         auto &s=v.trail[i];
         n+=snprintf(json+n,5400-n,"%s[%d,%d,%lu,%lu,%lu,%lu,%u,%u,%u,%d"
 #if RANGE_N16R8
@@ -156,8 +165,13 @@ esp_err_t getState(httpd_req_t *r){
         );
     }
 #if RANGE_N16R8
+    if(v.testMode==5&&v.lastTest){
+        const auto &d=v.diag;
+        n+=snprintf(json+n,5400-n,"],\"testWifi\":{\"failed\":%lu,\"overflow\":%lu,\"auth\":%lu,\"stale\":%lu,\"invalid\":%lu,\"errors\":%lu,\"peak\":%lu}",
+            d.failed,d.overflow,d.auth,d.stale,d.invalid,d.errors,d.peak);
+    }else json[n++]=']';
     uint32_t net=r?ntohl(management::socketIP(httpd_req_to_sockfd(r),true))>>8:0;
-    n+=snprintf(json+n,5400-n,"],\"routeFlags\":%u,\"subnet\":%u,\"wifiLink\":%u,\"wifiMax\":%u,\"viaPeer\":%u",routeFlags.load(),unsigned(roverNet),unsigned(fleet::wifi.load()),fleet::wifiMax.load(),
+    n+=snprintf(json+n,5400-n,",\"routeFlags\":%u,\"subnet\":%u,\"wifiLink\":%u,\"wifiMax\":%u,\"viaPeer\":%u",routeFlags.load(),unsigned(roverNet),unsigned(fleet::wifi.load()),fleet::wifiMax.load(),
         unsigned(r&&(master?fieldNet(net):net!=(0xc0a800u+roverNet))));
     if(master){
         n+=snprintf(json+n,5400-n,",\"isBase\":1,\"roverRev\":%u,\"forward\":%u,\"roverWalk\":%u}",

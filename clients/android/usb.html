@@ -9,7 +9,7 @@
 <p class="mint" id="echoNote"></p></article>
 <article><h2>Wireless update</h2>
 <p>Connect to the rover by Wi-Fi or USB Ethernet. For both boards, the rover updates the base over the active radio link and verifies it before restarting itself.</p>
-<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over radio</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.34</button></div>
+<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over radio</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.36</button></div>
 <button class="wide" id="updateFile" disabled>Choose a private .rpu file</button>
 <progress id="radioPct" value="0" max="100" style="width:100%;accent-color:var(--mint)" hidden></progress>
 <p id="otaNote" role="status"></p>
@@ -20,8 +20,32 @@
 (function(){
  const el=k=>document.getElementById(k);
  el('installer').onclick=()=>Phone.installer();
- el('updateFile').onclick=()=>Phone.updateFile(+el('updateTarget').value);
- el('otaStart').onclick=()=>Phone.wireless(+el('updateTarget').value);
+ document.addEventListener('DOMContentLoaded',()=>{
+  const csv=el('csv'),note=document.createElement('p');
+  note.setAttribute('role','status');csv.after(note);
+  csv.onclick=async e=>{
+   e.preventDefault();
+   if(!online||!last?.count){note.textContent='Connect to a board with recorded walk samples.';return}
+   const u=JSON.parse(Phone.transport());
+   if(u.usb){
+    if(last.busy||u.busy){note.textContent='Finish the active transfer before exporting over USB.';return}
+    if(last.tunnel){
+     if(!window.pauseForTask){note.textContent='Pause IP routing before exporting over USB.';return}
+     if(!await window.pauseForTask('USB export (routing returns after five minutes)',t=>note.textContent=t))return;
+     note.textContent='Routing resumes in five minutes. Select Resume now in IP routing to restart sooner.';
+    }else note.textContent='';
+   }else note.textContent='';
+   Phone.export('rover.csv');
+  };
+ });
+
+ async function begin(file){
+  const target=+el('updateTarget').value;
+  if(last?.tunnel&&!await window.pauseForTask?.('firmware update',t=>el('otaNote').textContent=t))return;
+  if(file)Phone.updateFile(target);else Phone.wireless(target);
+ }
+ el('updateFile').onclick=()=>begin(true);
+ el('otaStart').onclick=()=>begin(false);
  el('checkIPs').onclick=()=>Phone.checkIPs();
  el('tcpProbe').onclick=()=>Phone.echo(false);
  el('udpProbe').onclick=()=>Phone.echo(true);
@@ -42,25 +66,25 @@
       n.className=/ OK/.test(v)?'mint':/failed|unavailable|Timed out|Join |HTTP [45]|Invalid|mismatch|No |unexpected/i.test(v)?'amber':'';
    }
    el('tcpProbe').disabled=el('udpProbe').disabled=noNet||!can||!r.tunnel;
-   el('echoNote').textContent=/echo|TCP|UDP/.test(task.note)?task.note:'';
+   el('echoNote').textContent=noNet?'Connect to the rover network to test IP traffic.':!r.tunnel?'Enable IP routing to run echo tests.':/echo|TCP|UDP/.test(task.note)?task.note:'';
    const needsMaster=+el('updateTarget').value!==2;
    const reason=u.base?'Disconnect base serial and use the rover network to install.':!online||noNet?'Connect to the rover hotspot or USB Ethernet.':r.fw!==6?'Update both boards over USB first.':
-     r.tunnel||r.busy||r.pending||r.logging||window.gpsBusy?'Stop tunnel, walks and tests before updating.':
+     r.tunnel&&!window.canPauseTask?.(r)?'Use the local board to pause routing first.':r.busy||r.pending||r.logging||window.gpsBusy?'Finish walks and tests before updating.':
      needsMaster&&(!r.enc||r.age>5000)?'Base update requires a recent encrypted reply.':'';
    const bundle=r.board==='s3-n16r8'&&(r.rev<625||needsMaster&&r.baseRev&&r.baseRev<625)?'Install the v6.25 private package first to enable larger updates.':!(r.rev>=610)||needsMaster&&r.baseRev>0&&r.baseRev<610?
     'For v6.9 or earlier, choose a transition .rpu from GitHub updates or use USB.':
     needsMaster&&!r.baseRev?'Base version unknown. Check it by USB. Use a compatible .rpu file or update over USB.':
-    r.rev>634||needsMaster&&r.baseRev>634?'A board is newer than this app. Choose a current .rpu file.':'';
+    r.rev>636||needsMaster&&r.baseRev>636?'A board is newer than this app. Choose a current .rpu file.':'';
    el('updateFile').disabled=!can||active||!!reason||!!r.bootPending;
    el('otaStart').disabled=other||el('updateFile').disabled||!!bundle;
    const labels=['Ready','Uploading','Relaying to base','Waiting for base to reboot','Installing rover','Rover restarting','Master verified after reboot','Transfer failed. Check the link and retry.','Receiving from base'];
    el('radioPct').hidden=!active&&!task.busy;
    el('radioPct').value=Number(active?r.pct:task.pct)||0;
-   el('otaNote').textContent=active?(labels[r.ota]+' · '+r.pct+'%'):reason||bundle||((r.ota===6||r.ota===7)&&!task.busy?labels[r.ota]:el('echoNote').textContent?'':task.note||'Ready');
+   el('otaNote').textContent=active?(labels[r.ota]+' · '+r.pct+'%'):reason||bundle||(r.tunnel?'IP routing pauses during installation and resumes automatically.':'')||((r.ota===6||r.ota===7)&&!task.busy?labels[r.ota]:el('echoNote').textContent?'':task.note||'Ready');
  },500)
 })();
 </script></article>
-<article hidden><div class="row"><h2>Update by USB</h2><small class="mint">WROOM v6.34</small></div>
+<article hidden><div class="row"><h2>Update by USB</h2><small class="mint">WROOM v6.36</small></div>
 <p>Connect one paired WROOM board through its CP210x USB port. For S3 boards, use the browser installer with the matching target.</p>
 <button id="usbFlash" class="primary wide">Identify and flash board</button>
 <progress id="usbPct" value="0" max="100" style="width:100%;margin-top:12px;accent-color:var(--mint)" hidden></progress>

@@ -42,6 +42,7 @@ struct Wire {
     uint8_t payload[250+16];
 };
 constexpr unsigned prefix=offsetof(Wire,payload);
+#include "wifi_reader.h"
 bool cryptogram(int slot,Wire& w,uint8_t* plain,unsigned len,bool seal){
     // Direction, roster and connection are part of the key derivation.
     // Encrypt application traffic even when local users share the access point.
@@ -81,28 +82,28 @@ bool emit(int slot,const uint8_t* data,unsigned n,unsigned type,uint64_t challen
     dest.sin_addr.s_addr=linkAddr(master?slot+1:0);
     bool ok=sendto(radioFd,&w,prefix+n+16,MSG_DONTWAIT,(sockaddr*)&dest,sizeof(dest))==int(prefix+n+16);
     if(ok&&!type)radioDelivered+=n;
+    if(!ok)reader::sendErrors++;
     lastRate=-1;return ok;
 }
 bool datagram(int slot,const uint8_t* data,unsigned n){
-    return emit(slot,data,n,0,sessions[slot].reply);
+    bool ok=emit(slot,data,n,0,sessions[slot].reply);
+    if(!ok)reader::failed++;
+    return ok;
 }
-void pump(){
-    // nextEvent consumes one frame. Never decrypt eight data frames into
-    // a queue that only freed one slot. Still skip up to eight invalid or
-    // handshake datagrams while looking for one application frame.
-    if(radioFd<0||uxQueueMessagesWaiting(inbox))return;
+void pump(TickType_t wait){
+    if(!reader::active||uxQueueMessagesWaiting(inbox))return;
     for(int k=0;k<8;k++){
-        sockaddr_in src{};socklen_t size=sizeof(src);
-        Wire w{};
-        int len=recvfrom(radioFd,&w,sizeof(w),MSG_DONTWAIT,(sockaddr*)&src,&size);
-        if(len<0)return;
-        int n=len-int(prefix)-16;
+        reader::Item item;
+        if(!xQueueReceive(reader::queue,&item,k?0:wait))return;
+        auto& src=item.src;
+        auto& w=item.wire;
+        int n=item.len-int(prefix)-16;
         if(n<0||n>250||src.sin_port!=htons(linkPort)||w.sender>extra+1||
-            (master?!w.sender:bool(w.sender))||src.sin_addr.s_addr!=linkAddr(w.sender)||!w.senderId)continue;
+            (master?!w.sender:bool(w.sender))||src.sin_addr.s_addr!=linkAddr(w.sender)||!w.senderId){reader::invalid++;continue;}
         int slot=master?w.sender-1:0;
         if(slot&&!used(slot-1))continue;
         auto& s=sessions[slot];uint8_t plain[250];
-        if(!cryptogram(slot,w,plain,n,false))continue;
+        if(!cryptogram(slot,w,plain,n,false)){reader::auth++;continue;}
         if(w.type==1){
             // A new authenticated sender must answer a fresh challenge, even
             // if a previously recorded hello is replayed after a restart.
@@ -113,13 +114,14 @@ void pump(){
             emit(slot,nullptr,0,2,s.window.challenge);continue;
         }
         if(w.type==2){s.reply=w.challenge;continue;}
-        if(w.type||n<20||s.candidate!=w.senderId||!s.window.accept(w.senderId,w.challenge,w.sequence))continue;
+        if(w.type||n<20||s.candidate!=w.senderId||!s.window.accept(w.senderId,w.challenge,w.sequence)){reader::stale++;continue;}
         Event e{};e.slot=slot;memcpy(&e.h,plain,sizeof(Header));
-        if(e.h.magic!=linkMagic()||!valid(e.h.mode,e.h.power))continue;
+        if(e.h.magic!=linkMagic()||!valid(e.h.mode,e.h.power)){reader::invalid++;continue;}
         e.signal=(e.h.kind==PING||e.h.kind==PONG||e.h.kind==RT_INFO)?rssiFor(slot):0;
         e.length=n-sizeof(Header);memcpy(e.tag,plain+sizeof(Header),e.length);
         s.seen=millis();
         if(xQueueSend(inbox,&e,0)){radioReceived+=n;samples++;}
+        else reader::overflow++;
         return;
     }
 }
@@ -188,6 +190,7 @@ void stopWifi(bool announce=true){
             delay(20);
         }
     }
+    reader::stop();
     if(radioFd>=0)close(radioFd);
     radioFd=-1;
     if(master){
@@ -228,6 +231,7 @@ bool startWifi(){
         local.sin_addr.s_addr=master?uint32_t(ap):INADDR_ANY;
         ok=radioFd>=0&&bind(radioFd,(sockaddr*)&local,sizeof(local))==0;
     }
+    if(ok)ok=reader::start();
     if(!ok){
         if(durable){reason="Wi-Fi unavailable. Retrying";lanRestart=millis()+5000;}
         else {stopWifi(false);reason="Wi-Fi setup failed";}

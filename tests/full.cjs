@@ -41,6 +41,9 @@ const dir=process.env.TEMPLATES;
    }
    if(path==='/cmd'){
     actions.push(req.postData());
+    if(req.postData().startsWith('3 '))s.logging=1;
+    if(req.postData().startsWith('4 ')){s.logging=0;s.tunnel=1;s.routeFlags=29}
+    if(!req.postData().startsWith('13 '))return route.fulfill({body:'Queued'});
     const v=+req.postData().split(' ')[1];
     s.tunnel=v&1;s.routeFlags=28+(v===4?3:v===2?0:1);
     return route.fulfill({body:'Queued'});
@@ -87,6 +90,22 @@ const dir=process.env.TEMPLATES;
   await p.selectOption('#routeChoice','0');await p.click('#saveRoute');
   await p.waitForFunction(()=>document.getElementById('routeResult').textContent.includes('saved'));
   assert.deepEqual(actions,[3,4,5,2].map(v=>'13 '+v+' 0 0 0'));
+  await p.evaluate(()=>location.hash='live');
+  await p.waitForSelector('#publicAccess');
+  s.tunnel=1;s.routeFlags=29;s.viaPeer=1;
+  await p.evaluate(()=>location.hash='walk');
+  await p.waitForFunction(()=>document.querySelector('#walkWhy').textContent.includes('local board'));
+  assert(await p.isHidden('#publicAccess'));
+  assert(await p.isDisabled('#record'));
+  s.viaPeer=0;
+  await p.waitForFunction(()=>document.querySelector('#walkWhy').textContent.includes('pauses'));
+  await p.click('#record');
+  await p.waitForFunction(()=>document.querySelector('#record').textContent==='Finish walk');
+  assert.deepEqual(actions.slice(-2),['13 4 0 0 0','3 0 0 0 0']);
+  await p.click('#record');
+  await p.waitForFunction(()=>document.querySelector('#record').textContent==='Start walk');
+  s.tunnel=0;s.routeFlags=28;
+  await p.waitForFunction(()=>!last.tunnel);
   await p.evaluate(()=>location.hash='update');
   await p.click('#checkRelease');
   await p.waitForFunction(()=>document.getElementById('releaseNote').textContent.includes('differ'));

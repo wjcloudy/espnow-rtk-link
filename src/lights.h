@@ -24,7 +24,7 @@ Report report();
 void draw();
 void ping(int db){
     confirmed=millis();signalDb=db;
-    if(overlay.mode==1)flash.trigger(confirmed);
+    if(overlay.mode==1||overlay.mode==4||overlay.mode==5)flash.trigger(confirmed);
     ledUntil=confirmed+120;ledOn=true;
     draw();
 }
@@ -98,8 +98,13 @@ void begin(){
 void test(){testStart=millis();testing=true;draw();}
 void draw(){
     uint32_t now=millis();
-    static uint32_t packets=0;
-    uint32_t count=ipRx.load()+ipTx.load();
+    static uint32_t packets=0,priorRx=0,priorTx=0,rxAt=0,txAt=0;
+    uint32_t rx=ipRx.load(),tx=ipTx.load(),count=rx+tx;
+    if(rx!=priorRx){rxAt=now;priorRx=rx;}
+    if(tx!=priorTx){txAt=now;priorTx=tx;}
+    bool incoming=tunnelActive&&rx&&now-rxAt<140;
+    bool outgoing=tunnelActive&&tx&&now-txAt<140;
+    uint32_t direction=incoming?(outgoing?white:cyan):outgoing?blue:0;
     if(count!=packets){traffic=true;activity=now;packets=count;}
     if(now-activity>=140||!tunnelActive)traffic=false;
     if(now-testStart>=3000)testing=false;
@@ -112,10 +117,13 @@ void draw(){
     if(refreshPwm||last!=duty){refreshPwm=false;ledcWrite(ledPin,duty);last=duty;}
     if(config.pin){
         if(updating()){writePixel(updateColor(now),config.level);return;}
-        uint32_t color=render(config.rgb,r,ledOn,traffic).color;
+        uint32_t color=pixel(config.rgb,r,ledOn,traffic,direction,now);
         if(testing)color=now-testStart<1000?red:now-testStart<2000?green:0x0000ff;
-        bool pulse=flash.lit(now)&&overlay.level&&!testing;
-        writePixel(pulse?(color==white?cyan:white):color,pulse?overlay.level:config.level);
+        uint32_t over=accent(overlay.mode,r,flash.lit(now),direction,now);
+        if(over&&overlay.level&&!testing){
+            if(over==white&&color==white&&overlay.mode!=6)over=cyan;
+            writePixel(over,overlay.level);
+        }else writePixel(color,config.level);
     }
 }
 }

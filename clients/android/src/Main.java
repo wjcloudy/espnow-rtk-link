@@ -217,7 +217,7 @@ public class Main extends Activity {
         @JavascriptInterface public void wireless(int target){
             if(usb.busy()||target<1||target>3||Survey.current!=null)return;
             runOnUiThread(()->new AlertDialog.Builder(Main.this).setTitle("Wireless firmware update")
-                .setMessage("Install v6.34 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Export walks first. Keep both boards nearby and powered. Stay connected to the rover by Wi-Fi or USB Ethernet.")
+                .setMessage("Install v6.36 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Export walks first. Keep both boards nearby and powered. Stay connected to the rover by Wi-Fi or USB Ethernet.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target,null)).show());
         }

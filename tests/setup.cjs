@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 const read=f=>fs.readFileSync(f,'utf8');
 const unpack=require('./pages.cjs');
 const phone=process.env.RANGEPAIR_TEST_ASSETS;
-const state={fw:6,rev:634,boot:111,baseBoot:222,baseRev:634,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
+const state={fw:6,rev:636,boot:111,baseBoot:222,baseRev:636,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
 const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'lr250',ch:6,baseRSSI:-65,roverRSSI:-62,baud:0,roverBaud:115200,io:1,wan:1,wRows:[],gps0:[123,0,1,16,17,2,0,''],gps1:[124,0,1,16,17,2,0,'']};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
@@ -59,6 +59,13 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  assert.deepEqual(await page.evaluate(()=>posts),['1 1 1 1000 1']);
  assert(await page.isDisabled('#nextStep'));
  // Same mode on a stale state or before the base has acknowledged is insufficient.
+ await page.evaluate(()=>{
+  const testWifi={failed:1,overflow:0,auth:0,stale:0,invalid:0,errors:0,peak:7};
+  update({...last,test:71,elapsed:4000000,bytes:230,testmode:5,sent:2000,rx:1998,testWifi});
+ });
+ assert.match(await page.locator('#wifiDiag').textContent(),/at least 0.1%.*Failed sends 1.*Missing after queue 1.*7\/256/);
+ await page.evaluate(()=>update({...last,test:72,rx:1999}));
+ assert.match(await page.locator('#wifiDiag').textContent(),/Under 0.1%/);
  await page.evaluate(()=>update({...last,mode:1,age:10000}));
  await page.waitForTimeout(621);
  assert(!/confirmed/.test(await page.textContent('#rateNote')));
@@ -83,7 +90,14 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  }
  assert.equal(await page.locator('#linkHealth a').count(),6);
  if(!app)assert.match(await page.textContent('#crumb'),/Rover dashboard/);
- await page.evaluate(()=>update({...last,rev:634,baseRev:634,tunnel:1}));
+ if(app&&await page.evaluate(()=>!!window.canPauseTask)){
+  await open('walk');
+  await page.evaluate(()=>update({...last,rev:636,baseRev:636,tunnel:1,routeFlags:29,enc:1,age:40,logging:0,busy:0}));
+  assert(await page.isEnabled('#record'));
+  assert.match(await page.textContent('#walkWhy'),/resumes when you finish/);
+  assert(await page.isHidden('.lockHint'));
+ }
+ await page.evaluate(()=>update({...last,rev:636,baseRev:636,tunnel:1}));
  assert(await page.isEnabled('#apply'));
  assert(await page.isDisabled('#move'));
  await page.evaluate(()=>update({...last,tunnel:0}));
@@ -120,15 +134,15 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('transition'));
   assert(await page.isDisabled('#otaStart'));
   assert(await page.isEnabled('#updateFile'));
-  await page.evaluate(()=>update({...last,rev:634,baseRev:0}));
+  await page.evaluate(()=>update({...last,rev:636,baseRev:0}));
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('unknown'));
-  await page.evaluate(()=>update({...last,baseRev:634}));
+  await page.evaluate(()=>update({...last,baseRev:636}));
   await page.waitForFunction(()=>!document.querySelector('#otaStart').disabled);
  }
  if(!app){
   await open('update');
   await page.route('**/update',route=>route.fulfill({body:'ok'}));
-  const data=Buffer.alloc(1132);data.writeUInt32LE(634,4);data.writeUInt32LE(1024,8);
+  const data=Buffer.alloc(1132);data.writeUInt32LE(636,4);data.writeUInt32LE(1024,8);
   await page.setInputFiles('#file',{name:'mock.rpu',mimeType:'application/octet-stream',buffer:data});
   await click('#install');
   await page.waitForFunction(()=>document.querySelector('#report').textContent.includes('Waiting for the selected'));
@@ -191,8 +205,15 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  await next();
  await page.waitForSelector('#rSettings');
  await page.waitForFunction(()=>document.querySelector('#rNetwork').textContent==='Active');
- for(const id of ['rBaud','rRb','rToggle','rSave'])assert(await page.isVisible('#'+id),id);
- assert.equal(await page.textContent('#rToggle'),'Stop IP tunnel');
+ for(const id of ['rBaud','rRb','rSave'])assert(await page.isVisible('#'+id),id);
+ if(app&&await page.evaluate(()=>!!(last.routeFlags&16))){
+  assert(await page.isHidden('#rToggle'));
+  assert(await page.isVisible('#rChecks'));
+  assert.equal(await page.textContent('#rChecks'),'IP routing settings');
+ }else{
+  assert(await page.isVisible('#rToggle'));
+  assert.equal(await page.textContent('#rToggle'),'Stop IP tunnel');
+ }
  assert(await page.isEnabled('#rSave'));
  assert(!await page.isVisible('#rDiagram'));
  // Each card must submit the other card's applied value, never a draft.
@@ -248,7 +269,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  assert.match(await page.textContent('#rBaseMode'),/Ethernet/);
  assert.match(await page.textContent('#rRoverHost'),/Idle/);
  assert.match(await page.textContent('#rBaseActivity'),/10 s/);
- if(!app)assert(await page.isVisible('#publicAccess'));
+ if(!app)assert(await page.isHidden('#publicAccess'));
  await click('#rRoverPorts summary');
  await click('#rRoverUsbSettings');
  await page.waitForSelector('#rChangeUsb');
@@ -299,6 +320,13 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  await page.waitForSelector('#rLightFields');
  assert.equal(await page.inputValue('#rRgbPin'),'48');
  assert.equal(await page.inputValue('#rRgbMode'),'2');
+ await page.selectOption('#rRgbMode','10');
+ await page.selectOption('#rOverlay','6');
+ assert.match(await page.textContent('#rRgbHelp'),/five satellites/);
+ assert.match(await page.textContent('#rAccentHelp'),/Blue sending/);
+ assert(await page.isVisible('#rFixKey'));
+ await page.selectOption('#rRgbMode','2');
+ await page.selectOption('#rOverlay','1');
  assert.equal(await page.locator('#rRgbPin option:is([value="2"],[value="16"],[value="17"])').count(),0);
  assert.match(await page.textContent('#rLightLive'),/RTK fixed.*18 used.*8 in MSM/);
  for(const width of [320,390,768,1024,1440]){
@@ -416,7 +444,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  const appCode=read('flash/app.js').replace(/^import .*$/gm,'');
  await installer.route('**/app.js',route=>route.fulfill({contentType:'application/javascript',body:[
    'const createPair=async target=>({target,dashAuth:"Basic ",dashPin:"00"});',
-   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:634})});',
+   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:636})});',
    appCode,
    'window.identify=()=>{boards=["one","two"];draw()};'
  ].join('\n')}));

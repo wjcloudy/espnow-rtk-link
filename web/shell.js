@@ -37,7 +37,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.34</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.36</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 // A local HTTPS page must work even if the browser blocks site storage.
 const root=document.documentElement.classList;
 try{root.toggle('light',localStorage.getItem('rpTheme')==='light')}catch{}
@@ -64,7 +64,7 @@ window.showSecurity=s=>{
  window.showStrip(s);
  const parent=rtk?el('rtkPanel'):main;
  if(!parent||!s)return;
- if(!el('publicAccess')&&s.factoryAccess)parent.insertAdjacentHTML('afterbegin',
+ if(!rtk&&!el('publicAccess')&&s.factoryAccess)el('live').insertAdjacentHTML('afterbegin',
   '<div id="publicAccess" role="status"><div><b>Default passwords are public</b><span>Protect the dashboard and hotspot before sharing access.</span></div><a href="/access">Change passwords ↗</a></div>');
  if(el('publicAccess'))el('publicAccess').hidden=!s.factoryAccess;
  window.baseStatus?.(s);
@@ -164,10 +164,11 @@ if(!rtk){
  el('install').onclick=async()=>{
   if(!file||el('install').disabled)return;
   const {v,body}=file,dest=Number(el('target').value);
-  if(!online||!last||last.busy||last.pending||last.tunnel||last.logging||active(last))return msg('Connect, finish tests and walks, and pause IP routing.',true);
+  if(!online||!last||last.busy||last.pending||last.logging||active(last))return msg('Connect and finish tests or walks before updating.',true);
   if((dest&(base?2:1))&&(!last.enc||last.age>5000||last.roverWalk))return msg('Check encryption, range and walks on the other board.',true);
   if(v<last.rev)return msg('This package is older than local firmware.',true);
   if(!confirm('Install '+version(v)+' on '+el('target').selectedOptions[0].textContent+'? Unsaved walks will be lost. Keep both boards powered.'))return;
+  if(last.tunnel&&(!window.pauseForTask||!await window.pauseForTask('firmware update',t=>msg(t,true))))return;
   const boot=last.boot;
   uploading=true;controls(last);msg('Uploading and verifying the firmware image…');
   try{

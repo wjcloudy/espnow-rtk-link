@@ -26,7 +26,6 @@ output{display:block;color:var(--amber);margin-top:14px}output:empty{display:non
 <header><nav><div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>RangePair</div><a href="/">← Open dashboard</a></nav></header>
 <main><small>Rover dashboard / Security</small><h1>Dashboard &amp; hotspot</h1>
 <p id="guide">Choose two different passwords, each 8–63 printable ASCII characters.</p>
-<p id="notice" hidden>Default passwords are public. Change both before using this pair outside a trusted area.</p>
 <form id="change" method="post" action="/access">
 <div class="pair">
 <article><h2>Dashboard</h2><p>Sign in to the rover as <strong>admin</strong>.</p>
@@ -42,7 +41,6 @@ output{display:block;color:var(--amber);margin-top:14px}output:empty{display:non
 let first=false;
 fetch('/state',{cache:'no-store'}).then(r=>r.json()).then(s=>{
  first=!!s.factoryAccess;
- document.getElementById('notice').hidden=!first;
  if(!first)document.getElementById('guide').textContent='Leave a section blank to keep its password. Use 8–63 printable ASCII characters.';
 }).catch(()=>{});
 const form=document.querySelector('form'),notice=document.querySelector('output'),save=document.querySelector('button');

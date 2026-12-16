@@ -154,7 +154,7 @@ window.Pages=(()=>{
  main.replaceChildren(title,...Object.values(screens),note);
  installStatus(title,go);
  window.showSecurity=s=>window.showStrip(s);
- const restriction=make('button','lockHint','Tunnel active · Stop it to change these settings '+icon('next'));
+ const restriction=make('button','lockHint','Manage IP routing before changing this setting '+icon('next'));
  restriction.dataset.go='tunnel';restriction.hidden=true;title.after(restriction);
  const fix=el('fix');title.append(fix);
  gps.querySelector('h2').parentElement.remove();
@@ -182,7 +182,7 @@ window.Pages=(()=>{
    status.classList.toggle('connected',online);
    bar.querySelector('[data-go=gps]').classList.toggle('running',!!window.gpsBusy);
    bar.querySelector('[data-go=rtk]').classList.toggle('running',!!(last&&online&&(last.tunnel||last.correcting)));
-   restriction.hidden=!(online&&last&&last.tunnel&&(['security','walk','speed','firmware'].includes(current)||current==='channel'&&(base||last.rev<626)));
+   restriction.hidden=!(online&&last&&last.tunnel&&(current==='security'||current==='channel'&&last.rev<626));
    if(current==='diagnose'&&online&&last){
     const v=n=>n?'v'+Math.floor(n/100)+'.'+n%100:'unknown';
     text('revision','Base '+v(base?last.rev:last.baseRev)+' · Rover '+v(base?last.roverRev:last.rev));
