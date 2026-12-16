@@ -8,6 +8,7 @@ QueueHandle_t outputCommands;
 // Only the base queues outbound radio frames. The rover assembles in
 // fifo[0] and uses the following slots to queue complete UART messages.
 uint32_t uartDrops=0;
+uint32_t listenUntil=0;
 unsigned backlog=0,head=0;
 void setOutput(unsigned output){
     if(output>2||master)return;
@@ -60,6 +61,12 @@ void serviceGps(){
         if(subscriber&&subscriber.available())subscriber.stop();
     }
     if(!uartReady)return;
+    if(!usbBridge&&!listenUntil){
+        uint8_t rx[1024];
+        int n=uart_read_bytes(port,rx,sizeof(rx),0);
+        auto now=millis();
+        for(int i=0;i<n;i++)lights::gga.feed(rx[i],now);
+    }
     if(!usbBridge&&!backlog)return;
     size_t space=0;
     if(uart_get_tx_buffer_free_size(port,&space)!=ESP_OK)return;
@@ -69,7 +76,11 @@ void serviceGps(){
         int n=std::min(int(sizeof(data)),dataPort().availableForWrite());
         if(n>0){
             int got=uart_read_bytes(port,data,n,0);
-            if(got>0)gpsBytes+=dataPort().write(data,got);
+            if(got>0){
+                auto now=millis();
+                for(int i=0;i<got;i++)lights::gga.feed(data[i],now);
+                gpsBytes+=dataPort().write(data,got);
+            }
         }
         unsigned take=std::min(unsigned(sizeof(data)),std::min(unsigned(space),unsigned(dataPort().available())));
         if(take){

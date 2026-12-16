@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.13.0">v6.13 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.14.0">v6.14 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** ESP32 reads RTCM3 corrections from a fixed GNSS receiver and sends them over ESP-NOW to the **rover** ESP32. The rover delivers the corrections to a mobile GNSS receiver over serial, or to a local TCP client on port 2101.
 
@@ -20,7 +20,7 @@ The **TCP/IP tunnel** shares the same ESP-NOW link, with priority given to RTK c
 
 ![RTK diagram showing the base and rover, radio path, UARTs, Wi-Fi uplink and tunnel](docs/screens/link.png)
 
-**Updating to v6.13?** [Check both board versions first](#choose-the-right-update-path). Upgrade both for confirmed rate changes. If an older base does not report its revision to Android, check it over USB and use the appropriate update file. The bundled installer stays disabled for unverified targets.
+**Updating to v6.14?** [Check both board versions first](#choose-the-right-update-path). Upgrade both for remote status LED controls. If an older base does not report its revision to Android, check it over USB and use the appropriate update file. The bundled installer stays disabled for unverified targets.
 
 **Start with the browser installer** for a new pair. The rover hosts its own dashboard, so no app or home Wi-Fi is required. Public Android and Windows downloads are demos. [Private app builds](#configuration-apps) use your pair’s credentials.
 
@@ -72,7 +72,7 @@ Open the dashboard directly over the rover hotspot or S3 USB Ethernet. With the 
 | Change rate, power, channel or encryption | [Radio settings](https://192.168.4.1/#radio) |
 | Preview commands for an RTK1010 or UM960 | [GPS receiver](https://192.168.4.1/rtk#receiver) |
 | Select GPS and LED pins or enable S3 Ethernet | [Pins & USB](https://192.168.4.1/rtk#pins) |
-| Dim the LED or check the board | [LED brightness](https://192.168.4.1/#light) or [Diagnostics](https://192.168.4.1/#diagnose) |
+| Set RGB, blink patterns or brightness | [Status LEDs](https://192.168.4.1/rtk#indicators), [PWM brightness](https://192.168.4.1/#light) or [Diagnostics](https://192.168.4.1/#diagnose) |
 | Install a prepared package | [Firmware](https://192.168.4.1/#update) |
 
 The dashboard shows signal strength in both directions, round-trip time and the percentage of confirmed pings. Both screenshots use simulated data.
@@ -83,7 +83,7 @@ The dashboard shows signal strength in both directions, round-trip time and the 
 
 You can test the radio link with just the two ESP32 boards before connecting GNSS receivers. The base (also called the master) sends regular pings and the rover replies.
 
-For a first walk, leave the base stationary and choose **Range walk → Start walk**. Use **Mark point** at landmarks. Select **Finish walk** and **Download walk CSV** before restarting or starting another walk. The rover keeps the most recent 1,024 samples in RAM. The optional external LEDs flash on successful pings. Set their PWM brightness under **LED brightness**.
+For a first walk, leave the base stationary and choose **Range walk → Start walk**. Use **Mark point** at landmarks. Select **Finish walk** and **Download walk CSV** before restarting or starting another walk. The rover keeps the most recent 1,024 samples in RAM. The optional external LEDs flash on successful pings. Set their brightness under **PWM brightness**.
 
 For a raw radio test, stop walks and the tunnel, switch off RTCM, then set the duration and packet size in **Speed test**. Pings pause during a transfer. Compare delivered kilobits per second and packet loss at the same locations. Try **LR 250 kbps** for distance and a faster mode at short range.
 
@@ -132,6 +132,30 @@ Select **GPS receiver** in the web menu or **Menu → GPS receiver** on Android.
 Connect ESP TX to receiver RX as well as receiver TX to ESP RX for commands and replies. Select the correct current baud when corrections are off. An active stream uses its configured baud. Stop USB injection before sending. The paired control path authenticates requests, rejects stale requests and reports UART delivery separately from the first matching reply. A receiver may ignore a command. Verify the actual receiver state before relying on it.
 
 The [RTK1010 presets](https://github.com/wjcloudy/rtk1010-router) cover queries, fix and output rates, role and correction source. No power-cycle or factory reset is issued. [Unicore N4 commands](https://en.unicore.com/uploads/file/20241219/Unicore_Reference_Commands_Manual_For_N4_High_Precision_Products_V2_EN_R1.4.pdf) include mode, RTCM message selection, COM port baud and explicit save. Supported commands vary by module and firmware. Changing a receiver baud may require updating the matching ESP serial speed. Averaging a base position starts a new local reference and does not provide a surveyed position.
+
+## Status LEDs
+
+Choose **Menu → Status LEDs** on Android, **Hardware → Status LEDs** in the [web dashboard](https://192.168.4.1/rtk#indicators), or **LEDs** on Windows. Select **Base** or **Rover**. Each board saves its own settings. The two indicators can run different modes simultaneously. Use v6.14 on both boards, enable ESP-NOW encryption and exit USB injection to edit settings.
+
+- **Single LED** defaults to GPIO 2 and blinks on confirmed pings. Change its pin in **Pins & USB**. **PWM brightness** retains the paired brightness control and the rover override. Use a series resistor with an external LED.
+- **Addressable RGB pixel** uses the ESP32 RMT peripheral for one WS2812-compatible LED. The S3 N16R8 profile starts with signal strength, GPIO 48, GRB and 5% brightness. Other profiles start with no pixel. Check your board before enabling a pin. [Espressif's DevKitC-1 revisions](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html) use GPIO 48 or 38. Third-party boards can differ. Choose **No RGB pixel** to release the pin.
+- **Save** on the selected board, then choose **Test saved LEDs**. For three seconds the PWM LED lights and the pixel cycles red, green and blue. If red and green are swapped, change GRB to RGB. Zero brightness stays dark. Power and USB activity LEDs are wired to hardware.
+
+| Mode | RGB indication | Single LED |
+| --- | --- | --- |
+| Confirmed ping | Green blink | One blink per reply |
+| Signal strength | Red below −85 dBm, amber −85 to −71, green −70 or stronger. Dark after lost pings | 1, 2 or 3 flashes |
+| Operating mode | White link only, green RTK serial enabled, blue IP tunnel, cyan both, purple busy, red link lost | 1 link only or lost, 2 tunnel, 3 RTK or both, steady while busy |
+| RTCM freshness | Green under 2 seconds, amber from 2 to under 5, red waiting or stale, dark when disabled | 3 fresh, 2 ageing, 1 stale |
+| GPS fix | Green RTK fixed, amber float, blue standard or differential, red no fix or other quality | 3 fixed, 2 float, 1 other |
+| GPS satellites | Satellites used by the receiver. Red below 6, amber 6–11, green 12 or more | 1, 2 or 3 flashes |
+| RTCM satellites | Satellites in the most recent MSM message for a single constellation, same colour thresholds | 1, 2 or 3 flashes |
+| Tunnel traffic | Blue pulses on IP traffic | Blink with traffic |
+| Off | Dark | Dark |
+
+Flash groups repeat every two seconds. Signal strength uses the selected board's last confirmed inbound ping or reply. RTCM freshness counts real, CRC-checked corrections only. Simulated frames do not light it. The base measures input and the rover measures reassembled frames. These indicators cannot confirm that the receiver has applied corrections.
+
+For GPS modes, enable serial in **Link → Setup** and wire receiver TX to the selected board's RX. Enable NMEA GGA output at the configured speed. RangePair checks the sentence checksum and extracts only quality and satellites used. GPS and MSM readings turn dark after five seconds without valid data. A corrections-only wire to receiver RX cannot provide a GPS fix indication.
 
 ## Configuration apps
 

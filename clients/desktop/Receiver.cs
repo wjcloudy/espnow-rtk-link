@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using System.Text.RegularExpressions;
 
 partial class Dashboard {
+    static string OutputPins(string profile){return profile=="3"?"0 1 3 4 5 6 7 10":profile=="2"?"1 2 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 21 38 39 40 41 42 47 48":"4 13 14 16 17 18 19 21 22 23 25 26 27 32 33";}
     Action<string> receiverUpdate;
     void Receiver(){
         using(var f=new Form())
@@ -27,7 +28,7 @@ partial class Dashboard {
             var preview=L(f,"",22,196,600,28,16,Style.blue,true);
             string[] g=null;string key="",token="";DateTime sent=DateTime.MinValue,seen=sent;
             var result=L(f,"",22,488,600,75,14,Style.mint);
-            bool wired=false;
+            bool wired=false;string pixel="0";
             var native=B(f,"USB Ethernet",265,437,360,()=>{
                 if(g==null||token!=""||(DateTime.Now-seen).TotalSeconds>4)return;
                 var mode=wired?"Wi-Fi and serial":"USB Ethernet and serial";
@@ -46,7 +47,7 @@ partial class Dashboard {
             Action<bool> submit=pin=>{
                 if(g==null||token!=""||(DateTime.Now-seen).TotalSeconds>4)return;
                 var values=pin?pins.Select(p=>p.Text).ToArray():g.Skip(3).Take(3).ToArray();
-                if(values.Distinct().Count()!=3){result.Text="Pick three distinct pins.";return;}
+                if(values.Distinct().Count()!=3||(pixel!="0"&&values.Contains(pixel))){result.Text="Pick separate pins for GPS, PWM and RGB.";return;}
                 int index=pin?0:Array.FindIndex(rows,row=>row[0]==model.Text&&row[1]==action.Text)+1;
                 if(!pin&&index<1)return;
                 var text=end.Text+"   RX "+values[0]+"   TX "+values[1]+"   LED "+values[2];
@@ -71,6 +72,7 @@ partial class Dashboard {
                 if(!match.Success){info.Text="Update both boards to firmware 6.8.";save.Enabled=send.Enabled=false;return;}
                 var a=match.Groups[1].Value.Split(',');if(a.Length!=7)return;
                 g=a;seen=DateTime.Now;
+                pixel=Regex.Match(s,"\"light"+end.SelectedIndex+"\":\\[\\d+,(\\d+),").Groups[1].Value;
                 string side=end.SelectedIndex==0?"base":"rover";
                 native.Visible=s.Contains("\""+side+"Native\":1");
                 wired=Regex.IsMatch(s,"\""+side+"Usb\":[12]");
@@ -81,7 +83,7 @@ partial class Dashboard {
                 var next=string.Join("/",g.Skip(2).Take(4))+"/"+b;
                 if(active&&key!=next){
                     key=next;
-                    var list=g[2]=="3"?"0 1 3 4 5 6 7 10":g[2]=="2"?"1 2 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 21 38 39 40 41 42 47 48":"4 13 14 16 17 18 19 21 22 23 25 26 27 32 33";
+                    var list=OutputPins(g[2]);
                     for(int i=0;i<3;i++){
                         pins[i].Items.Clear();
                         pins[i].Items.AddRange((list+(i==0&&g[2]=="1"?" 34 35 36 39":i==2&&g[2]!="2"?" 2":"")).Split(' '));

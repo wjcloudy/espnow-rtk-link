@@ -55,7 +55,7 @@ function setupWizard(host,go,phone){
   find('secureLink').hidden=!s||!!s.enc;
   find('secureLink').disabled=$('switchEnc').disabled||!!busy;
   find('testLight').disabled=!s||!!busy||$('blink').disabled||!s.lamp;
-  put(find('linkHelp'),s&&!s.lamp?'The LED is off. Adjust it under LED brightness.':'The optional LED check flashes for three seconds.');
+  put(find('linkHelp'),s&&!s.lamp?'The LED is off. Adjust it under PWM brightness.':'The optional LED check flashes for three seconds.');
   const matches=p=>s&&s.boot===p.boot&&s.baseBoot===p.baseBoot&&s.mode===p.rate&&s.power===p.before.power&&s.interval===p.before.interval;
   if(confirmed&&s&&!matches(confirmed)){
    confirmed=null;put(find('rateNote'),'The radio settings changed or a board restarted. Check the current rate.');

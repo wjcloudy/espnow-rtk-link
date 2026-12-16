@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 const read=f=>fs.readFileSync(f,'utf8');
 const home=read('src/dashboard.h').split('R"RP(')[1].split(')RP";')[0];
 const phone=process.env.RANGEPAIR_TEST_ASSETS;
-const state={fw:6,rev:613,boot:111,baseBoot:222,baseRev:613,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
+const state={fw:6,rev:614,boot:111,baseBoot:222,baseRev:614,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
 const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'lr250',ch:6,baseRSSI:-65,roverRSSI:-62,baud:0,roverBaud:115200,io:1,wan:1,wRows:[],gps0:[123,0,1,16,17,2,0,''],gps1:[124,0,1,16,17,2,0,'']};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
@@ -99,15 +99,15 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('transition'));
   assert(await page.isDisabled('#otaStart'));
   assert(await page.isEnabled('#updateFile'));
-  await page.evaluate(()=>update({...last,rev:613,baseRev:0}));
+  await page.evaluate(()=>update({...last,rev:614,baseRev:0}));
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('unknown'));
-  await page.evaluate(()=>update({...last,baseRev:613}));
+  await page.evaluate(()=>update({...last,baseRev:614}));
   await page.waitForFunction(()=>!document.querySelector('#otaStart').disabled);
  }
  if(!app){
   await open('update');
   await page.route('**/update',route=>route.fulfill({body:'ok'}));
-  const data=Buffer.alloc(1132);data.writeUInt32LE(613,4);data.writeUInt32LE(1024,8);
+  const data=Buffer.alloc(1132);data.writeUInt32LE(614,4);data.writeUInt32LE(1024,8);
   await page.setInputFiles('#file',{name:'mock.rpu',mimeType:'application/octet-stream',buffer:data});
   await click('#install');
   await page.waitForFunction(()=>document.querySelector('#report').textContent.includes('Waiting for the selected'));
@@ -176,6 +176,14 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
    baud:115200,roverBaud:9600,io:1,limit:10,age:100,uartFrames:2,wan:1,wState:0,wRows:[]};
   const save=body=>{
    settingsPosts.push(body);
+   if(body.startsWith('gp ')){
+    const [,i,token,level,op,pwm,rgb,pin]=body.split(' ').map(Number);
+    const g=snapshot['gps'+i],l=snapshot['light'+i];
+    if(g[0]!==token)return false;
+    g[0]++;g[1]=token;g[6]=op===65534?7:8;
+    if(op===65534)l.splice(0,5,pwm,pin,rgb%16,level,rgb>>4);
+    return true;
+   }
    [snapshot.baud,snapshot.limit,snapshot.roverBaud]=body.split(' ').map(Number);
    return true;
   };
@@ -214,6 +222,41 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForSelector('#rSettings');
   assert.deepEqual(await page.evaluate(()=>posts),[]);
  }
+ await open('indicators');
+ await page.waitForSelector('#rLights');
+ assert(await page.isHidden('#rLightFields'));
+ await page.evaluate(()=>Object.assign(snapshot,{
+  gps0:[120,0,2,16,17,2,0,''],gps1:[220,0,1,16,17,2,0,''],
+  light0:[1,48,2,50,0,4,18,8,-67,3,0],light1:[1,0,0,50,0,-1,-1,-1,-83,3,20]
+ }));
+ await page.waitForSelector('#rLightFields');
+ assert.equal(await page.inputValue('#rRgbPin'),'48');
+ assert.equal(await page.inputValue('#rRgbMode'),'2');
+ assert.equal(await page.locator('#rRgbPin option:is([value="2"],[value="16"],[value="17"])').count(),0);
+ assert.match(await page.textContent('#rLightLive'),/RTK fixed.*18 used.*8 in MSM/);
+ for(const width of [320,390,768,1024,1440]){
+  await page.setViewportSize({width,height:900});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'LED width '+width);
+ }
+ await page.setViewportSize({width:app?390:1200,height:960});
+ await capture(app?'led-phone':'led-web');
+ await page.selectOption('#rRgbPin','38');
+ await page.selectOption('#rRgbMode','5');
+ await page.selectOption('#rPwmMode','4');
+ await page.selectOption('#rOrder','1');
+ await page.fill('#rLevel','1.5');
+ assert(await page.isDisabled('#rLightTest'));
+ await click('#rLightSave');
+ await page.waitForFunction(()=>document.querySelector('#rResult').textContent.includes('LED settings saved'));
+ await click('#rLightTest');
+ await page.waitForFunction(()=>document.querySelector('#rResult').textContent.includes('Testing saved'));
+ await page.selectOption('#rSide','1');
+ assert.equal(await page.inputValue('#rRgbPin'),'0');
+ assert(await page.isDisabled('#rLevel'));
+ await page.selectOption('#rPwmMode','6');
+ await click('#rLightSave');
+ await page.waitForFunction(()=>document.querySelector('#rResult').textContent.includes('LED settings saved'));
+ assert.deepEqual(await page.evaluate(()=>settingsPosts.slice(-3)),['gp 0 120 15 65534 4 21 38','gp 0 121 0 65533 0 0 0','gp 1 220 50 65534 6 0 0']);
  assert.deepEqual(errors,[]);
  await page.close();console.log((app?'Android':'Web')+' wizard, link checks, save confirmation and layouts passed');
  }
@@ -224,7 +267,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  const appCode=read('flash/app.js').replace(/^import .*$/gm,'');
  await installer.route('**/app.js',route=>route.fulfill({contentType:'application/javascript',body:[
    'const createPair=async target=>({target,dashAuth:"Basic ",dashPin:"00"});',
-   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:613})});',
+   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:614})});',
    appCode,
    'window.identify=()=>{boards=["one","two"];draw()};'
  ].join('\n')}));

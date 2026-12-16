@@ -14,6 +14,19 @@ h1{font-size:26px;margin:24px 0 15px}
 <div id="rtkPanel">
 <style>
 #rtkPanel{--rfg:var(--text,#e5edf6);--rsub:var(--text2,#adbdce);color:var(--rfg);font-size:15px;line-height:1.5}
+#rtkPanel #rLights h2{margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line,#7775)}
+#rtkPanel #rLightLive{color:var(--mint,#27b693);font-variant-numeric:tabular-nums}
+#rtkPanel #rLights details{margin:12px 0}
+#rtkPanel #rLights summary{cursor:pointer;color:var(--sky)}
+#rtkPanel #rLights .gpgrid{gap:10px;margin-top:10px}
+#rtkPanel #rLights label{margin-top:0}
+#rtkPanel #rLights p{margin-top:8px}
+#rtkPanel #rLights #rPwmLabel{margin-top:8px}
+@media(min-width:355px){
+ #rtkPanel #rLights .gpgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #rtkPanel #rLights .ledSelection{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+ #rtkPanel #rLights :is(button,select){font-size:14px;padding-inline:8px}
+}
 #rtkPanel .rtop{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #rtkPanel .rtop strong{font-size:16px;color:#27b693}
 #rtkPanel small,#rtkPanel p,#rtkPanel label,#rtkPanel dt{font-size:14px;color:var(--rsub)}
@@ -103,10 +116,29 @@ h1{font-size:26px;margin:24px 0 15px}
 <p id="rAdvice"></p>
 <button id="rSend" class="gpwide primary" disabled>Review and send</button>
 </div>
+<div id="rLights" hidden>
+<p id="rLightLive"></p>
+<div id="rLightFields" hidden>
+<h2>RGB pixel</h2>
+<div class="gpgrid"><label>Data pin<select id="rRgbPin"></select></label>
+<label>Colour order<select id="rOrder"><option value="0">GRB</option><option value="1">RGB</option></select></label></div>
+<div class="gpgrid ledSelection"><label>Show on RGB<select id="rRgbMode"></select></label>
+<label>Level (%)<input type="number" id="rLevel" min="0" max="100" step="0.1" inputmode="decimal"></label></div>
+<p id="rRgbHelp"></p>
+<h2>Single LED · PWM</h2>
+<label id="rPwmLabel">Flash pattern<select id="rPwmMode"></select></label>
+<p id="rPwmHelp"></p>
+<div class="gpgrid"><button id="rLightSave" class="primary" disabled>Save on base</button><button id="rLightTest" disabled>Test saved LEDs</button></div>
+<output id="rLedResult" role="status"></output><p id="rLightHint"></p>
+<details><summary>Wiring and GPS data</summary><p>For a WS2812-compatible pixel, try GPIO 48 on the N16R8 or GPIO 38 on some revisions. Check the wiring first. Use GRB initially. Try RGB if red and green are swapped. Save, then test for red, green and blue in order. A zero brightness stays dark.</p>
+<p>GPS fix and satellites used need NMEA GGA from the receiver TX to this board’s RX. Enable the serial link and match the baud rate. RTCM counts come from one constellation per MSM message. Both satellite readings clear after 5 seconds.</p></details>
+<div class="gpgrid"><button data-link="light">PWM brightness</button><button data-link="pins">Pins &amp; USB</button></div>
+</div></div>
 <div id="rPins" hidden>
+<button data-link="indicators" class="gpwide">Status LEDs and RGB modes →</button>
 <p>Connect ESP RX to GPS TX and ESP TX to GPS RX. Use 3.3 V serial and a common ground. Switch off corrections before changing pins. BOOT stays available for recovery.</p>
 <div class="gpgrid"><label>GPS input · RX<select id="rPinRx"></select></label><label>GPS output · TX<select id="rPinTx"></select></label></div>
-<label>Status LED<select id="rPinLed"></select></label><p id="rConflict"></p>
+<label>Single LED · PWM<select id="rPinLed"></select></label><p id="rConflict"></p>
 <button id="rSavePins" class="gpwide primary" disabled>Save pins on this board</button>
 <div id="rNative" hidden style="border-top:1px solid var(--line);padding-top:18px;margin-top:20px">
 <h2>Native USB · ESP32-S3</h2>
@@ -210,7 +242,10 @@ h1{font-size:26px;margin:24px 0 15px}
 <script>
 /* RTK SCRIPT */
 (()=>{
-const get=id=>document.getElementById('r'+id),set=(id,t)=>get(id).textContent=t;
+const get=id=>document.getElementById('r'+id),set=(id,t)=>{
+ get(id).textContent=t;
+ if(id==='Result')get('LedResult').textContent=t;
+};
 const app=typeof Phone!=='undefined',panel=get('tkPanel');
 let dirty=false,limitDirty=false,dirtyOut=false,latest=null,want=null,desired=-1,until=0,outUntil=0;
 const label=x=>['TCP only','GPS serial + TCP','USB injection + TCP'][x];
@@ -452,6 +487,65 @@ function buildChoices(){
  recipes.forEach(([model,title],i)=>{if(model===get('Model').value)get('Recipe').add(new Option(title,i+1))});
  updateGps();
 }
+const ledModes=[
+ ['Off','No automatic light.','Off'],
+ ['Confirmed ping','Green blink on each successful ping.','One blink on each successful ping.'],
+ ['Signal strength','Red below −85 dBm, amber to −71, green from −70. Dark when lost.','1 weak, 2 fair, 3 strong. Dark when lost.'],
+ ['Operating mode','White for link only, green for RTK enabled, blue for tunnel, cyan for both, purple when busy, red if link lost.','1 link only or lost, 2 tunnel, 3 RTK or both, steady when busy.'],
+ ['RTCM freshness','Green under 2 s, amber under 5 s, red if waiting or stale. Dark when disabled.','1 waiting or stale, 2 ageing, 3 fresh. Dark when disabled.'],
+ ['GPS fix','Red for no fix, blue for standard or differential, amber for RTK float, green for RTK fixed.','1 no RTK, 2 float, 3 fixed.'],
+ ['GPS satellites','Red below 6 satellites, amber for 6–11, green for 12 or more.','1 below 6 satellites, 2 for 6–11, 3 for 12 or more.'],
+ ['RTCM satellites','Red below 6 satellites, amber for 6–11, green for 12 or more.','1 below 6 satellites, 2 for 6–11, 3 for 12 or more.'],
+ ['Tunnel traffic','Blue pulses while IP packets pass.','Blink on IP traffic.']
+];
+for(const id of ['RgbMode','PwmMode'])ledModes.forEach(([label],i)=>get(id).add(new Option(label,i)));
+let lightKey='';
+const ledIds=['PwmMode','RgbPin','RgbMode','Level','Order'];
+const ledValues=()=>ledIds.map((id,i)=>i===3?Math.round(+get(id).value*10):+get(id).value);
+function refreshLights(side,g,live){
+ const l=latest?.['light'+side];
+ const available=live&&!!l;
+ get('LightFields').hidden=!available;
+ get('LightSave').disabled=get('LightTest').disabled=true;
+ if(!available){
+  set('LightLive',live?'Update both boards to v6.14 for LED modes.':'Connect to the selected board with ESP-NOW encryption on.');
+  return;
+ }
+ const key=[side,...g.slice(2,6),...l.slice(0,5)].join('/');
+ if(key!==lightKey){
+  lightKey=key;
+  const pins=Array.from(get('PinTx').options).map(o=>+o.value).filter(p=>p&&!g.slice(3,6).includes(p));
+  get('RgbPin').replaceChildren(new Option('No RGB pixel',0),...pins.map(p=>new Option('GPIO '+p,p)));
+  ledIds.forEach((id,i)=>get(id).value=i===3?l[i]/10:l[i]);
+ }
+ const [pwm,pin,rgb,level]=ledValues();
+ const fix=['No fix','GPS','Differential','PPS','RTK fixed','RTK float','Estimated','Manual','Simulation'][l[5]]||'No GGA';
+ set('LightLive',[l[8]?l[8]+' dBm':'No ping',fix,l[6]<0?'':l[6]+' used',l[7]<0?'':l[7]+' in MSM',l[10]===255?'RTCM off':l[10]===254?'Waiting for RTCM':'RTCM '+l[10]+' s ago'].filter(Boolean).join(' · '));
+ for(const id of ['Order','RgbMode','Level'])get(id).disabled=!pin;
+ if(!pin)get('Level').value=l[3]/10;
+ set('RgbHelp',!pin?'Choose a free GPIO to enable a WS2812-compatible pixel.':!level?'Brightness is zero. The RGB pixel will stay dark.':ledModes[rgb][1]);
+ set('PwmHelp','GPIO '+g[5]+' · '+ledModes[pwm][2]+(pwm>=2&&pwm<=7?' Flashes repeat every 2 s.':''));
+ const invalid=!!pin&&(!get('Level').value||!get('Level').checkValidity());
+ const dirty=ledValues().some((v,i)=>v!==l[i]);
+ const busy=!!pending||latest.io===2;
+ get('LightSave').disabled=busy||invalid||!dirty;
+ get('LightTest').disabled=busy||dirty||invalid;
+ set('LightSave','Save on '+sideName().toLowerCase());
+ set('LightHint',latest.io===2?'Stop USB injection to change settings.':invalid?'Choose 0 to 100% in steps of 0.1%.':dirty?'Save before testing. Only this board will change.':'Test runs for 3 seconds at saved brightness. RGB cycles red, green, blue.');
+}
+async function saveLight(test){
+ const i=selected(),g=latest?.['gps'+i];
+ if(!g?.[0]||pending||get(test?'LightTest':'LightSave').disabled)return;
+ const [pwm,pin,rgb,level,order]=ledValues();
+ if(!test&&pin&&pin!==latest['light'+i][1]&&!confirm('Drive GPIO '+pin+' on the '+sideName().toLowerCase()+'? Check that it is wired to the RGB pixel.'))return;
+ pending={side:i,name:sideName(),token:g[0],end:Date.now()+7000};
+ set('Result','Waiting for '+sideName().toLowerCase()+'…');updateGps();
+ const data=test?[0,65533,0,0,0]:[level,65534,pwm,rgb+16*order,pin];
+ try{await request(['gp',i,g[0],...data].join(' '))}catch(e){pending=null;set('Result','Check the connection and retry.')}
+}
+get('LightSave').onclick=()=>saveLight(false);
+get('LightTest').onclick=()=>saveLight(true);
+for(const id of ledIds)get(id).oninput=updateGps;
 function updateGps(){
  const side=selected(),s=latest,g=s?.['gps'+side];
  const live=!!(g?.[0]&&s.enc&&(s.paired||side===1)&&!s.setup);
@@ -476,15 +570,18 @@ function updateGps(){
  if(pending){
   const dest=s?.['gps'+pending.side];
   if(dest?.[1]===pending.token){
-   set('Result',pending.name+' · '+(['Waiting','Sent to UART. Receiver acceptance is unconfirmed.','Pins saved.','Board busy. Stop USB injection or wait a few seconds.','Check pin assignments, baud rate and RTK settings.','Serial or storage error.','USB mode saved. Reconnecting after restart.'][dest[6]]||'Unknown result')+(dest[7]?' Reply: '+dest[7]:''));
+   set('Result',pending.name+' · '+(['Waiting','Sent to UART. Receiver acceptance is unconfirmed.','Pins saved.','Board busy. Stop USB injection or wait a few seconds.','Check pin assignments, baud rate and RTK settings.','Serial or storage error.','USB mode saved. Reconnecting after restart.','LED settings saved.','Testing saved LEDs for 3 seconds.'][dest[6]]||'Unknown result')+(dest[7]?' Reply: '+dest[7]:''));
    if(dest[6]!==1||dest[7]||Date.now()>pending.end)pending=null;
   }else if(Date.now()>pending.end){set('Result','No confirmation. Check the receiver before trying again.');pending=null}
  }
  const chosen=recipes[Number(get('Recipe').value)-1];
  set('Preview',chosen?.[2]||'Choose a command');
  set('Advice',chosen?.[2].startsWith('CONFIG COM')?'This changes the receiver port speed. Match the ESP baud rate afterwards.':chosen?.[0]==='RTK1010'?'Commands take effect on the receiver. Saving to flash on this model may require a separate power cycle.':'COM1, COM2 and COM3 refer to receiver ports. Use Save receiver settings separately to make changes permanent.');
- const clash=new Set(pinValues()).size!==3;
- set('Conflict',clash?'Choose three different pins.':s?.baud?'In Link setup, set Base RX to Off and save before changing pins.':'Power off before rewiring. Avoid pins used by other hardware.');
+ get('Side').disabled=!!pending;
+ refreshLights(side,g,live);
+ const pixel=s?.['light'+side]?.[1];
+ const clash=new Set(pinValues()).size!==3||!!(pixel&&pinValues().includes(pixel));
+ set('Conflict',clash?'Use different pins for GPS, PWM and RGB.':s?.baud?'In Link setup, set Base RX to Off and save before changing pins.':'Power off before rewiring. Avoid pins used by other hardware.');
  get('Send').disabled=!live||!chosen||!!pending||s.io===2;
  get('SavePins').disabled=!live||!!pending||clash||!!s.baud||s.io===2;
 }
@@ -507,17 +604,19 @@ get('ChangeUsb').onclick=async()=>{
  set('Result','Requesting USB change…');updateGps();
  try{await request(['gp',i,g[0],wired?0:1,65535,0,0,0].join(' '))}catch(e){pending=null;set('Result','Check USB mode after reconnecting.')}
 };
-get('Side').onchange=()=>{device='';if(!pending)set('Result','');updateGps()};
+get('Side').onchange=()=>{device=lightKey='';if(!pending)set('Result','');updateGps()};
 get('Model').onchange=buildChoices;
 for(const k of ['PinRx','PinTx','PinLed','Recipe'])get(k).onchange=updateGps;
 get('Send').onclick=()=>submitGps(false);get('SavePins').onclick=()=>submitGps(true);
 window.openReceiver=key=>{
  const wifi=key==='wifi'||panel.classList.contains('setup');
  if(tab==='wifi'&&!wifi)get('Key').value='';
+ if(tab!==key&&!pending)set('Result','');
  tab=key;
  const link=['rtk','diagram','stats'].includes(key)&&!wifi;
  get('Normal').hidden=!(link||wifi);get('Gps').hidden=link||wifi;
- get('Config').hidden=key==='pins';get('Pins').hidden=key!=='pins';
+ get('Result').hidden=get('Connection').hidden=key==='indicators';
+ get('Lights').hidden=key!=='indicators';get('Config').hidden=key!=='receiver';get('Pins').hidden=key!=='pins';
  get('Overview').hidden=get('Tabs').hidden=!link;
  get('Settings').hidden=get('Hardware').hidden=!link||key!=='rtk';
  get('Wiring').hidden=!link||key!=='diagram';get('Counters').hidden=!link||key!=='stats';
@@ -527,7 +626,7 @@ window.openReceiver=key=>{
 };
 function jump(key){
  if(app)window.Pages.go(key);
- else if(key==='tunnel')location.href='/#tunnel';
+ else if(key==='tunnel'||key==='light')location.href='/#'+key;
  else location.hash=key;
 }
 if(!app)get('Checks').textContent='Tunnel details';

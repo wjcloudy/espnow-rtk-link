@@ -5,12 +5,15 @@ struct GpsStatus {
     char reply[58];
 };
 struct Telemetry {Stats stats; GpsStatus gps;};
-static_assert(sizeof(Telemetry)<=214);
+struct Extended {Telemetry legacy;indicator::Report lights;};
+static_assert(sizeof(Extended)<=214);
 GpsStatus gps{},peerGps{};
 struct GpsRequest {
     uint32_t target,token,baud,command,rx,tx,led;
     bool valid() const {
         if(target>1||!token||rx>48||tx>48||led>48)return false;
+        if(command==65533)return !baud&&!rx&&!tx&&!led;
+        if(command==65534)return baud<=1000&&rx<=indicator::Traffic&&tx%16<=indicator::Traffic&&tx<32;
         if(command==65535)return baud<=1&&!rx&&!tx&&!led;
         if(!command)return !baud;
         return Settings::supported(baud)&&command<=std::size(gpsCommands);
@@ -18,7 +21,7 @@ struct GpsRequest {
 };
 QueueHandle_t gpsJobs;
 GpsRequest pendingGps{};
-uint32_t gpsRetry=0,gpsDeadline=0,listenUntil=0;
+uint32_t gpsRetry=0,gpsDeadline=0;
 bool tempUart=false;
 char replyLine[96];
 unsigned replyLen=0;
@@ -67,9 +70,19 @@ void readReply(const uint8_t* buf,int len){
 uint8_t applyGps(const GpsRequest& q){
     if(usbBridge||updating()||switching||runUntil||!encrypted||pendingBoot()||listenUntil||directProbe)return 3;
     // Reserved control opcode uses the same per-board replay token as pin changes.
+    // 65533 tests saved outputs. 65534 reuses the fixed request fields
+    // for RGB permille, PWM mode, RGB mode + order bit and pixel GPIO.
+    if(q.command==65533){lights::test();return 8;}
+    if(q.command==65534){
+        indicator::Config next{uint16_t(q.baud),uint8_t(q.led),uint8_t(q.rx),uint8_t(q.tx%16),uint8_t(q.tx/16)};
+        if(!lights::available(next.pin))return 4;
+        return lights::install(next,true)?7:5;
+    }
     if(q.command==65535)return saveLan(q.baud!=0)?6:3;
     if(!q.command){
         PinMap p{uint8_t(q.rx),uint8_t(q.tx),uint8_t(q.led)};
+        auto rgb=lights::config.pin;
+        if(rgb&&(p.rx==rgb||p.tx==rgb||p.led==rgb))return 4;
         if(!p.valid()||uartReady||waitingForConfig)return 4;
         if(p.led!=ledPin&&!ledcAttach(p.led,PWM_HZ,PWM_BITS))return 5;
         if(prefs.putBytes("pins",&p,sizeof(p))!=sizeof(p)){
@@ -78,7 +91,7 @@ uint8_t applyGps(const GpsRequest& q){
         }
         if(p.led!=ledPin){
             ledcWrite(ledPin,0);ledcDetach(ledPin);gpio_reset_pin(gpio_num_t(ledPin));
-            ledPin=p.led;ledcWrite(ledPin,ledOn?ledDuty():0);
+            ledPin=p.led;ledcWrite(ledPin,0);lights::refreshPwm=true;
         }
         gps.rx=gpsRx=p.rx;gps.tx=gpsTx=p.tx;gps.led=ledPin;
         return 2;
@@ -115,7 +128,7 @@ void gpsTick(){
         if(due(listenUntil)||updating()||!encrypted)releaseGps();
         else if(tempUart||!master){
             uint8_t data[384];int n=uart_read_bytes(port,data,sizeof(data),0);
-            if(n>0)readReply(data,n);
+            if(n>0){readReply(data,n);if(!tempUart)for(int i=0;i<n;i++)lights::gga.feed(data[i],millis());}
         }
     }
     GpsRequest q;
@@ -139,5 +152,13 @@ void appendGps(char* out,size_t cap){
         size_t n=strlen(out)-1;
         snprintf(out+n,cap-n,",\"gps%u\":[%u,%u,%u,%u,%u,%u,%u,\"%s\"]}",i,
            localSide||linked()?g.token:0,g.last,g.profile,g.rx,g.tx,g.led,g.result,g.reply);
+        if(localSide||(linked()&&hasLights)){
+            auto l=localSide?lights::report():lights::remote;
+            auto c=l.config;
+            if(!c.valid()||c.pin>48)continue;
+            n=strlen(out)-1;
+            snprintf(out+n,cap-n,",\"light%u\":[%u,%u,%u,%u,%u,%d,%d,%d,%d,%u,%u]}",i,
+                c.pwm,c.pin,c.rgb,c.level,c.order,l.fix,l.used,l.observed,l.signal,l.services,l.age);
+        }
     }
 }

@@ -62,7 +62,8 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <button class="primary wide" id="apply">Apply settings</button>
 <p>If the link fails four times, the previous settings return. Transmit power also affects the hotspot.</p>
 </article></section>
-<article><div class="row"><h2>LED brightness</h2><strong class="mint" id="lampNow">—</strong></div>
+<article><div class="row"><h2>PWM brightness</h2><strong class="mint" id="lampNow">—</strong></div>
+<p>Single LED only. For RGB brightness and modes, open Status LEDs.</p>
 <div class="form"><label>Brightness (%)<input type="number" step="0.1" min="0" max="100" inputmode="decimal" id="lamp" value="5"></label>
 <button id="lampSave" class="primary" style="align-self:end" disabled>Save on both</button></div>
 <button id="lampLocal" class="primary wide" hidden>Save rover only</button><p id="lampHelp">0 switches off both LEDs. Try 1% at night. Saved across restarts.</p></article>
@@ -88,7 +89,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <article><h2>RTK corrections</h2><a style="color:#61e5c5" href="/rtk">Open RTCM dashboard &rarr;</a></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.13 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.14 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250'];

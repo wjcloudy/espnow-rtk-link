@@ -15,13 +15,14 @@ const icons={
  diagnose:'M2 12h5l3-9 4 18 3-9h5',update:'M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6',menu:'M3 6h18M3 12h18M3 18h18',
  theme:'M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10z'};
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';
+icons.indicators=icons.light;
 icons.setup='M4 12l5 5L20 6 M21 12a9 9 0 1 1-7-9';
 icons.wifi=icons.hotspot;
 const groups=[
  ['Overview',['live','Dashboard'],['setup','Setup wizard']],
  ['Field tests',['walk','Range walk'],['speed','Speed test']],
  ['Connections',['rtk','RTK + IP tunnel'],['tunnel','Tunnel details'],['wifi','Base Wi-Fi'],['hotspot','Rover hotspot']],
- ['Hardware',['radio','Radio settings'],['receiver','GPS receiver'],['pins','Pins & USB'],['light','LED brightness']],
+ ['Hardware',['radio','Radio settings'],['receiver','GPS receiver'],['pins','Pins & USB'],['indicators','Status LEDs'],['light','PWM brightness']],
  ['System',['diagnose','Diagnostics'],['update','Firmware']]
 ];
 const labels={};
@@ -30,10 +31,10 @@ for(const [group,...pages] of groups){
  links+='<div class="eyebrow">'+group+'</div>';
  for(const [key,label] of pages){
   labels[key]=[group,label];
-  links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
+  links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.13</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.14</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -168,7 +169,7 @@ if(!rtk){
 function show(){
  let key=location.hash.slice(1);
  if(rtk){
-  if(!['receiver','pins','wifi','diagram','stats'].includes(key))key='rtk';
+  if(!['receiver','pins','indicators','wifi','diagram','stats'].includes(key))key='rtk';
   window.openReceiver?.(key);
   if(['diagram','stats'].includes(key))key='rtk';
  }

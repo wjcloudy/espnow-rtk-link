@@ -1,0 +1,41 @@
+#include <cassert>
+#include <string>
+#include "../src/indicators.h"
+using namespace indicator;
+int main(){
+    Gga g;
+    auto feed=[&](std::string s,uint32_t now,bool corrupt=false){
+        unsigned crc=0;
+        for(auto c:s)crc^=c;
+        if(corrupt)crc^=1;
+        const char* hex="0123456789ABCDEF";
+        for(auto c:"$"+s+"*"+hex[crc>>4]+hex[crc&15]+"\r\n")g.feed(c,now);
+    };
+    feed("GNGGA,,,,,,4,18,1.0,,,,,,",100,true);
+    assert(!g.fresh(101));
+    feed("GNGGA,,,,,,4,18,1.0,,,,,,",200);
+    assert(g.fresh(201)&&g.fix==4&&g.used==18);
+    feed("GPGGA,,,,,,5,07,,,,,,,",300,true);
+    feed("GPGGA,,,,,,x,05,,,,,,,",350);
+    feed("GPRMC,,,,,,0,00,,,,,,,",380);
+    assert(g.fix==4&&g.used==18&&!g.fresh(5200));
+    feed("GPGGA,,,,,,5,07,,,,,,,",UINT32_MAX-400);
+    assert(g.fix==5&&g.used==7&&g.fresh(100)&&!g.fresh(5000));
+    feed("GPGGA,,,,,,0,00,,,,,,,",6500);
+    assert(g.fix==0&&g.used==0);
+    Report r{{50,48,Ping,Signal,0},4,17,8,-69,3,0};
+    auto color=[&](unsigned mode){return render(mode,r,false,false).color;};
+    assert(!color(Off)&&!color(Ping)&&!color(Traffic));
+    assert(render(Ping,r,true,false).color==green&&render(Traffic,r,false,true).color==blue);
+    assert(color(Signal)==green&&color(Services)==cyan&&color(Corrections)==green);
+    assert(color(Used)==green&&color(Observed)==amber&&color(Fix)==green);
+    r.age=2;r.signal=-85;r.fix=5;
+    assert(color(Corrections)==amber&&color(Signal)==amber&&color(Fix)==amber);
+    r.age=5;r.signal=-86;r.fix=0;
+    assert(color(Corrections)==red&&color(Signal)==red&&color(Fix)==red);
+    r.age=255;r.signal=0;r.fix=r.used=r.observed=-1;
+    assert(!color(Corrections)&&!color(Signal)&&!color(Fix)&&!color(Used)&&!color(Observed));
+    assert(lit({green,3},560)&&!lit({green,2},560)&&!lit({green,3},680));
+    assert(!scale(255,0)&&scale(255,1)==1&&scale(255,50)==13&&scale(255,1000)==255);
+    assert(r.config.valid());r.config.level=1001;assert(!r.config.valid());
+}

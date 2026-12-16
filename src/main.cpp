@@ -20,6 +20,9 @@
 #include <lwip/lwip_napt.h>
 #include "board.h"
 #include "pins.h"
+#include "indicators.h"
+#include <esp32-hal-rgb-led.h>
+#include <esp32-hal-rmt.h>
 int ledPin=RANGE_LED;
 #include "usb_ncm.h"
 SET_LOOP_TASK_STACK_SIZE(16384);
@@ -139,25 +142,7 @@ const char *rateName(int actual) {
 Preferences prefs;
 bool valid(uint8_t m, uint8_t p) {return m<std::size(modes) && p<std::size(powers);}
 bool due(uint32_t at) {return int32_t(millis()-at)>=0;}
-void pulse(unsigned ms=120) {
-    if(!brightness)return;
-    if (ledOn && int32_t(ledUntil-millis())>int32_t(ms)) return;
-    ledUntil=millis()+ms;
-    ledcWrite(ledPin,ledDuty());
-    ledOn=true;
-}
-bool saveBrightness(uint32_t value){
-    if(value>1000)return false;
-    if(value!=brightness&&prefs.putUShort("lamp",value)!=2)return false;
-    brightness=value;
-    if(ledOn)ledcWrite(ledPin,ledDuty());
-    if(!brightness)ledOn=false;
-    pulse(450);return true;
-}
-void tickLed() {
-    UsbLan::tick();
-    if (ledOn && due(ledUntil)) {ledcWrite(ledPin,0); ledOn=false;}
-}
+#include "lights.h"
 void received(const esp_now_recv_info_t *info, const uint8_t *buf, int len) {
     if (len<20 || len>250 || memcmp(info->src_addr,peer,6) ||
         memcmp(info->des_addr,master?MASTER:ROVER,6)) return;
@@ -265,10 +250,23 @@ bool persistRadio(){
 #include "probe.h"
 #include "rtk.h"
 #include "uplink.h"
+indicator::Report lights::report(){
+    uint32_t now=millis();
+    indicator::Report r{};
+    r.config=config;
+    if(uint32_t(now-confirmed)>=uint32_t(3*intervalMs+450))signalDb=0;
+    if(now-msmAt>=5000)msm=-1;
+    if(!gga.fresh(now))gga.fix=gga.used=-1;
+    r.signal=signalDb;r.fix=gga.fix;r.used=gga.used;r.observed=msm;
+    r.services=(corrections::uartReady?1:0)|(tunnelActive?2:0)|((runUntil||benchmarkActive||updating()||switching||probing)?4:0);
+    r.age=!corrections::uartReady?255:!data?254:std::min<uint32_t>(254,(now-dataAt)/1000);
+    if(r.age>=254)data=false;
+    return r;
+}
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=613 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=614 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -281,7 +279,7 @@ void heartbeat() {
     if (exchange(frame(PING,bootId,++seq,intervalMs),PONG,e)) {
         uint32_t elapsed=micros()-start;
         successes++;
-        pulse();
+        lights::ping(e.signal);
         int tx=lastRate;
         // Repeat the result on later confirmations in case the first is lost.
         if(trial){
@@ -372,7 +370,7 @@ void receiveRover(const Event &e) {
     }
     case CONFIRM:
         if (h.id==pingId && h.seq==pingSeq && !due(deadline)) {
-            deadline=millis(); pulse(); successes++;
+            deadline=millis(); lights::ping(point.down); successes++;
             confirmedSeq=h.seq;
             if(e.length==sizeof(baseInfo))memcpy(&baseInfo,e.tag,sizeof(baseInfo));
             else baseInfo={};
@@ -429,6 +427,7 @@ void benchmark(unsigned seconds,unsigned size) {
     Serial.flush();
     uint32_t n=0,acks=0,begin=micros(),elapsed=0;
     bool stopped=false;
+    lights::benchmarkActive=true;
     do {
         if (Serial.available() && tolower(Serial.read())=='x') {stopped=true; break;}
         Event cmd{};
@@ -439,6 +438,7 @@ void benchmark(unsigned seconds,unsigned size) {
         tickLed();
         elapsed=micros()-begin;
     } while (elapsed<seconds*1000000UL);
+    lights::benchmarkActive=false;
     int tx=lastRate;
     if (!control(frame(FINISH,id,n,elapsed),REPORT) || e.h.count>n || !n) {
         logfUSB("ERROR no valid receiver report. sent=%lu mac_ack=%lu\n",n,acks);
@@ -692,6 +692,7 @@ void setup() {
     }
     ESP_ERROR_CHECK(ledcAttach(ledPin,PWM_HZ,PWM_BITS)?ESP_OK:ESP_FAIL);
     ledcWrite(ledPin,0);
+    lights::begin();
     if(storage){
         uint16_t value=prefs.getUShort("lamp",50);
         if(value<=1000)brightness=value;

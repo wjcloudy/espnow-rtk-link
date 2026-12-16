@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.13.0.0")]
-[assembly: AssemblyFileVersion("6.13.0.0")]
+[assembly: AssemblyVersion("6.14.0.0")]
+[assembly: AssemblyFileVersion("6.14.0.0")]
 sealed class ConsoleButton:Button {
     protected override void OnPaint(PaintEventArgs e){
         if(Enabled){base.OnPaint(e);return;}
@@ -138,7 +138,7 @@ partial class Dashboard:Form {
         return number;
     }
     public Dashboard() {
-        Text="RangePair 6.13  /  ESP-NOW field console";
+        Text="RangePair 6.14  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -146,7 +146,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.13",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.14",135,17,38,24,12,Style.dim,true);
         B(this,"Setup wizard",433,14,110,SetupWizard);
         usbState=L(this,"Disconnected",550,13,134,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
@@ -562,12 +562,94 @@ partial class Dashboard:Form {
         }
     }
     void LedSettings(){
-        if(Field(lastStatus,"ledpermil")==""){Send("lights");Note("Brightness needs v5 on both boards. Running the LED test.");return;}
-        using(var d=new Form()){
-            d.Text="RangePair  /  LED brightness";d.ClientSize=new Size(442,209);
+        using(var d=new Form())
+        using(var t=new System.Windows.Forms.Timer()){
+            d.Text="RangePair  /  Status LEDs";d.ClientSize=new Size(608,556);
             d.StartPosition=FormStartPosition.CenterParent;d.FormBorderStyle=FormBorderStyle.FixedDialog;
             d.BackColor=Style.bg;d.MaximizeBox=d.MinimizeBox=false;
-            L(d,"Both LEDs (%)",20,16,242,36,17,Style.ink,true);
+            L(d,"Status LEDs",20,13,300,36,22,Style.ink,true);
+            var side=C(d,new[]{"Base","Rover"},390,16,194);
+            var status=L(d,"Waiting for board…",20,54,564,44,14,Style.mint);
+            var modes=new[]{"Off","Confirmed ping","Signal strength","Operating mode","RTCM freshness","GPS fix","GPS satellites used","RTCM satellites (MSM)","Tunnel traffic"};
+            L(d,"Single LED · PWM pattern",20,102,310,24,14,Style.dim);
+            var pwm=C(d,modes,20,130,270);
+            B(d,"PWM brightness",313,124,271,PwmBrightness);
+            L(d,"RGB data pin · 0 disables",20,181,278,24,14,Style.dim);
+            var pin=C(d,new string[0],20,208,270);
+            L(d,"RGB brightness (%)",313,181,271,24,14,Style.dim);
+            var level=N(d,0,100,5,1,313,208,271);
+            level.DecimalPlaces=1;level.Increment=0.1m;
+            L(d,"RGB mode",20,251,270,24,14,Style.dim);
+            var rgb=C(d,modes,20,279,270);
+            L(d,"Colour order",313,251,271,24,14,Style.dim);
+            var order=C(d,new[]{"GRB (standard)","RGB"},313,279,271);
+            var hint=L(d,"",20,323,564,80,14,Style.dim);
+            var result=L(d,"Save first. Test cycles red, green, blue at saved brightness.",20,471,564,68,14,Style.mint);
+            var help=new[]{"No automatic light.","Green on confirmed pings.","Red below -85 dBm, amber to -71, green from -70.","White link, green RTK, blue tunnel, cyan both, purple busy, red lost.","Green under 2 s, amber under 5 s, red waiting or stale.","Red no fix, blue standard, amber float, green RTK fixed.","GGA satellites used. Red below 6, amber 6–11, green 12+.","One MSM constellation. Red below 6, amber 6–11, green 12+.","Blue on IP traffic."};
+            string key="",pending="",token="";
+            DateTime seen=DateTime.MinValue,sent=seen;
+            int[] saved=null;
+            Func<int[]> values=()=>new[]{pwm.SelectedIndex,pin.SelectedIndex<0?0:int.Parse(pin.Text),rgb.SelectedIndex,decimal.ToInt32(level.Value*10),order.SelectedIndex};
+            Action<bool> submit=test=>{
+                if(saved==null||pending!=""||token==""||(DateTime.Now-seen).TotalSeconds>4)return;
+                var v=values();
+                if(!test&&v[1]!=0&&v[1]!=saved[1]&&MessageBox.Show(d,"Check that GPIO "+v[1]+" is connected to the RGB pixel on "+side.Text+". Continue?","Save LED settings",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+                if(saved==null||token==""||(DateTime.Now-seen).TotalSeconds>4)return;
+                pending=token;sent=DateTime.Now;side.Enabled=false;result.Text="Waiting for "+side.Text+"…";
+                Send("gp "+side.SelectedIndex+" "+pending+" "+(test?"0 65533 0 0 0":v[3]+" 65534 "+v[0]+" "+(v[2]+v[4]*16)+" "+v[1]));
+            };
+            var save=B(d,"Save on selected board",20,413,270,()=>submit(false),true);
+            var check=B(d,"Test saved LEDs",313,413,271,()=>submit(true));
+            Action controls=()=>{
+                bool live=saved!=null&&(DateTime.Now-seen).TotalSeconds<4&&pending=="";
+                if((DateTime.Now-seen).TotalSeconds>=4&&saved!=null)status.Text="Waiting for board…";
+                side.Enabled=pending=="";
+                pwm.Enabled=pin.Enabled=live;
+                level.Enabled=order.Enabled=rgb.Enabled=live&&pin.SelectedIndex>0;
+                var v=values();
+                bool valid=live&&v[0]>=0&&v[2]>=0&&pin.SelectedIndex>=0;
+                save.Enabled=valid&&!v.SequenceEqual(saved);check.Enabled=valid&&!save.Enabled;
+                hint.Text=(pin.SelectedIndex>0&&v[2]>=0?help[v[2]]:"Choose a free pin for a WS2812 pixel. Check GPIO 48 or 38 on S3.")+"\nPWM uses 1–3 flashes for status. GPS modes need GGA on RX.";
+            };
+            side.SelectedIndexChanged+=(o,e)=>{key=token="";saved=null;result.Text="";controls();Send("rtk");};
+            foreach(var box in new[]{pin,rgb,pwm,order})box.SelectedIndexChanged+=(o,e)=>controls();
+            level.ValueChanged+=(o,e)=>controls();
+            receiverUpdate=s=>{
+                int i=side.SelectedIndex;
+                var g=Regex.Match(s,"\"gps"+i+"\":\\[([0-9,]+),").Groups[1].Value.Split(',');
+                var a=Regex.Match(s,"\"light"+i+"\":\\[([-0-9,]+)\\]").Groups[1].Value.Split(',');
+                if(g.Length!=7||g[0]=="0"||a.Length!=11||!s.Contains("\"enc\":1")||s.Contains("\"io\":2")){
+                    saved=null;key=token="";controls();status.Text="Needs v6.14 on both boards, encryption on and USB injection off.";return;
+                }
+                seen=DateTime.Now;token=g[0];
+                status.Text="PWM GPIO "+g[5]+"   /   "+(a[8]=="0"?"No ping":a[8]+" dBm")+"   /   GGA "+(a[6]=="-1"?"—":a[6]+" used")+"   /   MSM "+(a[7]=="-1"?"—":a[7]);
+                saved=a.Take(5).Select(x=>int.Parse(x)).ToArray();
+                var next=string.Join("/",g.Skip(2).Take(4).Concat(a.Take(5)));
+                if(next!=key){
+                    key=next;pin.Items.Clear();pin.Items.Add("0");
+                    foreach(var p in OutputPins(g[2]).Split(' '))if(p!="0"&&!g.Skip(3).Take(3).Contains(p))pin.Items.Add(p);
+                    pin.SelectedItem=a[1];pwm.SelectedIndex=saved[0];rgb.SelectedIndex=saved[2];level.Value=saved[3]/10m;order.SelectedIndex=saved[4];
+                }
+                if(pending!=""&&pending==g[1]){
+                    result.Text=g[6]=="7"?"Saved on "+side.Text+".":g[6]=="8"?"Testing for 3 seconds. Red, green, blue.":"Board busy or pin unavailable. Check wiring and retry.";
+                    pending="";
+                }
+                controls();
+            };
+            t.Interval=900;t.Tick+=(o,e)=>{
+                if(pending!=""&&(DateTime.Now-sent).TotalSeconds>7){pending="";result.Text="No confirmation. Check the board.";}
+                controls();if(ready&&!testing&&!probing)Send("rtk");
+            };
+            try{controls();t.Start();Send("rtk");d.ShowDialog(this);}finally{t.Stop();receiverUpdate=null;}
+        }
+    }
+    void PwmBrightness(){
+        if(Field(lastStatus,"ledpermil")==""){Send("lights");Note("Brightness needs v5 on both boards. Running the LED test.");return;}
+        using(var d=new Form()){
+            d.Text="RangePair  /  PWM brightness";d.ClientSize=new Size(442,209);
+            d.StartPosition=FormStartPosition.CenterParent;d.FormBorderStyle=FormBorderStyle.FixedDialog;
+            d.BackColor=Style.bg;d.MaximizeBox=d.MinimizeBox=false;
+            L(d,"PWM LEDs (%)",20,16,242,36,17,Style.ink,true);
             var value=N(d,0,100,0,1,289,20,128);
             value.DecimalPlaces=1;value.Increment=0.1m;value.Value=(decimal)Num(lastStatus,"ledpermil")/10m;
             L(d,"5 kHz hardware PWM. Try 1% at night or 0 to turn both off. The master saves immediately and syncs the rover on the next successful ping.",20,60,402,80,14,Style.dim);
@@ -682,7 +764,7 @@ partial class Dashboard:Form {
             L(window,"Link diagnostics",19,10,290,44,22,Style.ink,true);
             var state=L(window,"",314,14,224,35,15,Style.mint,true);
             state.TextAlign=ContentAlignment.MiddleRight;
-            var keys=new[]{"Master","Paired rover","Channel","Last master TX","TX caps","Session replies","Final ACKs","Master uptime","Free heap","GPIO 2 LED test"};
+            var keys=new[]{"Master","Paired rover","Channel","Last master TX","TX caps","Session replies","Final ACKs","Master uptime","Free heap","PWM LED test"};
             var fields=new Label[keys.Length];
             for(int i=0;i<keys.Length;i++){
                 int y=59+i*32;

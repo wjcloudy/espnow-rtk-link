@@ -45,10 +45,11 @@ QueueHandle_t commands;
 SemaphoreHandle_t rtkLock;
 // Reuse the previously unused RT_INFO sequence field. Old peers send zero.
 uint32_t peerPorts=0;
+bool hasLights=false;
 uint32_t ports(){
-    return (buffers::radioSlots()<<24)|(RANGE_USB_NCM?0x80:0)|(gpsRx<<8)|(gpsTx<<16)|(usbLan?(UsbLan::mounted()?2:1):0);
+    return (buffers::radioSlots()<<24)|0x40|(RANGE_USB_NCM?0x80:0)|(gpsRx<<8)|(gpsTx<<16)|(usbLan?(UsbLan::mounted()?2:1):0);
 }
-char rtkJson[3500]="{}";
+char rtkJson[3700]="{}";
 bool linked(){return encrypted&&remoteBoot&&millis()-remoteAt<4200;}
 bool ready(){return linked() && local.config==other.config && applied;}
 #include "gps_io.h"
@@ -59,6 +60,7 @@ void discard(){
 bool configureUart(Settings conf,bool save){
     if(!conf.valid())return false;
     if(applied && conf==local.config)return true;
+    lights::gga={};lights::data=false;lights::msm=-1;
     if(listenUntil)releaseGps();
     if(uartReady){uart_driver_delete(port);uartReady=false;gpio_reset_pin(gpio_num_t(gpsRx));gpio_reset_pin(gpio_num_t(gpsTx));}
     discard();uartDrops+=backlog;local.drops+=backlog;backlog=0;applied=false;
@@ -76,7 +78,8 @@ bool configureUart(Settings conf,bool save){
         gpio_set_pull_mode(gpio_num_t(gpsRx),GPIO_PULLUP_ONLY);
     }
     if(save&&prefs.putBytes("rtk", &conf,sizeof(conf))!=sizeof(conf)){
-        if(listenUntil)releaseGps();
+        lights::gga={};lights::data=false;lights::msm=-1;
+    if(listenUntil)releaseGps();
     if(uartReady){uart_driver_delete(port);uartReady=false;gpio_reset_pin(gpio_num_t(gpsRx));gpio_reset_pin(gpio_num_t(gpsTx));}
         local.errors++;return false;
     }
@@ -85,6 +88,8 @@ bool configureUart(Settings conf,bool save){
 void record(const uint8_t* p,unsigned n){
     local.frames++;local.bytes+=n;local.type=messageType(p);
     local.sats=msmSatellites(p,n);lastData=millis();
+    lights::data=true;lights::dataAt=lastData;
+    if(local.sats>=0){lights::msm=local.sats;lights::msmAt=lastData;}
 }
 void enqueue(const uint8_t* p,unsigned n,bool sim){
     if(sim)local.sims++;
@@ -148,19 +153,20 @@ void receive(const Event& e){
     if(h.kind==GPS_JOB&&e.length==sizeof(GpsRequest)&&h.id==bootId&&h.count==remoteBoot&&linked()){
         GpsRequest q;memcpy(&q,e.tag,sizeof(q));if(q.token==h.seq)executeGps(q);return;
     }
-    if(h.kind==RT_INFO&&(e.length==sizeof(Stats)||e.length==sizeof(Telemetry))&&h.id&&
+    if(h.kind==RT_INFO&&(e.length==sizeof(Stats)||e.length==sizeof(Telemetry)||e.length==sizeof(Extended))&&h.id&&
        (master?h.count==bootId:h.id==lastId)){
         Stats in;memcpy(&in,e.tag,sizeof(in));
         if(!in.config.valid())return;
         if(remoteBoot!=h.id){discard();lastOut=0;remoteBoot=h.id;announce=millis();}
         peerGps={};
-        if(e.length==sizeof(Telemetry)){
+        if(e.length==sizeof(Extended))memcpy(&lights::remote,e.tag+sizeof(Telemetry),sizeof(lights::remote));
+        if(e.length>=sizeof(Telemetry)){
             memcpy(&peerGps,e.tag+sizeof(Stats),sizeof(peerGps));
             peerGps.reply[sizeof(peerGps.reply)-1]=0;
             for(char& ch:peerGps.reply)if(ch&&(ch<32||ch>126||ch=='"'||ch=='\\'))ch='?';
         }
         peerVerified=true;
-        remoteAt=millis();other=in;peerPorts=h.seq;local.rssi=e.signal;
+        remoteAt=millis();other=in;peerPorts=h.seq;hasLights=e.length==sizeof(Extended);local.rssi=e.signal;
         if(!master){
             if(configureUart(in.config,true)&&waitingForConfig&&requested==local.config)waitingForConfig=false;
         }
@@ -231,7 +237,10 @@ void tick(){
     if(master&&uartReady){
         uint8_t buf[1536];
         int n=uart_read_bytes(port,buf,sizeof(buf),0);
-        if(n>0){local.raw+=n;readReply(buf,n);}
+        if(n>0){
+            local.raw+=n;readReply(buf,n);
+            for(int i=0;i<n;i++)lights::gga.feed(buf[i],now);
+        }
         if(rtkLive)for(int i=0;i<n;i++)parser.feed(buf[i],now,[](const uint8_t* p,unsigned n){enqueue(p,n,false);});
         local.bad=parser.bad;
     }
@@ -262,8 +271,11 @@ void tick(){
         local.ap=master?(apMaster||setupAP):hotspot;
         local.clients=local.ap?WiFi.softAPgetStationNum():0;local.tunnel=tunnelActive;
         if(applied){
-            Telemetry packet{local,gps};
-            sendFrame(frame(RT_INFO,bootId,ports(),master?0:lastId),sizeof(packet),&packet);
+            // Negotiate the extended report via a spare ports bit so v6.13 peers
+            // keep their original packet length during a rolling upgrade.
+            Extended packet{{local,gps},lights::report()};
+            sendFrame(frame(RT_INFO,bootId,ports(),master?0:lastId),
+                linked()&&(peerPorts&0x40)?sizeof(packet):sizeof(Telemetry),&packet);
         }
         announce=millis()+(master?1000:1100);
     }
