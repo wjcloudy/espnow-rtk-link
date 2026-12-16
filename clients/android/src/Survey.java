@@ -72,7 +72,7 @@ public class Survey extends Service implements LocationListener {
     public void onStatusChanged(String p,int s,Bundle b){}
     public void onProviderEnabled(String p){}
     public void onProviderDisabled(String p){fix=null;}
-    static final String[] modes={"1m","6m","18m","lr500","lr250"};
+    static final String[] modes={"1m","6m","18m","lr500","lr250","wifi"};
     static final int[] caps={2,11,15,18};
     synchronized void accept(JSONObject state,long now)throws Exception{
         if(current!=this)return;
@@ -96,7 +96,7 @@ public class Survey extends Service implements LocationListener {
             // No signal is not a made-up RSSI. Mark a gap only while the
             // local hotspot is still reporting and a speed test isn't running.
             if(state.optInt("busy")==0&&((ms-lastStamp)&0xffffffffL)>Math.max(2300,2.5*state.getInt("interval"))&&now-lastGap>1000){
-                lastGap=now;write(f,now,0,0,0,0,state.getInt("ch"),state.getInt("mode"),state.getInt("power"),0,"no_ping",state.optInt("enc",-1));
+                lastGap=now;write(f,now,0,0,0,0,state.getInt("ch"),state.optInt("wifiLink")==1?5:state.getInt("mode"),state.getInt("power"),0,"no_ping",state.optInt("enc",-1));
             }
         }catch(IOException e){error="Storage error. Recording stopped.";stopSelf();}
     }

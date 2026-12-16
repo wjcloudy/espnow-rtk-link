@@ -134,7 +134,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":629,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":630,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
@@ -188,7 +188,7 @@ esp_err_t download(httpd_req_t *r){
         Sample &s=copy[i];
         if(n>1100){err=emit(buf,n);n=0;if(err)break;}
         n+=snprintf(buf+n,sizeof(buf)-n,"%lu,%lu,%s,%s,%d,%d,%lu,%d,%lu,%u,%u,%d\n",s.stamp,s.n,
-             modes[s.rate].name,powers[s.pwr].name,s.down,s.up,s.us,s.us!=0,s.gap,s.mark,s.channel,int(s.secure));
+             s.rate==5?"wifi":modes[s.rate].name,powers[s.pwr].name,s.down,s.up,s.us,s.us!=0,s.gap,s.mark,s.channel,int(s.secure));
     }
     free(copy);
     if(!err&&n)err=emit(buf,n);
@@ -220,7 +220,7 @@ bool queueJob(const char* body){
         return false;
 #if RANGE_N16R8
     if(roverNet>4&&(j.op==1||j.op==2||j.op==9||j.op==10||j.op==13))return false;
-    if(fleet::wifi&&(j.op==1||j.op==9||j.op==10))return false;
+    if(fleet::wifi&&(j.op==9||j.op==10))return false;
 #endif
     bool pause=false;
 #if RANGE_N16R8
@@ -282,6 +282,9 @@ bool setHotspot(bool on,bool save){
         }
         hotspot=on;
         ESP_ERROR_CHECK(esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR));
+#if RANGE_N16R8
+        if(!fleet::wifi)
+#endif
         ESP_ERROR_CHECK(esp_wifi_set_channel(CHANNEL,WIFI_SECOND_CHAN_NONE));
         if(!configure(mode,powerIdx))return false;
         WiFi.setSleep(false);

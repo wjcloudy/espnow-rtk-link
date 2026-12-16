@@ -65,7 +65,11 @@ void disableTunnel(){
     netif_set_down(&air);netif_remove(&air);
     UNLOCK_TCPIP_CORE();
     echoClient.stop();echoService.end();echoUDP.stop();
-    if(master){
+    if(master
+#if RANGE_N16R8
+       &&!fleet::wifi
+#endif
+    ){
         if(apMaster){WiFi.enableAP(false);apMaster=false;}
         if(!uplink)esp_wifi_set_channel(CHANNEL,WIFI_SECOND_CHAN_NONE);
         esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR);
@@ -96,7 +100,7 @@ bool enableTunnel(bool routeInternet){
     }
     if(!ipQueue)ipQueue=xQueueCreate(buffers::ipSlots()+(buffers::expanded?4:0),sizeof(Datagram*));
     if(!ipQueue)return false;
-    if(master&&!usbLan){
+    if(master&&!usbLan&&!apMaster){
         if(!WiFi.enableAP(true)||!WiFi.softAPConfig(masterIP,masterIP,IPAddress(255,255,255,0))||
            !WiFi.softAP("RangePair-Base",accessConfig.wifi,CHANNEL,0,2,false,WIFI_AUTH_WPA2_PSK)){
             WiFi.enableAP(false);return false;

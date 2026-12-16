@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.29.0.0")]
-[assembly: AssemblyFileVersion("6.29.0.0")]
+[assembly: AssemblyVersion("6.30.0.0")]
+[assembly: AssemblyFileVersion("6.30.0.0")]
 sealed class ConsoleButton:Button {
     bool over,pressed;
     public ConsoleButton(){DoubleBuffered=true;}
@@ -169,7 +169,7 @@ partial class Dashboard:Form {
         return number;
     }
     public Dashboard() {
-        Text="RangePair 6.29  /  ESP-NOW field console";
+        Text="RangePair 6.30  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -177,7 +177,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,114,45,19,Style.ink,true);
-        L(this,"v6.29",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.30",135,17,38,24,12,Style.dim,true);
         B(this,"Connection guide",508,14,136,()=>MessageBox.Show(this,
             "Use the base COM port for Windows control. The rover only needs power.\n\n"+
             ("@APP_TARGET@"=="s3-n16r8"?
@@ -268,12 +268,14 @@ partial class Dashboard:Form {
     bool PairedControl(){
         return ready&&Num(lastStatus,"rev")>=627&&Field(lastStatus,"RANGEPAIR_BOARD")=="s3-n16r8"&&Field(lastStatus,"expanded")=="1";
     }
+    bool DirectWifi {get {return Field(lastStatus,"transport")=="wifi";}}
     void ControlsState() {
         connect.Text=usb.IsOpen?"Disconnect":"Connect";
         ports.Enabled=scan.Enabled=!usb.IsOpen;
         NetworkControls();
         foreach(Control c in gated)c.Enabled=ready && !testing && !recording && !probing && (!routing || c.Text=="Diagnostics" || c.Text=="Reset stats" || (PairedControl()&&(c==rate||c==pwr||c==delay||c.Text=="Apply"||c.Text=="Apply + save")));
         run.Enabled=all.Enabled=seconds.Enabled=size.Enabled=ready&&!testing&&!recording&&!routing&&!probing;
+        if(DirectWifi)rate.Enabled=all.Enabled=channelButton.Enabled=encryptionButton.Enabled=false;
         stop.Enabled=testing&&!stopping;
         walk.Enabled=ready&&!testing&&!probing;
         walk.Text=recording?"Finish range log":"Start range log";
@@ -402,8 +404,8 @@ partial class Dashboard:Form {
             interval=(int)Num(s,"interval");
             rate.SelectedIndex=Array.IndexOf(modes,mode);pwr.SelectedIndex=Array.IndexOf(powers,power);
             delay.Value=Math.Max(250,Math.Min(2000,interval));
-            radio.Text="Base   "+mode.ToUpperInvariant()+"   /   "+Field(s,"cap")+"   /   "+interval+" ms";
-            if(!testing && !recording && !notice.Text.StartsWith("CHANNEL ") && !notice.Text.StartsWith("ENCRYPTION "))Note(routing?(PairedControl()?"Tunnel on. Rate, power and ping timing can change live.":"Stop the tunnel to change radio settings on this firmware."):"Use Tunnel + OTA to test IP routing and update the rover.");
+            radio.Text="Base   "+(DirectWifi?"Wi-Fi auto":mode.ToUpperInvariant())+"   /   "+Field(s,"cap")+"   /   "+interval+" ms";
+            if(!testing && !recording && !notice.Text.StartsWith("CHANNEL ") && !notice.Text.StartsWith("ENCRYPTION "))Note(DirectWifi?"Direct Wi-Fi selects the rate automatically. Switch links on the base dashboard under Rovers & caster.":routing?(PairedControl()?"Tunnel on. Rate, power and ping timing can change live.":"Stop the tunnel to change radio settings on this firmware."):"Use Tunnel + OTA to test IP routing and update the rover.");
             ControlsState();
         }else if(s.StartsWith("PING ")){
             if(!ready){Send("status");return;}
@@ -411,12 +413,13 @@ partial class Dashboard:Form {
             lastPing=DateTime.Now;
             Sample p=new Sample{ok=a[2]=="OK",confirmed=Field(s,"confirm")=="1",
                 down=(int)Num(s,"down"),up=(int)Num(s,"up"),rtt=Num(s,"rtt")};
-            if(p.ok && a[3]==mode && a[4]==power){
+            if((a[3]=="wifi")!=DirectWifi)Send("status");
+            if(p.ok && a[3]==(DirectWifi?"wifi":mode) && a[4]==power){
                 if(Field(s,"rover_ledpermil")!="" && Field(s,"rover_ledpermil")!=Field(lastStatus,"ledpermil"))
                     Note(Field(s,"rover_ledpermil")=="-1"?"Rover independent LED mode or older firmware.":"Syncing rover LED brightness...");
                 ap=Field(s,"ap");apSaved=Field(s,"ap_saved");clientCount=Field(s,"clients");
                 roverCap=Field(s,"rover_cap");lastRate=Field(s,"last_tx");
-                peerState.Text="Rover confirmed   "+mode.ToUpperInvariant()+"   /   "+roverCap;peerState.ForeColor=Style.mint;
+                peerState.Text="Rover confirmed   "+(DirectWifi?"Wi-Fi":mode.ToUpperInvariant())+"   /   "+roverCap;peerState.ForeColor=Style.mint;
             }else {ap="";Unconfirmed("Rover unconfirmed  /  retrying",Style.amber);}
             ControlsState();
             sent++;if(p.ok){passed++;sum+=p.rtt;}if(p.confirmed)confirmed++;
@@ -452,7 +455,7 @@ partial class Dashboard:Form {
                 string path=Path.Combine(logRoot,"speed-v5.csv");
                 string cols="mode power cap payload time sent mac_ack received loss goodput fps last_tx code";
                 if(!File.Exists(path))File.AppendAllText(path,"time_local,mode,power,cap_dBm,bytes,seconds,sent,mac_ack,received,loss_percent,kbps,packets_s,last_tx,code,stopped,espnow_encrypted\r\n");
-                var vals=cols.Split(' ').Select(k=>k=="mode"||k=="power"||k=="last_tx"||k=="code"?Field(s,k):Num(s,k).ToString(ci));
+                var vals=cols.Split(' ').Select(k=>k=="mac_ack"&&Field(s,"mode")=="wifi"?"":k=="mode"||k=="power"||k=="last_tx"||k=="code"?Field(s,k):Num(s,k).ToString(ci));
                 File.AppendAllText(path,Stamp()+","+String.Join(",",vals)+","+s.Contains(" stopped")+","+(Field(s,"enc")=="on"?"1":Field(s,"enc")=="off"?"0":"")+"\r\n");
                 Note("Result saved to Documents\\RangePair\\speed-v5.csv");
             }catch(Exception ex){Note(ex.Message,true);}
@@ -555,7 +558,7 @@ partial class Dashboard:Form {
     }
     void ApplyRadio(){ApplySettings();}
     void Test(bool sweep) {
-        if(!ready||testing||recording)return;
+        if(!ready||testing||recording||(sweep&&DirectWifi))return;
         if(rate.SelectedIndex!=Array.IndexOf(modes,mode)||pwr.SelectedIndex!=Array.IndexOf(powers,power)||delay.Value!=interval){
             Note("Apply your pending settings before running a test.",true);return;
         }
@@ -692,7 +695,7 @@ partial class Dashboard:Form {
                 var g=Regex.Match(s,"\"gps"+i+"\":\\[([0-9,]+),").Groups[1].Value.Split(',');
                 var a=Regex.Match(s,"\"light"+i+"\":\\[([-0-9,]+)\\]").Groups[1].Value.Split(',');
                 if(g.Length!=7||g[0]=="0"||(a.Length!=11&&a.Length!=13)||!s.Contains("\"enc\":1")||s.Contains("\"io\":2")){
-                    saved=null;key=token="";controls();status.Text="Needs v6.29 on both boards, encryption on and USB injection off.";return;
+                    saved=null;key=token="";controls();status.Text="Needs v6.30 on both boards, encryption on and USB injection off.";return;
                 }
                 seen=DateTime.Now;token=g[0];
                 status.Text="PWM GPIO "+g[5]+"   /   "+(a[8]=="0"?"No ping":a[8]+" dBm")+"   /   GGA "+(a[6]=="-1"?"—":a[6]+" used")+"   /   MSM "+(a[7]=="-1"?"—":a[7]);

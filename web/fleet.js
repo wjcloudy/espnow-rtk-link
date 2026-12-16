@@ -5,13 +5,20 @@
  panel.innerHTML=`
  <article><div class="row"><h2>Radio link</h2><span class="chip" id="medium"></span></div>
  <p id="compareInfo"></p>
- <div class="form"><label>Wi-Fi comparison<select id="compareTime"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="1800">30 minutes</option><option value="7200">2 hours</option></select></label>
- <button class="primary" id="compare">Start direct Wi-Fi</button></div>
- <p>Use USB Ethernet mode on the base. Keep home Wi-Fi on the same channel. During a comparison, the base hosts a private Wi-Fi network for connected rovers. Pings, corrections and tunnels use Wi-Fi at automatic rates. ESP-NOW returns when the timer ends.</p>
+ <div class="form"><label>Connection between boards<select id="linkMode"><option value="espnow">ESP-NOW</option><option value="wifi">Direct Wi-Fi</option></select></label>
+ <button class="primary" id="saveLink">Save link mode</button></div>
+ <p>Both modes carry corrections, IP traffic, diagnostics and updates. Direct Wi-Fi uses automatic rates. You can leave IP routing off for corrections alone.</p>
+ <p id="linkAdvice"></p>
+ <details><summary>Try Wi-Fi without saving</summary>
+ <div class="form"><label>Return to ESP-NOW after<select id="compareTime"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="1800">30 minutes</option><option value="7200">2 hours</option></select></label>
+ <button id="compare">Start timed test</button></div><p>Use the same route, power and traffic load to compare signal and delivery.</p></details>
  <a class="action" href="/#live">Live signal →</a></article>
  <p id="fleetFeedback" role="status" aria-live="polite"></p>
  <article><div class="row"><h2>Rovers</h2><span class="chip" id="rosterCount"></span></div>
  <p>Every connected rover gets a copy of the same RTCM frames. Tunnel traffic shares the remaining airtime.</p>
+ <label>ESP-NOW correction delivery<select id="groupMode"><option value="1">Shared encrypted broadcast</option><option value="0">Individual encrypted delivery</option></select></label>
+ <p id="groupState"></p><button id="saveGroup">Save correction delivery</button>
+ <p>Broadcast uses less airtime. Individual delivery retries missed fragments. Choose it if corrections drop near the edge of coverage. IP traffic always stays separate.</p>
  <div id="roster"></div>
  <details><summary>Add or change a rover</summary>
  <p>Use the <a href="https://wjcloudy.github.io/espnow-rtk-link/" target="_blank" rel="noreferrer">browser installer ↗</a> with your primary pair backup. Choose the same slot here and enter the new board’s station MAC. <a href="/#tunnel">Pause IP routing</a> before saving.</p>
@@ -32,10 +39,21 @@
  $('slot').onchange=slot;
  function render(s){
   state=s;
-  say('medium',s.wifi?'Wi-Fi · '+s.seconds+' s':'ESP-NOW');
-  say('compareInfo',s.wifi?s.packets+' authenticated Wi-Fi packets received.':s.wired?'Ready for an ordinary 2.4 GHz Wi-Fi comparison.':'Choose USB Ethernet in Connections on the base to free its hotspot.');
-  say('compare',s.wifi?'Return to ESP-NOW':'Start direct Wi-Fi');
-  $('compare').disabled=!s.wifi&&(!s.wired||!s.peers[0].up);
+  const temp=s.wifi&&!s.savedWifi&&!s.joining;
+  say('medium',s.joining?'Verifying…':temp?'Wi-Fi · '+s.seconds+' s':s.wifi?'Direct Wi-Fi':'ESP-NOW');
+  say('compareInfo',s.wifi?s.packets+' authenticated Wi-Fi packets · '+(s.savedWifi?'Reconnects after restart.':temp?'Temporary test.':'Checking all registered rovers.'):'ESP-NOW is active. Choose a saved mode or run a timed comparison.');
+  say('linkAdvice',s.wired?'The base hosts a private Wi-Fi link. USB Ethernet stays available.':'Wi-Fi uses the base hotspot. Set a private hotspot password before switching. Home Wi-Fi shares its channel.');
+  const members=s.peers.filter(a=>+('0x'+a.mac));
+  const ready=members.length&&members.every(a=>a.up);
+  if(!$('linkMode').dataset.edited)$('linkMode').value=s.savedWifi?'wifi':'espnow';
+  if(!$('groupMode').dataset.edited)$('groupMode').value=s.group?'1':'0';
+  $('saveLink').disabled=!!(s.joining||temp||($('linkMode').value==='wifi')===!!s.savedWifi);
+  $('saveGroup').disabled=!!s.joining||+$('groupMode').value===+!!s.group;
+  say('groupState',s.wifi?'Direct Wi-Fi uses a separate encrypted connection per rover. This preference applies on ESP-NOW.':
+    s.broadcasting?'Broadcast active · '+s.broadcasts+' fragments sent once for all receivers.':
+    !s.group?'Individual delivery enabled.':members.length<2?'Individual delivery until you add a second rover.':'Using individual delivery until multiple receivers confirm their group key.');
+  say('compare',temp?'End timed test':'Start timed test');
+  $('compare').disabled=!!(s.savedWifi||s.joining||(!temp&&!ready));
   $('compareTime').disabled=!!s.wifi;
   say('fleetFeedback',s.notice);
   say('rosterCount',s.peers.filter(a=>a.up).length+' online');
@@ -74,6 +92,16 @@
    setTimeout(async()=>{await read();say(where,state?.notice||'Check base status')},1100);
   }catch(e){say(where,e.message)}
  }
+ for(const id of ['linkMode','groupMode'])$(id).onchange=()=>{$(id).dataset.edited='1';if(state)render(state)};
+ $('saveLink').onclick=async()=>{
+  const target=$('linkMode').value;
+  await send('mode '+target,'Save '+(target==='wifi'?'direct Wi-Fi':'ESP-NOW')+' on the base and all rovers? Keep every rover nearby and powered. Connections may briefly drop.');
+  delete $('linkMode').dataset.edited;
+ };
+ $('saveGroup').onclick=async()=>{
+  await send('group '+$('groupMode').value,'Save ESP-NOW correction delivery for all rovers?');
+  delete $('groupMode').dataset.edited;
+ };
  $('compare').onclick=()=>send('wifi '+(state?.wifi?0:$('compareTime').value),'Change link type for connected rovers? Brief interruptions are expected.');
  $('register').onclick=()=>{
   const mac=$('station').value.replaceAll(':','').toLowerCase();

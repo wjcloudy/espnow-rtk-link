@@ -1,5 +1,5 @@
 #include "update_key.h"
-constexpr uint32_t RELEASE_ID=629;
+constexpr uint32_t RELEASE_ID=630;
 struct Manifest {
     uint8_t magic[4]; uint32_t version,size;
     uint8_t digest[32],r[32],s[32];
@@ -158,7 +158,7 @@ esp_err_t otaPost(httpd_req_t *r){
        value[0]<'1'||value[0]>'3')return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Bad target");
     unsigned target=value[0]-'0';
 #if RANGE_N16R8
-    if(fleet::wifi||(roverNet!=4&&target!=2))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Return to ESP-NOW and use this rover only");
+    if((fleet::wifi&&!fleet::savedWifi())||(roverNet!=4&&target!=2))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Wait for a saved link mode and update extra rovers individually");
 #endif
     // Public target numbers are absolute. The transfer engine uses bit 0
     // for the peer and bit 1 for the local board, regardless of uploader.

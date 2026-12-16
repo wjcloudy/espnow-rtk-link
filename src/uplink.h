@@ -60,7 +60,7 @@ bool unhex(const char* in,char* out,unsigned max){
 // paired, encrypted ESP-NOW peer receives the binary Join request.
 bool queue(const char* text){
 #if RANGE_N16R8
-    if(fleet::wifi||roverNet!=4)return false;
+    if(roverNet!=4)return false;
 #endif
     if(!encrypted||updating()||!text)return false;
     Request r{};
@@ -214,6 +214,14 @@ void finishScan(int n){
 bool movePair(uint8_t channel){
     if(setupAP||alternate||trial||updating()||runUntil||probing||!encrypted||
        tunnelActive||requestTunnel||WiFi.status()==WL_CONNECTED)return false;
+#if RANGE_N16R8
+    // Associated stations follow the base AP. Do not attempt an ESP-NOW
+    // channel negotiation while connected by ordinary Wi-Fi.
+    if(fleet::wifi){
+        if(!retune(channel))return false;
+        return remember(channel);
+    }
+#endif
     switching=true;phase=None;
     switchPair(channel);
     switching=false;

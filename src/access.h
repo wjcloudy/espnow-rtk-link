@@ -54,6 +54,9 @@ esp_err_t saveAccess(httpd_req_t *r){
         if(n<=0)return ESP_FAIL;
         pos+=n;
     }
+#if RANGE_N16R8
+    if(fleet::wifi)return reject("Return to ESP-NOW before changing hotspot credentials.");
+#endif
     if(accessPending||updating()||pendingBoot()||runUntil||book->running)
         return reject("Finish the update, test or walk first.");
     char *wifi=strchr(body,'\n');

@@ -1,5 +1,5 @@
 struct Change {
-    enum Action { Register,Cast,Compare } action;
+    enum Action { Register,Cast,Compare,Delivery,Mode } action;
     unsigned index,duration;
     uint16_t port;
     uint8_t address[6];
@@ -10,6 +10,12 @@ SemaphoreHandle_t snapshotLock;
 char snapshot[1800]="{}";
 bool parseChange(const char* body,Change& j){
     unsigned num=0,port=0;char more;
+    if(!strcmp(body,"mode wifi")||!strcmp(body,"mode espnow")){
+        j.action=Change::Mode;j.duration=body[5]=='w';return true;
+    }
+    if(!strcmp(body,"group 0")||!strcmp(body,"group 1")){
+        j.action=Change::Delivery;j.duration=body[6]-'0';return true;
+    }
     if(sscanf(body,"wifi %u%c",&num,&more)==1&&(!num||(num>=30&&num<=7200))){
         j.action=Change::Compare;j.duration=num;return true;
     }
@@ -55,9 +61,19 @@ esp_err_t api(httpd_req_t* r){
 }
 void applyChange(Change& j){
     if(updating()||pendingBoot()||trial||setupAP||runUntil||switching){reason="Busy. Retry when idle.";return;}
+    if(j.action==Change::Mode){
+        if(!j.duration)returnToNow();
+        else if(!compare(0))reason="Connect every updated rover over encrypted ESP-NOW before switching";
+        return;
+    }
     if(j.action==Change::Compare){
-        if(!j.duration)stopWifi();
-        else if(!compare(j.duration))reason="Use USB LAN on the base and connect the updated primary rover first.";
+        if(!j.duration)returnToNow();
+        else if(!compare(j.duration))reason="Connect the updated primary rover over encrypted ESP-NOW first.";
+        return;
+    }
+    if(j.action==Change::Delivery){
+        if(prefs.putBool("rtcmGroup",j.duration)!=1){reason="Storage error";return;}
+        oneCopy=j.duration;reason=oneCopy?"Shared RTCM enabled when receivers are ready":"Individual delivery saved";
         return;
     }
     if(j.action==Change::Cast){
@@ -86,10 +102,10 @@ void refresh(){
     xSemaphoreTake(snapshotLock,portMAX_DELAY);
     auto& c=caster::cfg;
     int n=snprintf(snapshot,sizeof(snapshot),
-       "{\"wired\":%d,\"wifi\":%d,\"seconds\":%lu,\"packets\":%lu,\"notice\":\"%s\","
+       "{\"savedWifi\":%d,\"joining\":%d,\"group\":%d,\"broadcasting\":%d,\"broadcasts\":%lu,\"wired\":%d,\"wifi\":%d,\"seconds\":%lu,\"packets\":%lu,\"notice\":\"%s\","
        "\"caster\":%d,\"listening\":%d,\"mount\":\"%s\",\"user\":\"%s\",\"clients\":%u,\"sent\":%u,\"drops\":%u,"
        "\"uart\":%lu,\"input\":%lu,\"peers\":[",
-       usbLan,int(wifi.load()),wifi&&!due(until)?(until-millis())/1000:0ul,samples,reason,
+       int(durable.load()),transition.saving,oneCopy,groupActive(),broadcasts,usbLan,int(wifi.load()),wifi&&ticket.seconds&&!due(until)?(until-millis())/1000:0ul,samples,reason,
        bool(c.mount[0]),bool(caster::listener),c.mount,c.user,caster::streams,caster::frames,caster::drops,
        corrections::local.config.baud,corrections::local.frames);
     unsigned primaryTx=ipTx,primaryRx=ipRx;
@@ -114,6 +130,7 @@ void begin(){
     changes=xQueueCreate(2,sizeof(Change));snapshotLock=xSemaphoreCreateMutex();
     configASSERT(changes&&snapshotLock);
     if(!buffers::expanded)return;
+    oneCopy=prefs.getBool("rtcmGroup",true);
     if(prefs.getBytesLength("caster1")==sizeof(caster::cfg))prefs.getBytes("caster1",&caster::cfg,sizeof(caster::cfg));
     if(prefs.getBytesLength("roster1")==sizeof(registry))prefs.getBytes("roster1",&registry,sizeof(registry));
     uint8_t empty[6]{};
@@ -126,12 +143,13 @@ void begin(){
         list[i].ip=xQueueCreate(24,sizeof(Datagram*));
         if(!list[i].ip||!add(i))reason="Registration failed. Check roster.";
     }
+    initGroup();
     if(mask)configure(mode,powerIdx);
     refresh();
 }
 void tick(){
     static uint32_t refreshAt=0,seek=0;
-    if(wifi&&due(until))stopWifi();
+    wifiTick();
     if(!master){
         // Additional rovers follow the authenticated base after a channel move.
         if(roverNet!=4&&!wifi&&!updating()&&!sw.id&&due(seek)&&millis()>7500&&
@@ -146,6 +164,6 @@ void tick(){
     }
     Change j;
     if(xQueueReceive(changes,&j,0))applyChange(j);
-    maintain();
+    maintain();offerGroup();
     if(due(refreshAt)){refreshAt=millis()+500;refresh();}
 }

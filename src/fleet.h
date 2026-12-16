@@ -12,6 +12,7 @@ struct Peer {
     uint32_t pkt=0,txCount=0,rxCount=0,loss=0;
     uint32_t ping=0,sentAt=0,last=0,announce=0,reported=0,lease=0,ask=0,boot=0;
     int signal=0,downlink=0;
+    uint16_t revision=0;
     unsigned acks=0,expired=0,head=0,depth=0,serial=0,ack=0;
     corrections::Stats stats{};
     corrections::Frame queue[24]{};
@@ -28,7 +29,9 @@ bool reserved(uint16_t port){
     return false;
 }
 bool used(int i){return mask.load()&(1u<<i);}
+#include "group_rtcm.h"
 void installRate(esp_now_rate_config_t* cfg){
+    if(mask)groupReady=esp_now_set_peer_rate_config(all,cfg)==ESP_OK;
     for(int i=0;i<extra;i++)if(used(i))esp_now_set_peer_rate_config(members[i].mac,cfg);
 }
 bool derive(const uint8_t* mac,int index,const char* label,uint8_t* dst,unsigned len){
@@ -118,11 +121,21 @@ void accept(int i,const Event& e){
 }
 #include "fleet_ip.h"
 #include "fanout.h"
+void distribute(const uint8_t* data,unsigned n,bool sim,uint32_t number,bool group){
+    // Use one monotonic frame number across both delivery modes. A change
+    // never resets a rover's duplicate filter or replays an older queue.
+    for(int i=0;i<extra;i++)if(used(i)){
+        auto& a=list[i];a.serial=number-(group?0:1);
+        if(group&&a.depth){a.expired+=a.depth;a.depth=a.head=0;}
+    }
+    if(!group)correctionsIn(data,n,sim);
+}
 void receive(const Event& e){
     if(!master||updating()||switching||!encrypted||!e.slot)return;
     int i=e.slot-1;
     auto& a=list[i];const auto& h=e.h;
     if(h.kind==PONG&&h.id==bootId&&h.seq==a.ping&&a.sentAt&&micros()-a.sentAt<450000){
+        if(e.length==sizeof(RoverStatus)){RoverStatus r;memcpy(&r,e.tag,sizeof(r));a.revision=r.revision;}
         a.last=millis();a.signal=e.signal;a.downlink=h.rssi;
         publishRoute();
         LinkInfo info{0,RELEASE_ID,0,uint8_t(correctionsEnabled()|(routeFlags.load()<<1))};

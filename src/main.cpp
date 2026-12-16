@@ -9,6 +9,9 @@
 #include "rtk_page.h"
 #include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
+#if RANGE_N16R8
+#include <mbedtls/gcm.h>
+#endif
 #include <mbedtls/ecdsa.h>
 #include <atomic>
 #include <WiFiUdp.h>
@@ -76,7 +79,7 @@ constexpr Mode modes[] = {
 };
 struct Power { const char *name; int8_t dbm; };
 constexpr Power powers[] = {{"low",2}, {"normal",11}, {"high",15}, {"18",18}};
-enum Kind : uint8_t { PING=1, PONG, CONFIRM, START, READY, DATA, FINISH, REPORT, LIGHT, LIT, AP_SET, AP_REPLY, REMOTE_SET, REMOTE_TEST, REMOTE_STOP, ACCEPT, CH_REQ,CH_ARM,CH_ARMED,CH_GO,CH_GOING,CH_PROBE,CH_FOUND,CH_SAVE,CH_SAVED,CH_WHERE,CH_HERE,LED_REQ,LED_SET,FW_BEGIN,FW_WRITE,FW_COMMIT,FW_REPLY,FW_ABORT,FW_STATUS,IP_REQUEST,IP_READY,IP_WANT,RP_IP_FRAGMENT,RT_CORRECTION,RT_SIM,RT_INFO,RT_SET,RT_ACK,WAN_REQUEST,WAN_REPORT,GPS_JOB,ACCESS_SYNC,ROVER_CONTROL,WLAN_JOIN,WLAN_END };
+enum Kind : uint8_t { PING=1, PONG, CONFIRM, START, READY, DATA, FINISH, REPORT, LIGHT, LIT, AP_SET, AP_REPLY, REMOTE_SET, REMOTE_TEST, REMOTE_STOP, ACCEPT, CH_REQ,CH_ARM,CH_ARMED,CH_GO,CH_GOING,CH_PROBE,CH_FOUND,CH_SAVE,CH_SAVED,CH_WHERE,CH_HERE,LED_REQ,LED_SET,FW_BEGIN,FW_WRITE,FW_COMMIT,FW_REPLY,FW_ABORT,FW_STATUS,IP_REQUEST,IP_READY,IP_WANT,RP_IP_FRAGMENT,RT_CORRECTION,RT_SIM,RT_INFO,RT_SET,RT_ACK,WAN_REQUEST,WAN_REPORT,GPS_JOB,ACCESS_SYNC,ROVER_CONTROL,WLAN_JOIN,WLAN_END,GROUP_KEY,GROUP_READY,WLAN_SAVE,WLAN_ACK,WLAN_SWITCH };
 struct Header {
     uint32_t magic, id, seq, count;
     uint8_t kind, mode, power;
@@ -100,6 +103,11 @@ RoverStatus roverStatus{};
 #if RANGE_N16R8
 namespace fleet {
 constexpr int extra=3;
+constexpr uint8_t all[6]={255,255,255,255,255,255};
+bool groupActive();
+bool savedWifi();
+void rotateGroup();
+bool groupSend(Header,unsigned,const uint8_t*);
 struct Member {uint8_t mac[6],auth[32],lmk[16];};
 Member members[extra]{};
 std::atomic<unsigned> mask{0};
@@ -112,7 +120,7 @@ bool hasLease();
 bool reserved(uint16_t);
 void routes(bool);
 void nat(bool);
-void correctionsIn(const uint8_t*,unsigned,bool);
+void distribute(const uint8_t*,unsigned,bool,uint32_t,bool);
 bool transmitCorrection();
 
 bool queuedIP();
@@ -129,11 +137,11 @@ int find(const uint8_t* mac){
 #endif
 struct Event {
 #if RANGE_N16R8
-    uint8_t slot;
+    uint8_t slot;bool multicast;
 #endif
     Header h; int8_t signal; uint8_t length; uint8_t tag[230];};
 #if RANGE_N16R8
-namespace fleet {void receive(const Event&);void join(const Event&);}
+namespace fleet {void groupRx(Event&);void groupControl(const Event&);void receive(const Event&);void join(const Event&);}
 #endif
 constexpr uint8_t ENC_OFF=128, ENC_ON=129;
 volatile bool encrypted=true;
@@ -196,6 +204,9 @@ std::atomic<uint32_t> radioReceived{0};
 uint32_t radioDelivered=0;
 int lastRate=-1;
 const char *rateName(int actual) {
+#if RANGE_N16R8
+    if(fleet::wifi)return "auto";
+#endif
     for (const Mode &m : modes) if (int(m.rate)==actual) return m.name;
     return "other";
 }
@@ -204,21 +215,26 @@ bool valid(uint8_t m, uint8_t p) {return m<std::size(modes) && p<std::size(power
 bool due(uint32_t at) {return int32_t(millis()-at)>=0;}
 #include "lights.h"
 void received(const esp_now_recv_info_t *info, const uint8_t *buf, int len) {
-    if(len<20||len>250||memcmp(info->des_addr,master?MASTER:ROVER,6))return;
+    if(len<20||len>250)return;
     Event e{};
 #if RANGE_N16R8
+    if(memcmp(info->des_addr,master?MASTER:ROVER,6)){
+        if(master||!encrypted||memcmp(info->des_addr,fleet::all,6))return;
+        e.multicast=true;
+    }
     if(memcmp(info->src_addr,peer,6)){
         if(!master||!encrypted||!(e.slot=fleet::find(info->src_addr)))return;
     }
     if(fleet::wifi)return;
 #else
-    if(memcmp(info->src_addr,peer,6))return;
+    if(memcmp(info->des_addr,master?MASTER:ROVER,6)||memcmp(info->src_addr,peer,6))return;
 #endif
     memcpy(&e.h,buf,sizeof(Header));
     if (e.h.magic!=linkMagic() || !valid(e.h.mode,e.h.power)) return;
     e.signal=info->rx_ctrl->rssi;
     e.length=len-sizeof(Header);
 #if RANGE_N16R8
+    if(e.multicast&&e.h.kind!=RT_SIM&&e.h.kind!=RT_CORRECTION)return;
     if(e.h.kind==PONG&&e.length==sizeof(RoverStatus))memcpy(e.tag,buf+sizeof(Header),e.length);
 #endif
     if(e.h.kind==CONFIRM&&e.length==sizeof(LinkInfo))memcpy(e.tag,buf+sizeof(Header),e.length);
@@ -235,6 +251,7 @@ bool nextEvent(Event& e,TickType_t ticks){
 #endif
     if(!xQueueReceive(inbox,&e,ticks)||e.h.magic!=linkMagic())return false;
 #if RANGE_N16R8
+    if(e.multicast){fleet::groupRx(e);return false;}
     slot=e.slot;
     if(slot&&(!(fleet::mask&(1u<<(slot-1)))||!encrypted))return false;
     if(slot&&!signedChange(e.h)){fleet::receive(e);return false;}
@@ -249,8 +266,11 @@ bool nextEvent(Event& e,TickType_t ticks){
     lights::received();
     if(e.length)memmove(e.tag,e.tag+16,e.length);
 #if RANGE_N16R8
+    if(e.h.kind==GROUP_KEY||e.h.kind==GROUP_READY){fleet::groupControl(e);memset(e.tag,0,sizeof(e.tag));return false;}
+    if(e.h.kind==WLAN_JOIN||e.h.kind==WLAN_END||e.h.kind==WLAN_SAVE||e.h.kind==WLAN_ACK||e.h.kind==WLAN_SWITCH){
+        fleet::join(e);memset(e.tag,0,sizeof(e.tag));return false;
+    }
     if(slot){fleet::receive(e);return false;}
-    if(e.h.kind==WLAN_JOIN||e.h.kind==WLAN_END){fleet::join(e);return false;}
 #endif
     if(e.h.kind==ACCESS_SYNC||e.h.kind==WAN_REQUEST||e.h.kind==WAN_REPORT){
         stationEvent(e);syncAccess(e);memset(e.tag,0,sizeof(e.tag));return false;
@@ -268,7 +288,11 @@ bool configure(uint8_t m, uint8_t p) {
     esp_now_rate_config_t cfg{};
     cfg.phymode=modes[m].phy;
     cfg.rate=modes[m].rate;
-    esp_err_t err=esp_now_set_peer_rate_config(peer,&cfg);
+    esp_err_t err=ESP_OK;
+#if RANGE_N16R8
+    if(!fleet::wifi)
+#endif
+    err=esp_now_set_peer_rate_config(peer,&cfg);
     if (!err) err=esp_wifi_set_max_tx_power(powers[p].dbm*4);
     if (!err) err=esp_wifi_get_max_tx_power(&cap);
     if (err) {
@@ -276,7 +300,7 @@ bool configure(uint8_t m, uint8_t p) {
         return false;
     }
 #if RANGE_N16R8
-    if(master)fleet::installRate(&cfg);
+    if(master&&!fleet::wifi)fleet::installRate(&cfg);
 #endif
     mode=m; powerIdx=p;
     return true;
@@ -285,6 +309,20 @@ Header frame(Kind kind,uint32_t id,uint32_t n=0,uint32_t count=0,int8_t rssi=0) 
     return {linkMagic(),id,n,count,kind,mode,powerIdx,rssi};
 }
 // Wait for one MAC completion at a time. All radio work and I/O runs outside Wi-Fi callbacks.
+bool sendNow(const uint8_t* dest,const uint8_t* data,unsigned bytes){
+    esp_err_t err=esp_now_send(dest,data,bytes);
+    if (err) {delay(2); return false;}
+    Sent s{};
+    if (!xQueueReceive(done,&s,pdMS_TO_TICKS(1000))) {
+        logLineUSB("Radio callback timeout, restarting");
+        Serial.flush();
+        ESP.restart();
+        return false;
+    }
+    lastRate=s.rate;
+    if(s.ack)radioDelivered+=bytes;
+    return s.ack;
+}
 bool sendFrame(Header h, unsigned length=0,const void* extra=nullptr,int slot=0) {
     if(broadScan())return false;
     static Packet packet{};
@@ -308,18 +346,7 @@ bool sendFrame(Header h, unsigned length=0,const void* extra=nullptr,int slot=0)
     if(fleet::wifi)return fleet::datagram(slot,(const uint8_t*)&packet,sizeof(h)+length);
     if(slot)dest=fleet::members[slot-1].mac;
 #endif
-    esp_err_t err=esp_now_send(dest,reinterpret_cast<uint8_t*>(&packet),sizeof(h)+length);
-    if (err) {delay(2); return false;}
-    Sent s{};
-    if (!xQueueReceive(done,&s,pdMS_TO_TICKS(1000))) {
-        logLineUSB("Radio callback timeout, restarting");
-        Serial.flush();
-        ESP.restart();
-        return false;
-    }
-    lastRate=s.rate;
-    if(s.ack)radioDelivered+=sizeof(h)+length;
-    return s.ack;
+    return sendNow(dest,(const uint8_t*)&packet,sizeof(h)+length);
 }
 bool exchange(Header request,Kind reply,Event &out,unsigned ms=180) {
     uint32_t until=millis()+ms;
@@ -332,6 +359,13 @@ bool exchange(Header request,Kind reply,Event &out,unsigned ms=180) {
     }
     return false;
 }
+uint8_t measuredMode(){
+#if RANGE_N16R8
+    if(fleet::wifi)return 5;
+#endif
+    return mode;
+}
+const char* modeLabel(){return measuredMode()==5?"wifi":modes[mode].name;}
 void networkView(int& state,bool& sharing);
 #ifndef RANGE_N16R8
 #define RANGE_N16R8 0
@@ -453,14 +487,14 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=629 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u routeflags=%u\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=630 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u routeflags=%u transport=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi",unsigned(buffers::expanded),
 #if RANGE_N16R8
-        routeFlags.load()
+        routeFlags.load(),fleet::wifi?"wifi":"espnow"
 #else
-        0u
+        0u,"espnow"
 #endif
     );
 }
@@ -486,7 +520,7 @@ void heartbeat() {
             uint32_t missed=lastSeq&&seq>lastSeq?seq-lastSeq-1:0;
             lastSeq=seq;
             roverFlags=e.h.count>>8;
-            addPoint({lastOk,seq,elapsed,missed,e.h.rssi,e.signal,mode,powerIdx,0,CHANNEL,encrypted});
+            addPoint({lastOk,seq,elapsed,missed,e.h.rssi,e.signal,measuredMode(),powerIdx,0,CHANNEL,encrypted});
         }
 #endif
         lights::ping(e.signal);
@@ -506,7 +540,7 @@ void heartbeat() {
 #endif
         bool confirm=sendFrame(frame(CONFIRM,bootId,seq,elapsed,e.signal),sizeof(report),&report);
         logfUSB("PING %lu OK %s %s down=%ddBm up=%ddBm rtt=%.2fms confirm=%u ok=%lu/%lu last_tx=%s rover_cap=%.2fdBm ap=%u ap_saved=%u clients=%u rover_ledpermil=%d enc=%s ch=%u tunnel=%u iptx=%u iprx=%u ipdrop=%u probe=%u\n",
-            seq,modes[mode].name,powers[powerIdx].name,e.h.rssi,e.signal,elapsed/1000.,confirm,successes,attempts,rateName(tx),(e.h.count&255)*0.25,(e.h.count>>8)&1,(e.h.count>>9)&1,(e.h.count>>10)&63,int(e.h.count>>16)-1,encName(),CHANNEL,tunnelActive,ipTx.load(),ipRx.load(),ipDrops.load(),int(probing.load()));
+            seq,modeLabel(),powers[powerIdx].name,e.h.rssi,e.signal,elapsed/1000.,confirm,successes,attempts,rateName(tx),(e.h.count&255)*0.25,(e.h.count>>8)&1,(e.h.count>>9)&1,(e.h.count>>10)&63,int(e.h.count>>16)-1,encName(),CHANNEL,tunnelActive,ipTx.load(),ipRx.load(),ipDrops.load(),int(probing.load()));
         // Only send a separate setting when the rover reports a different duty.
         if((e.h.count>>16)&&((e.h.count>>16)-1)!=brightness)
             sendFrame(frame(LED_SET,bootId,seq,brightness));
@@ -516,7 +550,7 @@ void heartbeat() {
             status();
         }
     } else {
-        logfUSB("PING %lu MISS %s %s ok=%lu/%lu enc=%s\n",seq,modes[mode].name,powers[powerIdx].name,successes,attempts,encName());
+        logfUSB("PING %lu MISS %s %s ok=%lu/%lu enc=%s\n",seq,modeLabel(),powers[powerIdx].name,successes,attempts,encName());
         if(trial&&++misses>=4){
             trial=false;configure(prevMode,prevPower);intervalMs=prevInterval;
             logLineUSB("ERROR phone settings rolled back after 4 misses");status();
@@ -580,7 +614,7 @@ void receiveRover(const Event &e) {
         lost+=gap;lastSeq=h.seq;
         if(h.count>=250&&h.count<=2000)intervalMs=h.count;
         lastRx=millis();
-        point={lastRx,h.seq,0,gap,e.signal,0,mode,powerIdx,0,CHANNEL,encrypted};openPoint=true;
+        point={lastRx,h.seq,0,gap,e.signal,0,measuredMode(),powerIdx,0,CHANNEL,encrypted};openPoint=true;
         if(runUntil){runUntil=0;message("Test interrupted. Check the master.");}
         attempts++;
         pingId=h.id; pingSeq=h.seq; deadline=millis()+450;
@@ -591,7 +625,7 @@ void receiveRover(const Event &e) {
 #else
         sendFrame(reply);
 #endif
-        logfUSB("RX %lu %s %s down=%ddBm last_tx=%s\n",h.seq,modes[mode].name,powers[powerIdx].name,e.signal,rateName(lastRate));
+        logfUSB("RX %lu %s %s down=%ddBm last_tx=%s\n",h.seq,modeLabel(),powers[powerIdx].name,e.signal,rateName(lastRate));
         break;
     }
     case CONFIRM:
@@ -633,7 +667,7 @@ void receiveRover(const Event &e) {
     case FINISH:
         if (h.id==session && session && h.seq>=last) {
             sendFrame(frame(REPORT,session,h.seq,unique,e.signal));
-            runUntil=0;testEncrypted=encrypted;testMode=mode;resultId=h.id;testUs=h.count;testBytes=size;testSent=h.seq;testRx=unique;
+            runUntil=0;testEncrypted=encrypted;testMode=measuredMode();resultId=h.id;testUs=h.count;testBytes=size;testSent=h.seq;testRx=unique;
             message("Transfer finished");
             logfUSB("TEST received=%lu/%lu payload=%uB\n",unique,h.seq,size);
         }
@@ -653,7 +687,7 @@ void benchmark(unsigned seconds,unsigned size) {
         logLineUSB("ERROR no test handshake. Heartbeats will resume.");
         return;
     }
-    logfUSB("START %s %s %us %uB (send x to stop)\n",modes[mode].name,powers[powerIdx].name,seconds,size);
+    logfUSB("START %s %s %us %uB (send x to stop)\n",modeLabel(),powers[powerIdx].name,seconds,size);
     Serial.flush();
     uint32_t n=0,acks=0,begin=micros(),elapsed=0;
     bool stopped=false;
@@ -679,16 +713,17 @@ void benchmark(unsigned seconds,unsigned size) {
     routeAfterTask();
 #endif
     int tx=lastRate;
+    const char* accepted=measuredMode()==5?"udp_queued":"mac_ack";
     if (!control(frame(FINISH,id,n,elapsed),REPORT) || e.h.count>n || !n) {
-        logfUSB("ERROR no valid receiver report. sent=%lu mac_ack=%lu\n",n,acks);
+        logfUSB("ERROR no valid receiver report. sent=%lu %s=%lu\n",n,accepted,acks);
     } else {
         uint32_t rx=e.h.count;
 #if RANGE_N16R8
-        resultId=id;testSent=n;testRx=rx;testBytes=size;testUs=elapsed;testMode=mode;testEncrypted=encrypted;
+        resultId=id;testSent=n;testRx=rx;testBytes=size;testUs=elapsed;testMode=measuredMode();testEncrypted=encrypted;
         message("Receiver report verified");
 #endif
-        logfUSB("RESULT mode=%s power=%s cap=%.2fdBm payload=%uB time=%.3fs sent=%lu mac_ack=%lu received=%lu loss=%.2f%% goodput=%.2fkbps fps=%.1f last_tx=%s code=0x%02x enc=%s%s\n",
-            modes[mode].name,powers[powerIdx].name,cap*0.25,size,elapsed/1e6,n,acks,rx,
+        logfUSB("RESULT mode=%s power=%s cap=%.2fdBm payload=%uB time=%.3fs sent=%lu %s=%lu received=%lu loss=%.2f%% goodput=%.2fkbps fps=%.1f last_tx=%s code=0x%02x enc=%s%s\n",
+            modeLabel(),powers[powerIdx].name,cap*0.25,size,elapsed/1e6,n,accepted,acks,rx,
             (n-rx)*100./n,rx*8000.*size/elapsed,rx*1e6/elapsed,rateName(tx),tx,encName(),stopped?" stopped":"");
     }
     nextPing=millis()+150;
@@ -704,6 +739,9 @@ void help() {
     else logLineUSB("Radio follows the master. Send test and mode commands to the master.");
 }
 bool saveLan(bool wired){
+#if RANGE_N16R8
+    if(master&&fleet::wifi)return false;
+#endif
 #if RANGE_USB_NCM
     if(lanRestart||setupAP||usbBridge||updating()||pendingBoot()||probing||stationBusy()||
        tunnelActive||switching||runUntil||(!master&&(book->running||waiting||apAt)))return false;
@@ -718,6 +756,14 @@ bool saveLan(bool wired){
 void command(char *line) {
 #if RANGE_N16R8
     if(master&&!strcmp(line,"fleet")){logfUSB("FLEET %s\n",fleet::snapshot);return;}
+    if(!strcmp(line,"link espnow")){
+        if(!updating()&&!runUntil&&!pendingBoot())fleet::stopWifi();
+        logLineUSB(fleet::reason);return;
+    }
+    if(master&&!strcmp(line,"link wifi")){
+        fleet::Change j{};j.action=fleet::Change::Mode;j.duration=1;
+        fleet::applyChange(j);logLineUSB(fleet::reason);return;
+    }
     if(master&&!strncmp(line,"compare ",8)){
         fleet::Change j{};
         if(fleet::parseChange((String("wifi ")+(line+8)).c_str(),j))fleet::applyChange(j);
@@ -732,6 +778,9 @@ void command(char *line) {
         }
         logLineUSB("LAN saved, restarting");return;
     }
+#endif
+#if RANGE_N16R8
+    if(fleet::wifi&&!strcmp(line,"wifi setup")){logLineUSB("Use link espnow first");return;}
 #endif
     if(master&&(!strcmp(line,"wifi setup")||!strcmp(line,"wifi finish"))){
         if(!updating()&&!probing&&!stationBusy()&&!tunnelActive&&encrypted&&
@@ -1048,6 +1097,9 @@ void setup() {
             if(!startHttp())logLineUSB("ERROR USB dashboard startup");
         }else if(savedAP||(RANGE_USB_NCM&&prefs.getBool("wired",false)))setHotspot(true,false);
     }
+#if RANGE_N16R8
+    fleet::restoreWifi();
+#endif
     initBootCheck();status();help();
     for(int i=0;i<(master?1:2);i++) {
         pulse(130);delay(150);tickLed();delay(140);
@@ -1109,6 +1161,13 @@ void loop() {
 extern "C" struct netif* __real_ip4_route_src_hook(const ip4_addr_t*,const ip4_addr_t*);
 extern "C" struct netif* __wrap_ip4_route_src_hook(const ip4_addr_t* src,const ip4_addr_t* dst){
 #if RANGE_N16R8
+    // An unwired base shares its .5 LAN with the radio AP. The outer
+    // Wi-Fi socket uses the station netif. Inner .5 traffic uses the tunnel.
+    if(!master&&fleet::wifi&&fleet::ticket.network==5&&dst&&ntohl(dst->addr)==0xc0a80501u&&
+       (!src||!src->addr||src->addr==fleet::linkAddr(fleet::own()))){
+        for(auto* p=netif_list;p;p=p->next)
+            if(p!=&air&&netif_is_up(p)&&netif_ip4_addr(p)->addr==fleet::linkAddr(fleet::own()))return p;
+    }
     if(master&&tunnelActive&&dst&&fieldNet(ntohl(dst->addr)>>8)){
         auto* n=fleet::interfaceFor(ip4_addr3(dst));
         if(n&&netif_is_up(n))return n;

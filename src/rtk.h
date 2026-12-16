@@ -28,6 +28,9 @@ struct Frame {
     uint32_t born,number;
     uint16_t len,pos;
     bool sim;
+#if RANGE_N16R8
+    bool group;
+#endif
     uint8_t tries,data[maxRtcm];
 };
 #if RANGE_N16R8
@@ -96,7 +99,9 @@ void record(const uint8_t* p,unsigned n){
 void enqueue(const uint8_t* p,unsigned n,bool sim){
 #if RANGE_N16R8
     if(!sim)caster::publish(p,n);
-    fleet::correctionsIn(p,n,sim);
+    if(++serialNo==0){fleet::rotateGroup();serialNo=1;}
+    bool group=fleet::groupActive();
+    fleet::distribute(p,n,sim,serialNo,group);
 #endif
     if(sim)local.sims++;
     else {record(p,n);local.simLeft=0;}
@@ -104,7 +109,12 @@ void enqueue(const uint8_t* p,unsigned n,bool sim){
     const unsigned depth=buffers::radioSlots();
     if(count==depth){first=(first+1)%depth;count--;local.drops++;}
     Frame& f=fifo[(first+count++)%depth];
-    f.born=millis();f.number=++serialNo;f.len=n;f.sim=sim;f.pos=f.tries=0;
+#if RANGE_N16R8
+    f.group=group;f.number=serialNo;
+#else
+    f.number=++serialNo;
+#endif
+    f.born=millis();f.len=n;f.sim=sim;f.pos=f.tries=0;
     memcpy(f.data,p,n);
 }
 bool sendSlice(){
@@ -116,8 +126,14 @@ bool sendSlice(){
         uint8_t buf[fragment+2];
         buf[0]=age;buf[1]=age>>8;
         memcpy(buf+2,f.data+f.pos,n);
-        if(sendFrame(frame(f.sim?RT_SIM:RT_CORRECTION,bootId,f.number,
-                           (uint32_t(f.pos)<<16)|f.len),n+2,buf)){
+        auto header=frame(f.sim?RT_SIM:RT_CORRECTION,bootId,f.number,(uint32_t(f.pos)<<16)|f.len);
+#if RANGE_N16R8
+        const bool sent=f.group?fleet::groupSend(header,n+2,buf):sendFrame(header,n+2,buf);
+        if(f.group&&!sent)f.tries=3;
+#else
+        const bool sent=sendFrame(header,n+2,buf);
+#endif
+        if(sent){
             f.pos+=n;f.tries=0;
             if(f.pos<f.len)return true;
             ackSeq[f.number%16]=f.number;ackStart[f.number%16]=f.born;

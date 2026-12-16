@@ -9,6 +9,9 @@
  picker.innerHTML='<button type="button" id="boardButton" aria-controls="boardMenu" aria-expanded="false" aria-label="Switch dashboard. Current board '+role+'">'+role+' <svg width="15" height="15" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" fill="none"><path d="m5 8 5 5 5-5"/></svg></button>'+
  '<div id="boardMenu" hidden><div class="eyebrow">Dashboard</div><div class="selected"><b>'+role+' · Current</b><span></span></div><a id="otherBoard" aria-disabled="true"><b>'+peer+'</b><span>Checking connection…</span></a><a href="/#tunnel">IP routing settings →</a></div>';
  document.querySelector('.topline .tools').insertBefore(picker,el('theme'));
+ if(base&&el('radio')){
+  el('radio').insertAdjacentHTML('afterbegin','<article><div class="row"><h2>Link mode</h2><span id="activeMedium" class="chip"></span></div><p>Choose ESP-NOW or ordinary Wi-Fi for all rovers. Corrections work in either mode.</p><a class="action" href="/#fleet">Change link mode →</a></article>');
+ }
  const button=el('boardButton'),panel=el('boardMenu'),other=el('otherBoard');
  panel.querySelector('.selected span').textContent=location.host;
  function open(on){panel.hidden=!on;button.setAttribute('aria-expanded',String(on))}
@@ -29,7 +32,15 @@
    if(el('routeInfo'))el('routeInfo').textContent='Routing follows the base. Manage all rovers there.';
    if(el('target')){el('target').value='2';for(const opt of el('target').options)opt.disabled=opt.value!=='2'}
   }
-  if(s?.wifiLink&&el('settings'))el('settings').textContent='Direct Wi-Fi · automatic rate · channel '+s.ch;
+  if(s&&el('mode')){
+   if(el('activeMedium'))el('activeMedium').textContent=s.wifiLink?'Direct Wi-Fi':'ESP-NOW';
+   el('mode').disabled=!!s.wifiLink;
+   if(s.wifiLink){
+    el('mode').selectedIndex=s.mode;
+    el('move').disabled=el('switchEnc').disabled=true;
+    el('radioWhy').textContent='Wi-Fi selects its own rate. Power and ping interval can still be changed. The base controls the channel.';
+   }
+  }
 
   const f=s?.routeFlags||0;
   const live=s&&(s.paired??(s.age<5000));

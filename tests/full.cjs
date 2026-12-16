@@ -48,7 +48,7 @@ const dir=process.env.TEMPLATES;
    }
    if(path==='/fleet'&&base){
     if(req.method()==='POST'){actions.push(req.postData());return route.fulfill({body:'Queued'})}
-    return route.fulfill({json:{wired:1,wifi:0,seconds:0,packets:0,notice:'Ready',caster:0,listening:0,clients:0,sent:0,drops:0,uart:0,input:0,
+    return route.fulfill({json:{wired:1,wifi:0,savedWifi:0,group:1,joining:0,seconds:0,packets:0,notice:'Ready',caster:0,listening:0,clients:0,sent:0,drops:0,uart:0,input:0,
       peers:[0,1,2,3].map(i=>({mac:'02000000000'+(i+1),up:true,port:8443+i,rssi:-70,route:true,ack:10,lost:0,tx:22,rx:33}))}});
    }
    if(path==='/state')return route.fulfill({json:s});
@@ -107,12 +107,17 @@ const dir=process.env.TEMPLATES;
    await p.waitForSelector('#roster a');
    assert.equal(await p.locator('#roster a').count(),4);
    assert.equal(await p.locator('#roster a').nth(1).getAttribute('href'),'https://test.invalid:8444/');
+   await p.selectOption('#linkMode','wifi');await p.click('#saveLink');await p.waitForTimeout(180);
+   assert(actions.includes('mode wifi'));
+   await p.selectOption('#groupMode','0');await p.click('#saveGroup');await p.waitForTimeout(180);
+   assert(actions.includes('group 0'));
+   await p.click('#fleetPanel details:has(#compare) summary');
    await p.click('#compare');await p.waitForTimeout(180);
    assert(actions.includes('wifi 60'));
    await p.fill('#castPass','test-only-random-input');await p.click('#castSave');await p.waitForTimeout(180);
    assert(actions.includes('caster RTCM mower test-only-random-input'));
    assert.equal(await p.inputValue('#castPass'),'');
-   await p.click('#fleetPanel summary');await p.selectOption('#slot','3');await p.click('#register');await p.waitForTimeout(180);
+   await p.click('#fleetPanel details:has(#slot) summary');await p.selectOption('#slot','3');await p.click('#register');await p.waitForTimeout(180);
    assert(actions.includes('peer 3 020000000003 8445'));
   }
   for(const width of [390,1280]){

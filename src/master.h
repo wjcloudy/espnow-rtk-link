@@ -1,4 +1,7 @@
 bool beginRadioTrial(uint8_t m,uint8_t power,uint16_t ms,bool save,uint32_t id){
+#if RANGE_N16R8
+    if(fleet::wifi)m=mode; // preserve the last ESP-NOW PHY while Wi-Fi auto-rates
+#endif
     prevMode=mode;prevPower=powerIdx;prevInterval=intervalMs;
     if(!configure(m,power)){configure(prevMode,prevPower);return false;}
     trialRequest=id;intervalMs=ms;storeTrial=save;trial=true;misses=0;
