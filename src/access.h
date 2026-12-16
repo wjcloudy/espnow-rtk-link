@@ -26,7 +26,11 @@ void loadAccess(bool storage){
         strlcpy(accessConfig.wifi,PASS,sizeof(accessConfig.wifi));
         if(!strcmp(PASS,setupWifi)){
             management::password(setupWeb,accessConfig.web);
+#if RANGE_N16R8
+            management::initial=true;
+#else
             management::initial=!master;
+#endif
         }else management::digest(dashAuth,accessConfig.web);
     }
     memcpy(management::expected,accessConfig.web,32);

@@ -14,7 +14,7 @@ function installStatus(anchor,go){
  window.showStrip=s=>{
   clearTimeout(timer);
   const link=s&&(s.paired??(s.age<=Math.max(1300,s.interval*2.5)));
-  const up=link&&s.wState===3&&s.wan!==0;
+  const up=(link||s?.isBase)&&s.wState===3&&s.wan!==0;
   const usb=s&&(s.usbLan??(s.roverUsb===2));
   const data=s&&[
    ['Radio',link?'CH '+s.ch:'Lost',link?1:-1],

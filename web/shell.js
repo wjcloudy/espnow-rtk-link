@@ -1,4 +1,5 @@
 (()=>{
+const base=!!window.baseDashboard;
 const el=id=>document.getElementById(id), body=document.body,rtk=!!el('rtkPanel');
 body.classList.add('console');
 const icons={
@@ -34,7 +35,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.25</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.26</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -57,6 +58,7 @@ window.showSecurity=s=>{
  if(!el('publicAccess')&&s.factoryAccess)parent.insertAdjacentHTML('afterbegin',
   '<div id="publicAccess" role="status"><div><b>Default passwords are public</b><span>Change the admin and hotspot passwords before using this pair outside a trusted area.</span></div><a href="/access">Change passwords ↗</a></div>');
  if(el('publicAccess'))el('publicAccess').hidden=!s.factoryAccess;
+ window.baseStatus?.(s);
 };
 if(!rtk){
  main.insertAdjacentHTML('beforeend',`
@@ -108,6 +110,7 @@ if(!rtk){
   file={body:f,v};controls(last);
   msg(version(v)+' · '+(f.size/1048576).toFixed(2)+' MB · Ready for review. The board verifies the package before installation.');
  }
+ window.releasePanel?.({el,version,select,busy:()=>!!(receiving||uploading||watch||active(last)),lock:value=>{receiving=value;controls(last)}});
  el('file').onchange=()=>select(el('file').files[0]);
  // Only accept an encrypted package from the installer tab that opened this page.
  const origin='https://wjcloudy.github.io';
@@ -135,9 +138,9 @@ if(!rtk){
  el('install').onclick=async()=>{
   if(!file||el('install').disabled)return;
   const {v,body}=file,dest=Number(el('target').value);
-  if(!online||!last||last.busy||last.pending||last.tunnel||last.logging||active(last))return msg('Connect to the rover and stop tests, walks and the tunnel.',true);
-  if((dest&1)&&(!last.enc||last.age>5000))return msg('The base needs a live, encrypted ESP-NOW link.',true);
-  if(v<last.rev)return msg('This package is older than the rover firmware.',true);
+  if(!online||!last||last.busy||last.pending||last.tunnel||last.logging||active(last))return msg('Connect and stop tests, walks and the tunnel.',true);
+  if((dest&(base?2:1))&&(!last.enc||last.age>5000||last.roverWalk))return msg('Check encryption, range and walks on the other board.',true);
+  if(v<last.rev)return msg('This package is older than local firmware.',true);
   if(!confirm('Install '+version(v)+' on '+el('target').selectedOptions[0].textContent+'? Unsaved walks will be lost. Keep both boards powered.'))return;
   const boot=last.boot;
   uploading=true;controls(last);msg('Uploading and verifying the firmware image…');
@@ -154,23 +157,25 @@ if(!rtk){
  }
  setInterval(overdue,1000);
  window.showOta=s=>{
-  el('version').textContent='Rover '+version(s.rev)+' · Base '+(s.baseRev&&s.age<5000?version(s.baseRev):'unconfirmed');
+  const here=base?'Base':'Rover',peer=base?'Rover':'Base',remoteRev=base?s.roverRev:s.baseRev;
+  el('version').textContent=here+' '+version(s.rev)+' · '+peer+' '+(remoteRev&&s.age<5000?version(remoteRev):'unconfirmed');
+  if(el('cancelRelay'))el('cancelRelay').hidden=s.ota!==2;
   if(uploading)return;
   const bar=el('progress');
   bar.hidden=!active(s);bar.value=s.pct||0;
   if(active(s)){
-   if(overdue())return controls(s);
-   const names=['','Uploading','Sending to base','Checking base restart','Installing on rover','Restarting rover','','','Receiving from base'];
+   if(watch&&s.ota===2)watch.start=Date.now();
+   const names=['','Uploading','Sending to '+peer,'Checking '+peer+' restart','Installing on '+here,'Restarting '+here,'','','Receiving from '+peer];
    msg(s.bootPending?'Checking the new boot…':names[s.ota]+' · '+(s.pct||0)+'%');
   }else if(watch){
    if(s.ota===7){msg('Update failed. Verify both boards before retrying.',true);watch=null}
-   else if(s.ota===6&&watch.dest===1){msg('Base verified · '+version(watch.v));watch=null}
-   else if(s.boot!==watch.boot&&(watch.dest&2)){
+   else if(s.ota===6&&watch.dest===(base?2:1)){msg(peer+' verified · '+version(watch.v));watch=null}
+   else if(s.boot!==watch.boot&&(watch.dest&(base?1:2))){
     const ok=s.rev===watch.v;
-    msg(ok?(watch.dest===3?'Both boards':'Rover')+' verified · '+version(s.rev):'Rover restarted on a different version. Check for rollback.',!ok);watch=null;
+    msg(ok?(watch.dest===3?'Both boards':here)+' verified · '+version(s.rev):here+' restarted on a different version. Check for rollback.',!ok);watch=null;
    }else if(overdue()){watch=null}
   }
-  else if(previouslyActive){msg(s.ota===7?'Update failed. Check the link.':s.ota===6?'Peer verified.':'Rover online · '+version(s.rev),s.ota===7)}
+  else if(previouslyActive){msg(s.ota===7?'Update failed. Check the link.':s.ota===6?'Peer verified.':here+' online · '+version(s.rev),s.ota===7)}
   previouslyActive=!!active(s);controls(s);
  };
  window.otaOffline=()=>controls(null);
@@ -189,7 +194,7 @@ function show(){
  body.classList.toggle('recovery',recovery);
  const [group,name]=recovery?['Recovery','Base Wi-Fi setup']:labels[key]||['Connections','Base Wi-Fi'];
  document.querySelectorAll('aside a').forEach(a=>{if(a.dataset.key===key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
- const host=recovery?'Base':'Rover';el('crumb').textContent=host+' dashboard / '+group;el('title').textContent=name;body.dataset.page=key;document.title=host+' · '+name+' · RangePair';
+ const host=recovery||base?'Base':'Rover';el('crumb').textContent=host+' dashboard / '+group;el('title').textContent=name;body.dataset.page=key;document.title=host+' · '+name+' · RangePair';
  menu(false);window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',show);show();

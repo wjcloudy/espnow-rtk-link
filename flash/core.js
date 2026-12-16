@@ -1,3 +1,4 @@
+import {packageImage} from '../web/package.mjs';
 import 'reflect-metadata';
 import * as x509 from '@peculiar/x509';
 const bytes=s=>new TextEncoder().encode(s);
@@ -45,40 +46,13 @@ export async function assemble(pair,meta,original,legacy=false){
  const tlsPub=await new x509.X509Certificate(pair.dashCert).publicKey.export(ec,['verify']);
  const tlsKey=await crypto.subtle.importKey('pkcs8',der(pair.dashKey),ec,false,['sign']);
  if(!await crypto.subtle.verify(sign,tlsPub,await crypto.subtle.sign(sign,tlsKey,proof),proof))throw Error('TLS key mismatch.');
- let at=meta.offset+32;
- for(const [key,len] of Object.entries(meta.fields)){
-  const str=['SSID','PASS','dashAuth','dashCert','dashKey'].includes(key);
-  const data=str?bytes(pair[key]):unhex(pair[key]);
-  if((str?data.length>=len:data.length!==len)||app.subarray(at,at+len).some(Boolean))throw Error('Invalid '+key+' field.');
-  app.set(data,at);at+=len;
- }
- let pos=24,sum=239,found=false;
- const dv=new DataView(app.buffer,app.byteOffset,app.length);
- for(let i=0;i<app[1];i++){
-  const n=dv.getUint32(pos+4,true);pos+=8;
-  if(pos<=meta.offset&&at<=pos+n)found=true;
-  if(pos+n>app.length)throw Error('Invalid segment.');
-  for(const b of app.subarray(pos,pos+n))sum^=b;
-  pos+=n;
- }
- const check=pos|15;
- if(!found||check+33!==app.length)throw Error('Incompatible image layout.');
- app[check]=sum;app.set(unhex(await sha(app.subarray(0,check+1))),check+1);
- const update=new Uint8Array(108+app.length),header=new DataView(update.buffer);
- update.set(bytes(meta.magic));header.setUint32(4,meta.version,true);header.setUint32(8,app.length,true);
- update.set(unhex(await sha(app)),12);
+ const update=await packageImage(pair,meta,app);
  if(legacy){
   const privateKey=await crypto.subtle.importKey('pkcs8',der(pair.signing),ec,false,['sign']);
   const pub=await crypto.subtle.importKey('raw',unhex(pair.updateKey),ec,false,['verify']);
   const sig=await crypto.subtle.sign(sign,privateKey,update.subarray(0,44));
   if(!await crypto.subtle.verify(sign,pub,sig,update.subarray(0,44)))throw Error('Legacy key mismatch.');
-  update.set(new Uint8Array(sig),44);
- }else{
-  const key=await crypto.subtle.importKey('raw',unhex(pair.authKey),{name:'HMAC',hash:'SHA-256'},false,['sign']);
-  const data=new Uint8Array([79,84,65,2,...update.subarray(0,44)]);
-  update.set(new Uint8Array(await crypto.subtle.sign('HMAC',key,data)),44);
-  update.set(bytes('RP2'),76);
+  update.fill(0,44,108);update.set(new Uint8Array(sig),44);
  }
- update.set(app,108);
  return {factory,update};
 }

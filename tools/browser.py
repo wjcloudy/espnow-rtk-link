@@ -17,7 +17,7 @@ if args.template:
         parser.error("Use a fresh checkout without generated headers")
     # One read-only data segment. A pointer barrier prevents constant folding
     # the empty template into code when link-time optimization is enabled.
-    lines=['#pragma once','struct Identity {','char marker[32];']
+    lines=['#pragma once','#define RP_PROVISIONED_SLOT 1','struct Identity {','char marker[32];']
     for name,length in fields.items():
         kind='char' if name in ('SSID','PASS','dashAuth','dashCert','dashKey') else 'uint8_t'
         lines.append(f'{kind} {name}[{length}];')

@@ -50,6 +50,46 @@ esp_err_t action(httpd_req_t* r){
     if(!ok)return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Busy");
     return httpd_resp_sendstr(r,"Queued");
 }
+#if RANGE_N16R8
+// Queue work on the Arduino task. HTTP never writes NVS, changes the radio or
+// owns the UART directly. Use the existing controller for those operations.
+void service(Job j,bool busy,bool connected){
+    static uint32_t controlSeq=0;
+    if(busy||updating()||(tunnelActive&&j.op!=14&&!fieldPolicy::allowedInTunnel(j.op))){
+        message("Busy. Check the tunnel and radio.");return;
+    }
+    if(j.op>=3&&j.op<=5){
+        xSemaphoreTake(lockData,portMAX_DELAY);
+        if(j.op==3&&!routeStarting()&&!book->running){
+            book->running=true;book->total=book->mark=0;book->started=millis();message("Recording at base");
+        }else if(j.op==4){book->running=false;message("Walk stopped. Export before reboot.");}
+        else if(j.op==5&&book->running){book->mark++;message("Waypoint added");}
+        xSemaphoreGive(lockData);return;
+    }
+    if(j.op==13){
+        if(j.a&&(book->running||roverStatus.walking)){message("Finish the walk first.");return;}
+        setTunnelRequest(j.a);return;
+    }
+    if(!connected){message("Waiting for rover");return;}
+    if(j.op==1){
+        request=esp_random()|1;result=0;
+        if(beginRadioTrial(j.a,j.b,j.c,j.d,request))message("Checking radio settings");
+        else {request=0;message("Radio change failed");}
+    }else if(j.op==10){
+        if(!book->running&&!roverStatus.walking&&j.a!=encrypted)switchPair(j.a?ENC_ON:ENC_OFF);
+    }else if(j.op==2){
+        if(book->running||roverStatus.walking||correctionsEnabled()){message("Finish walks and stop RTCM first");return;}
+        runUntil=millis()+j.a*1000+5000;lastWeb=millis()-100;message("Testing throughput");refreshView();
+        message("Test unconfirmed");benchmark(j.a,j.b);runUntil=0;
+    }else if(j.op==6||j.op==7||j.op==11||j.op==12||j.op==14){
+        if(!corrections::linked()||roverStatus.revision<626){message("Check rover version and encryption");return;}
+        Header h=frame(ROVER_CONTROL,corrections::remoteBoot,++controlSeq,bootId);
+        bool ack=false;
+        for(int i=0;i<3&&!ack;i++)ack=sendFrame(h,sizeof(j),&j);
+        message(ack?"Sent to rover. Check live settings.":"No rover acknowledgement");
+    }
+}
+#endif
 void tick(){
     if(refreshAt&&!due(refreshAt))return;
     refreshAt=millis()+250;
@@ -77,6 +117,12 @@ void tick(){
     portEXIT_CRITICAL(&lock);
     bool live=lastOk&&millis()-lastOk<5500;
     bool busy=trial||stationBusy()||updating()||probing||directProbe||switching||alternate||pendingBoot()||runUntil;
+#if RANGE_N16R8
+    if(jobs&&!j.op){
+        Job task;
+        if(xQueueReceive(jobs,&task,0))service(task,busy,live);
+    }
+#endif
     if(j.op){
         result=0;request=0;
         if(busy||(!live&&(j.op==1||j.a)))result=3;
@@ -89,12 +135,20 @@ void tick(){
     if(request&&!trial){
         result=baseInfo.request!=request?4:baseInfo.saved==2?5:baseInfo.saved?2:1;
         request=0;
+#if RANGE_N16R8
+        message(result==4?"Radio rolled back":result==5?"Radio active. Save failed":result==2?"Radio saved":"Radio confirmed");
+#endif
     }
     unsigned port=0;
     for(unsigned i=0;i<forwards::slots;i++){
         const auto &f=installed.list[i];
         if((forwardMask&(1u<<i))&&f.proto==6&&f.host==1&&f.inside==443)port=f.outside;
     }
+#if RANGE_N16R8
+    dashboardPort=port;
+    waiting=trial||requestTunnel||request;
+    if(jobs)refreshView();
+#endif
     char buf[sizeof(snapshot)];
     snprintf(buf,sizeof(buf),
       "{\"rev\":%u,\"boot\":%u,\"ch\":%u,\"m\":%u,\"p\":%u,\"ms\":%u,\"on\":%u,\"link\":%u,\"port\":%u,"
@@ -106,12 +160,35 @@ void tick(){
     portEXIT_CRITICAL(&lock);
     if(!server){
         management::homeIP=addr;management::homeMask=mask;
-        httpd_uri_t routes[]={{"/",HTTP_GET,page,nullptr},{"/base",HTTP_GET,state,nullptr},
+        httpd_uri_t routes[]={
+#if RANGE_N16R8
+            {"/",HTTP_GET,rootPage,nullptr},
+            {"/compact",HTTP_GET,page,nullptr},{"/shell.js",HTTP_GET,shellScript,nullptr},
+            {"/layout.css",HTTP_GET,stylesheet,nullptr},
+            {"/state",HTTP_GET,getState,nullptr},{"/cmd",HTTP_POST,controlWeb,nullptr},
+            {"/walk.csv",HTTP_GET,download,nullptr},
+            {"/rtk",HTTP_GET,correctionPage,nullptr},{"/rtk/state",HTTP_GET,correctionGet,nullptr},
+            {"/rtk",HTTP_POST,correctionPost,nullptr},
+            {"/transfer",HTTP_POST,transferKey,nullptr},
+#if RANGE_N16R8
+        {"/cancel",HTTP_POST,cancelRelay,nullptr},{"/identity",HTTP_GET,identityDigest,nullptr},
+#endif
+#else
+            {"/",HTTP_GET,page,nullptr},
+#endif
+            {"/base",HTTP_GET,state,nullptr},
             {"/base",HTTP_POST,action,nullptr},{"/update",HTTP_POST,otaPost,nullptr}};
-        if(!management::start(&server,routes,true)){
-            management::homeIP=management::homeMask=0;
-            refreshAt=millis()+7000;
-        }
+#if RANGE_N16R8
+        if(!jobs){
+            // Keep the compact recovery controls available if PSRAM failed.
+            httpd_uri_t compact[]={{"/",HTTP_GET,page,nullptr},{"/base",HTTP_GET,state,nullptr},
+                {"/base",HTTP_POST,action,nullptr},{"/update",HTTP_POST,otaPost,nullptr}};
+            if(management::start(&server,compact,true))return;
+        }else
+#endif
+        if(management::start(&server,routes,true))return;
+        management::homeIP=management::homeMask=0;
+        refreshAt=millis()+7000;
     }
 }
 }

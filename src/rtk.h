@@ -152,6 +152,23 @@ void receiveSlice(const Event& e){
 void receive(const Event& e){
     if(!encrypted||updating()||switching||directProbe||runUntil)return;
     const auto& h=e.h;
+#if RANGE_N16R8
+    // A small, authenticated control frame for rover-owned operations. Bind it
+    // to both boots and reject stale sequences, even during a retry.
+    if(!master&&h.kind==ROVER_CONTROL&&linked()&&h.id==bootId&&h.count==remoteBoot&&e.length==sizeof(Job)){
+        static uint32_t session=0,seen=0;
+        if(session!=remoteBoot){session=remoteBoot;seen=0;}
+        if(!h.seq||h.seq<=seen)return;
+        seen=h.seq;
+        Job j;memcpy(&j,e.tag,sizeof(j));
+        if(j.op==14&&j.a>=0&&j.a<=2){
+            unsigned out=j.a;xQueueSend(outputCommands,&out,0);
+        }else if(j.op==6||j.op==7||j.op==11||j.op==12){
+            char buf[48];snprintf(buf,sizeof(buf),"%d %d %d 0 0",j.op,j.a,j.b);queueJob(buf);
+        }
+        return;
+    }
+#endif
     if(h.kind==GPS_JOB&&e.length==sizeof(GpsRequest)&&h.id==bootId&&h.count==remoteBoot&&linked()){
         GpsRequest q;memcpy(&q,e.tag,sizeof(q));if(q.token==h.seq)executeGps(q);return;
     }
@@ -213,13 +230,26 @@ void refresh(){
         ",\"presets\":%u,\"radioSlots\":%u,\"baseUsb\":%u,\"roverUsb\":%u,\"baseRx\":%u,\"roverRx\":%u,\"roverTx\":%u,\"baseNative\":%u,\"roverNative\":%u,\"baseHost\":%u,\"roverHost\":%u,\"baseUart\":%u,\"roverUart\":%u,\"lamp\":%u,\"localLamp\":%u,\"factoryAccess\":%u}",
         ((base>>5)&1)|((rover>>4)&2),(base>>24)?(base>>24):8u,base&3,rover&3,(base>>8)&255,(rover>>8)&255,(rover>>16)&255,(base>>7)&1,(rover>>7)&1,
         (base>>2)&1,(rover>>2)&1,(base>>4)&1,(rover>>4)&1,
-        unsigned(brightness),unsigned(localLamp),!master&&!accessConfig.generation&&!strcmp(PASS,setupWifi)?1u:0u);
-    // Dashboard is at the rover. Count both directions from that endpoint.
+#if RANGE_N16R8
+        unsigned(master?roverStatus.level:brightness),unsigned(master?roverStatus.independent:localLamp),
+#else
+        unsigned(brightness),unsigned(localLamp),
+#endif
+        (!master||RANGE_N16R8)&&!accessConfig.generation&&!strcmp(PASS,setupWifi)?1u:0u);
+    // Both pages draw base-to-rover first.
+#if RANGE_N16R8
+    if(master){
+        n=strlen(rtkJson)-1;
+        snprintf(rtkJson+n,sizeof(rtkJson)-n,",\"isBase\":1,\"forward\":%u}",dashboardPort);
+    }
+    {
+#else
     if(!master){
+#endif
         n=strlen(rtkJson)-1;
         snprintf(rtkJson+n,sizeof(rtkJson)-n,
           ",\"air\":[%u,%u,%u,%u,%u,%u,%u]}",
-          unsigned(bootId),unsigned(millis()),unsigned(radioReceived.load()),unsigned(radioDelivered),
+          unsigned(bootId),unsigned(millis()),unsigned(master?radioDelivered:radioReceived.load()),unsigned(master?radioReceived.load():radioDelivered),
           unsigned(successes),unsigned(attempts+lost),lastOk&&millis()-lastOk<5000?unsigned(rtt):0u);
     }
     appendGps(rtkJson,sizeof(rtkJson));
@@ -387,6 +417,14 @@ esp_err_t correctionPost(httpd_req_t* r){
         if(!gpsQueue(buf+3))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Receiver command rejected");
         return httpd_resp_sendstr(r,"Queued");
     }
+#if RANGE_N16R8
+    if(master&&management::homeIP){
+        if(!strncmp(buf,"wifi ",5)){
+            if(strlen(buf)==r->content_len&&stationQueue(buf+5))return httpd_resp_sendstr(r,"Queued");
+            return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Check Wi-Fi settings");
+        }
+    }else
+#endif
     if(master||!strncmp(buf,"wifi ",5)){
         // Limit Wi-Fi configuration to the local setup or rover network.
         sockaddr_storage peerAddr{};socklen_t peerLen=sizeof(peerAddr);
@@ -421,6 +459,13 @@ esp_err_t correctionPost(httpd_req_t* r){
     }
     if(!strncmp(buf,"output ",7)&&strlen(buf)==8&&buf[7]>='0'&&buf[7]<='2'){
         unsigned output=buf[7]-'0';
+#if RANGE_N16R8
+        if(master){
+            Job j{14,int(output),0,0,0};
+            if(jobs&&linked()&&xQueueSend(jobs,&j,0))return httpd_resp_sendstr(r,"Queued");
+            return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Rover unavailable");
+        }
+#endif
         if(xQueueSend(outputCommands,&output,0))return httpd_resp_sendstr(r,"Queued");
         return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Busy");
     }

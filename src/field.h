@@ -50,6 +50,10 @@ Header pending{};
 uint32_t retryAt=0,expiresAt=0,apAt=0;
 bool apWanted=false,apStore=false;
 
+#if RANGE_N16R8
+uint8_t roverFlags=0;
+unsigned dashboardPort=0;
+#endif
 uint32_t apFlags(){
     return (hotspot?1:0)|(savedAP?2:0)|((hotspot?WiFi.softAPgetStationNum():0)<<2);
 }
@@ -67,6 +71,13 @@ void refreshView() {
     v.cap=cap;v.clients=WiFi.softAPgetStationNum();v.saved=savedAP;
     v.busy=runUntil&&!due(runUntil);v.waiting=waiting||switching;v.secure=encrypted;v.testSecure=testEncrypted;v.heap=ESP.getFreeHeap();
     v.testMode=testMode;v.lastTest=resultId;v.bytes=testBytes;v.sent=testSent;v.rx=testRx;v.elapsed=testUs;
+#if RANGE_N16R8
+    if(master){
+        v.ap=roverFlags&1;v.saved=roverFlags&2;v.clients=roverFlags>>2;
+        v.lamp=roverStatus.level;v.local=roverStatus.independent;
+        v.n=seq;v.baseBoot=bootId;
+    }
+#endif
     memcpy(v.note,note,sizeof(note));
     xSemaphoreTake(lockData,portMAX_DELAY);
     unsigned cnt=live->cnt;
@@ -90,6 +101,9 @@ void responseHeaders(httpd_req_t *r,const char *type){
 esp_err_t shellScript(httpd_req_t *r){
     responseHeaders(r,"text/javascript; charset=utf-8");
     httpd_resp_set_hdr(r,"Content-Encoding","gzip");
+#if RANGE_N16R8
+    if(master&&management::homeIP)return httpd_resp_send(r,(const char*)homeShellJS,sizeof(homeShellJS));
+#endif
     return httpd_resp_send(r,(const char*)shellJS,sizeof(shellJS));
 }
 #endif
@@ -111,16 +125,20 @@ esp_err_t getState(httpd_req_t *r){
     bool logging=book->running;
     unsigned mark=book->mark;
     xSemaphoreGive(lockData);
+    int displayLed=ledPin,displayUsb=usbLan,initial=management::initial;
+#if RANGE_N16R8
+    if(master){displayLed=roverStatus.pin;displayUsb=roverStatus.wired;}
+#endif
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":625,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":626,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
       "\"testmode\":%d,\"test\":%lu,\"bytes\":%lu,\"sent\":%lu,\"rx\":%lu,\"elapsed\":%lu,"
       "\"logging\":%d,\"count\":%lu,\"mark\":%u,\"note\":\"%s\",\"history\":[",
-      v.wanState,int(v.sharing),phaseCode(),int(pendingBoot()),otaProgress(),int(tunnelActive),ipTx.load(),ipRx.load(),ipDrops.load(),ledPin,v.local,int(management::initial),v.ap,int(usbLan),v.ch,v.lamp,v.secure,v.testSecure,v.boot,v.n,v.time,v.age,v.confirmed,v.missed,v.down,v.up,v.us,v.interval,v.m,v.p,
+      v.wanState,int(v.sharing),phaseCode(),int(pendingBoot()),otaProgress(),int(tunnelActive),ipTx.load(),ipRx.load(),ipDrops.load(),displayLed,v.local,initial,v.ap,displayUsb,v.ch,v.lamp,v.secure,v.testSecure,v.boot,v.n,v.time,v.age,v.confirmed,v.missed,v.down,v.up,v.us,v.interval,v.m,v.p,
       v.base.revision,v.baseBoot,v.confirmSeq,v.base.request,v.base.saved,v.base.correcting,
       v.cap,v.clients,v.saved,v.busy,v.waiting,v.heap,v.testMode,v.lastTest,v.bytes,v.sent,v.rx,v.elapsed,
       logging,count,mark,v.note);
@@ -128,9 +146,15 @@ esp_err_t getState(httpd_req_t *r){
         auto &s=v.trail[i];
         n+=snprintf(json+n,5400-n,"%s[%d,%d,%lu,%lu,%lu,%lu,%u,%u,%u,%d]",i?",":"",s.down,s.up,s.us,s.gap,s.n,s.stamp,s.rate,s.pwr,s.channel,int(s.secure));
     }
-    strcpy(json+n,"]}");
+#if RANGE_N16R8
+    if(master){
+        n+=snprintf(json+n,5400-n,"],\"isBase\":1,\"roverRev\":%u,\"forward\":%u,\"roverWalk\":%u}",
+          unsigned(roverStatus.revision),dashboardPort,unsigned(roverStatus.walking));
+    }else
+#endif
+    {strcpy(json+n,"]}");n+=2;}
     esp_err_t err=ESP_OK;
-    if(r){responseHeaders(r,"application/json");err=httpd_resp_send(r,json,n+2);}
+    if(r){responseHeaders(r,"application/json");err=httpd_resp_send(r,json,n);}
     else logfUSB("RP %s\n",json);
     free(json);return err;
 }
@@ -152,7 +176,7 @@ esp_err_t download(httpd_req_t *r){
 #endif
         return ESP_OK;};
     char buf[1300];
-    int n=snprintf(buf,sizeof(buf),"rover_ms,seq,mode,power,down_dBm,up_dBm,rtt_us,confirmed,missing_before,marker,channel,espnow_encrypted\n");
+    int n=snprintf(buf,sizeof(buf),"%s_ms,seq,mode,power,down_dBm,up_dBm,rtt_us,confirmed,missing_before,marker,channel,espnow_encrypted\n",master?"base":"rover");
     esp_err_t err=ESP_OK;
     for(uint32_t i=0;i<count;i++){
         Sample &s=copy[i];
@@ -188,8 +212,15 @@ bool queueJob(const char* body){
        (j.op==2 && (j.a<1||j.a>60||j.b<1||j.b>230))||
        (j.op==7 && ((j.a!=0&&j.a!=1)||(j.b!=0&&j.b!=1))))
         return false;
-    if(updating()||(tunnelActive&&!fieldPolicy::allowedInTunnel(j.op)))return false;
-    return xQueueSend(jobs,&j,0);
+    bool pause=false;
+#if RANGE_N16R8
+    pause=!master&&j.op==9&&j.a!=CHANNEL;
+#endif
+    if(updating()||(tunnelActive&&!pause&&!fieldPolicy::allowedInTunnel(j.op)))return false;
+#if RANGE_N16R8
+    if(master&&((j.op==9)||(j.op==10&&tunnelActive)||(lights::benchmarkActive&&j.op!=8)))return false;
+#endif
+    return jobs&&xQueueSend(jobs,&j,0);
 }
 // Separate browser handoff key. Never expose the signing or radio keys.
 esp_err_t transferKey(httpd_req_t *r){
@@ -212,6 +243,9 @@ bool startHttp(){
         {"/layout.css",HTTP_GET,stylesheet,nullptr},
         {"/access",HTTP_GET,accessPage,nullptr},{"/access",HTTP_POST,saveAccess,nullptr},
         {"/transfer",HTTP_POST,transferKey,nullptr},
+#if RANGE_N16R8
+        {"/cancel",HTTP_POST,cancelRelay,nullptr},{"/identity",HTTP_GET,identityDigest,nullptr},
+#endif
         {"/rtk",HTTP_GET,correctionPage,nullptr},{"/rtk/state",HTTP_GET,correctionGet,nullptr},
         {"/rtk",HTTP_POST,correctionPost,nullptr},{"/update",HTTP_POST,otaPost,nullptr},{"/",HTTP_GET,rootPage,nullptr},{"/state",HTTP_GET,getState,nullptr},
         {"/walk.csv",HTTP_GET,download,nullptr},{"/cmd",HTTP_POST,controlWeb,nullptr}};
@@ -263,6 +297,9 @@ bool rekeyHotspot(){
     esp_wifi_deauth_sta(0);
     return true;
 }
+#if RANGE_N16R8
+bool tunnelSettled();
+#endif
 void roverService(){
     if(accessPending&&due(accessAt)){
         bool restart=hotspot&&strcmp(accessConfig.wifi,nextAccess.wifi);
@@ -277,7 +314,36 @@ void roverService(){
     if(runUntil && due(runUntil)){runUntil=0;message("Test timed out. Check the radio link.");}
     if(apAt && due(apAt) && !runUntil){apAt=0;setHotspot(apWanted,apStore);}
     Job j;
+#if RANGE_N16R8
+    // Disarm the tunnel on both boards before requesting a manual retune.
+    // Wait for a fresh confirmation on either the new or rolled-back channel.
+    static Job move{};
+    static uint32_t resumeBy=0,priorSeq=0;
+    static bool resuming=false;
+    bool ready=false;
+    if(resuming){
+        if(due(resumeBy)){
+            move={};resuming=false;message("Channel unconfirmed. Check link and restart tunnel.");
+        }else if(move.op&&tunnelSettled()){
+            j=move;move={};ready=true;
+        }else if(!move.op&&!waiting&&!switching&&confirmedSeq!=priorSeq&&lastOk&&millis()-lastOk<2000){
+            resuming=false;setTunnelRequest(true);
+        }
+    }
+    if(ready||xQueueReceive(jobs,&j,0)){
+        if(j.op==13&&!j.a){resuming=false;move={};}
+        if(resuming&&!ready&&!(j.op==13&&!j.a)){message("Wait for the channel move");return;}
+        if(j.op==9&&tunnelActive){
+            int state;bool sharing;networkView(state,sharing);
+            if(state==3||waiting||book->running||j.a==CHANNEL||!encrypted||!lastOk||millis()-lastOk>5000){
+                message("Channel unavailable. Check base Wi-Fi and link.");return;
+            }
+            move=j;resuming=true;resumeBy=millis()+30000;setTunnelRequest(false);return;
+        }
+        if(resuming)priorSeq=confirmedSeq;
+#else
     if(xQueueReceive(jobs,&j,0)){
+#endif
         if(j.op==13)setTunnelRequest(j.a);
         else if(j.op==3&&(routeStarting()||book->running))message("Finish the walk or stop the tunnel first.");
         else if(j.op==12){

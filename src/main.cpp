@@ -69,7 +69,7 @@ constexpr Mode modes[] = {
 };
 struct Power { const char *name; int8_t dbm; };
 constexpr Power powers[] = {{"low",2}, {"normal",11}, {"high",15}, {"18",18}};
-enum Kind : uint8_t { PING=1, PONG, CONFIRM, START, READY, DATA, FINISH, REPORT, LIGHT, LIT, AP_SET, AP_REPLY, REMOTE_SET, REMOTE_TEST, REMOTE_STOP, ACCEPT, CH_REQ,CH_ARM,CH_ARMED,CH_GO,CH_GOING,CH_PROBE,CH_FOUND,CH_SAVE,CH_SAVED,CH_WHERE,CH_HERE,LED_REQ,LED_SET,FW_BEGIN,FW_WRITE,FW_COMMIT,FW_REPLY,FW_ABORT,FW_STATUS,IP_REQUEST,IP_READY,IP_WANT,RP_IP_FRAGMENT,RT_CORRECTION,RT_SIM,RT_INFO,RT_SET,RT_ACK,WAN_REQUEST,WAN_REPORT,GPS_JOB,ACCESS_SYNC };
+enum Kind : uint8_t { PING=1, PONG, CONFIRM, START, READY, DATA, FINISH, REPORT, LIGHT, LIT, AP_SET, AP_REPLY, REMOTE_SET, REMOTE_TEST, REMOTE_STOP, ACCEPT, CH_REQ,CH_ARM,CH_ARMED,CH_GO,CH_GOING,CH_PROBE,CH_FOUND,CH_SAVE,CH_SAVED,CH_WHERE,CH_HERE,LED_REQ,LED_SET,FW_BEGIN,FW_WRITE,FW_COMMIT,FW_REPLY,FW_ABORT,FW_STATUS,IP_REQUEST,IP_READY,IP_WANT,RP_IP_FRAGMENT,RT_CORRECTION,RT_SIM,RT_INFO,RT_SET,RT_ACK,WAN_REQUEST,WAN_REPORT,GPS_JOB,ACCESS_SYNC,ROVER_CONTROL };
 struct Header {
     uint32_t magic, id, seq, count;
     uint8_t kind, mode, power;
@@ -84,6 +84,12 @@ struct LinkInfo {
     uint8_t saved,correcting;
 };
 static_assert(sizeof(LinkInfo)==8);
+#if RANGE_N16R8
+// Optional metadata carried by the normal echo. No additional telemetry stream.
+struct RoverStatus { uint16_t revision,level; uint8_t independent,wired,walking,pin; };
+static_assert(sizeof(RoverStatus)==8);
+RoverStatus roverStatus{};
+#endif
 struct Event {Header h; int8_t signal; uint8_t length; uint8_t tag[230];};
 constexpr uint8_t ENC_OFF=128, ENC_ON=129;
 volatile bool encrypted=true;
@@ -105,6 +111,8 @@ esp_err_t correctionGet(httpd_req_t*);
 esp_err_t correctionPost(httpd_req_t*);
 void acceptIP(const Event& e);
 esp_err_t otaPost(httpd_req_t*);
+esp_err_t cancelRelay(httpd_req_t*);
+esp_err_t identityDigest(httpd_req_t*);
 bool pendingBoot();int phaseCode();unsigned otaProgress();
 const char* encName(){return encrypted?"on":"off";}
 bool isSecurity(uint32_t n){return n==ENC_ON||n==ENC_OFF;}
@@ -156,6 +164,9 @@ void received(const esp_now_recv_info_t *info, const uint8_t *buf, int len) {
     if (e.h.magic!=linkMagic() || !valid(e.h.mode,e.h.power)) return;
     e.signal=info->rx_ctrl->rssi;
     e.length=len-sizeof(Header);
+#if RANGE_N16R8
+    if(e.h.kind==PONG&&e.length==sizeof(RoverStatus))memcpy(e.tag,buf+sizeof(Header),e.length);
+#endif
     if(e.h.kind==CONFIRM&&e.length==sizeof(LinkInfo))memcpy(e.tag,buf+sizeof(Header),e.length);
     if(signedChange(e.h)){
         if(e.length<16)return;
@@ -213,6 +224,10 @@ bool sendFrame(Header h, unsigned length=0,const void* extra=nullptr) {
         if(length)memcpy(packet.bytes+16,extra,length);
         if(!controlTag(h,packet.bytes,packet.bytes+16,length))return false;
         length+=16;
+#if RANGE_N16R8
+    }else if(h.kind==PONG&&extra&&length==sizeof(RoverStatus)){
+        memcpy(packet.bytes,extra,length);
+#endif
     }else if(h.kind==CONFIRM&&extra&&length==sizeof(LinkInfo)){
         memcpy(packet.bytes,extra,length);
     }else if (length) {
@@ -243,6 +258,9 @@ bool exchange(Header request,Kind reply,Event &out,unsigned ms=180) {
     return false;
 }
 void networkView(int& state,bool& sharing);
+#ifndef RANGE_N16R8
+#define RANGE_N16R8 0
+#endif
 #include "field.h"
 bool trial=false,storeTrial=false;
 uint32_t trialRequest=0;
@@ -257,6 +275,9 @@ bool persistRadio(){
 uint8_t forwardMask=0;
 void portRules(bool enable);
 #include "air_network.h"
+#if RANGE_N16R8
+bool tunnelSettled(){return !requestTunnel&&!tunnelActive;}
+#endif
 #include "probe.h"
 uint32_t uartSeenAt=0;
 #include "rtk.h"
@@ -311,7 +332,7 @@ void syncAccess(const Event& e){
 #if RANGE_USB_NCM
             if(management::homeIP)management::stop(&server);
 #endif
-            accessConfig=change;
+            accessConfig=change;management::initial=false;
             memcpy(management::expected,change.web,32);
             if(rotate&&!rekeyHotspot()){
                 logLineUSB("ERROR base hotspot key change, stopping tunnel");
@@ -338,7 +359,7 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=625 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=626 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -351,6 +372,17 @@ void heartbeat() {
     if (exchange(frame(PING,bootId,++seq,intervalMs),PONG,e)) {
         uint32_t elapsed=micros()-start;
         successes++;lastOk=millis();
+#if RANGE_N16R8
+        roverStatus={};
+        if(e.length==sizeof(roverStatus))memcpy(&roverStatus,e.tag,sizeof(roverStatus));
+        rtt=elapsed;down=e.h.rssi;up=e.signal;confirmedSeq=seq;
+        if(live){
+            uint32_t missed=lastSeq&&seq>lastSeq?seq-lastSeq-1:0;
+            lastSeq=seq;
+            roverFlags=e.h.count>>8;
+            addPoint({lastOk,seq,elapsed,missed,e.h.rssi,e.signal,mode,powerIdx,0,CHANNEL,encrypted});
+        }
+#endif
         lights::ping(e.signal);
         int tx=lastRate;
         // Repeat the result on later confirmations in case the first is lost.
@@ -440,7 +472,13 @@ void receiveRover(const Event &e) {
         if(runUntil){runUntil=0;message("Test interrupted. Check the master.");}
         attempts++;
         pingId=h.id; pingSeq=h.seq; deadline=millis()+450;
-        sendFrame(frame(PONG,h.id,h.seq,(uint8_t)cap|(apFlags()<<8)|(localLamp?0u:((uint32_t(brightness)+1)<<16)),e.signal));
+        Header reply=frame(PONG,h.id,h.seq,(uint8_t)cap|(apFlags()<<8)|(localLamp?0u:((uint32_t(brightness)+1)<<16)),e.signal);
+#if RANGE_N16R8
+        RoverStatus info{RELEASE_ID,uint16_t(brightness),uint8_t(localLamp),uint8_t(usbLan),uint8_t(book->running),uint8_t(ledPin)};
+        sendFrame(reply,sizeof(info),&info);
+#else
+        sendFrame(reply);
+#endif
         logfUSB("RX %lu %s %s down=%ddBm last_tx=%s\n",h.seq,modes[mode].name,powers[powerIdx].name,e.signal,rateName(lastRate));
         break;
     }
@@ -506,6 +544,12 @@ void benchmark(unsigned seconds,unsigned size) {
     lights::benchmarkActive=true;
     do {
         if (Serial.available() && tolower(Serial.read())=='x') {stopped=true; break;}
+#if RANGE_N16R8
+        if(jobs){
+            Job j;
+            if(xQueueReceive(jobs,&j,0)&&j.op==8){stopped=true;break;}
+        }
+#endif
         Event cmd{};
         if(nextEvent(cmd,0)&&cmd.h.kind==REMOTE_STOP){
             sendFrame(frame(ACCEPT,cmd.h.id,0,1));stopped=true;break;
@@ -520,6 +564,10 @@ void benchmark(unsigned seconds,unsigned size) {
         logfUSB("ERROR no valid receiver report. sent=%lu mac_ack=%lu\n",n,acks);
     } else {
         uint32_t rx=e.h.count;
+#if RANGE_N16R8
+        resultId=id;testSent=n;testRx=rx;testBytes=size;testUs=elapsed;testMode=mode;testEncrypted=encrypted;
+        message("Receiver report verified");
+#endif
         logfUSB("RESULT mode=%s power=%s cap=%.2fdBm payload=%uB time=%.3fs sent=%lu mac_ack=%lu received=%lu loss=%.2f%% goodput=%.2fkbps fps=%.1f last_tx=%s code=0x%02x enc=%s%s\n",
             modes[mode].name,powers[powerIdx].name,cap*0.25,size,elapsed/1e6,n,acks,rx,
             (n-rx)*100./n,rx*8000.*size/elapsed,rx*1e6/elapsed,rateName(tx),tx,encName(),stopped?" stopped":"");
@@ -828,7 +876,11 @@ void setup() {
         management::stop(&server);
         WiFi.enableAP(false);setupAP=false;logLineUSB("SETUP hotspot failed");
     }
-    if(!master){
+    if(!master
+#if RANGE_N16R8
+       ||buffers::expanded
+#endif
+    ){
         lockData=xSemaphoreCreateMutex();jobs=xQueueCreate(5,sizeof(Job));
 #if RANGE_N16R8
         void* logMemory=buffers::expanded?ps_malloc(sizeof(Log)):nullptr;
@@ -837,6 +889,8 @@ void setup() {
         book=new Log{};
 #endif
         live=new View{};
+    }
+    if(!master){
         savedAP=storage?prefs.getBool("ap",true):true;
         if(usbLan){
             if(!startHttp())logLineUSB("ERROR USB dashboard startup");

@@ -92,7 +92,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <article><h2>RTK corrections</h2><a style="color:#61e5c5" href="/rtk">Open RTCM dashboard &rarr;</a></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.25 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.26 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250'];
@@ -112,8 +112,8 @@ function plot(){
 function update(s){
  window.showOta?.(s);window.showSecurity?.(s);
  if(!last||last.ch!==s.ch)$('newch').value=s.ch;
- text('channel',s.ch);text('channelInfo','Current channel '+s.ch+' · ESP-NOW and Wi-Fi');
- $('move').disabled=!!(s.busy||s.pending||s.logging||s.age>5000);
+ text('channel',s.ch);text('channelInfo','Channel '+s.ch+(s.wState===3?' · Follows base Wi-Fi':' · ESP-NOW and Wi-Fi'));
+ $('move').disabled=!!(s.wState===3||s.busy||s.pending||s.logging||s.age>5000);
  if(s.lamp!=null&&(!last||s.lamp!==last.lamp)&&document.activeElement!==$('lamp'))$('lamp').value=s.lamp/10;
  last=s;online=true;h=s.history;plot();
  const live=s.age<=Math.max(1300,s.interval*2.5), ok=live&&!s.busy;
@@ -162,11 +162,12 @@ function update(s){
  text('airInfo',s.fw!==6?'Update both boards to v6.':!s.enc?'Enable ESP-NOW encryption first.':s.tunnel?(s.wShare?'Base Wi-Fi shared · Check internet access on your device.':'Local networks linked · Connect the base to Wi-Fi for internet.'):s.note&&s.note.toLowerCase().includes('tunnel')?s.note:'Transport for TCP, UDP and ping between the two local networks.');
  $('airSwitch').disabled=s.fw!==6||upgrading||s.busy||s.pending||s.logging||!s.enc||(!live&&!s.tunnel);
  if(upgrading||(s.tunnel&&(!(s.rev>=624)||!(s.baseRev>=624))))$('apply').disabled=true;
- text('radioWhy',upgrading?'Wait for the update.':s.busy?'Stop the speed test first.':s.pending?'Waiting for the pair…':!live?'Waiting for a fresh radio ping.':$('apply').disabled?'Stop the tunnel or update both boards to v6.25.':s.tunnel?'Applying may briefly interrupt traffic. Channel and encryption changes require stopping the tunnel.':'');
- if(upgrading||s.tunnel)for(const id of ['move','run','switchEnc','off','saveoff','saveon'])$(id).disabled=true;
+ text('radioWhy',upgrading?'Wait for the update.':s.busy?'Stop the speed test first.':s.pending?'Waiting for the pair…':!live?'Waiting for a fresh radio ping.':$('apply').disabled?'Stop the tunnel or update both boards to v6.24.':s.tunnel?'Rate, power and ping timing sync live. The tunnel requires encryption.':'');
+ if(upgrading||s.tunnel&&s.board!=='s3-n16r8')$('move').disabled=true;
+ if(upgrading||s.tunnel)for(const id of ['run','switchEnc','off','saveoff','saveon'])$(id).disabled=true;
  if(upgrading||s.tunnel&&!s.logging)$('record').disabled=$('mark').disabled=true;
  if(upgrading)for(const id of ['lampSave','lampLocal','blink'])$(id).disabled=true;
- if($('warning').textContent.startsWith('Rover offline.'))hold=0;
+ if(/^(Base|Rover) offline/.test($('warning').textContent))hold=0;
  if(Date.now()>hold){text('note',s.note);$('warning').hidden=true}
 }
 function warn(t){text('warning',t);$('warning').hidden=false;hold=Date.now()+3500}
@@ -183,8 +184,8 @@ function offlineControls(){
 }
 offlineControls();
 async function poll(){if(window.uploadingNow?.()){setTimeout(poll,900);return}try{update(JSON.parse(await request('/state')))}catch(e){
- online=false;offlineControls();text('lampHelp','Connect to the rover hotspot or Android USB dashboard to save.');$('switchEnc').disabled=true;text('link','Rover offline');$('link').style.color='var(--amber)';
- ['down','up','rtt','quality'].forEach(k=>text(k,'—'));warn('Rover offline. Check the hotspot or USB connection.')
+ online=false;offlineControls();text('lampHelp','Connect to the rover hotspot or Android USB dashboard to save.');$('switchEnc').disabled=true;text('link',window.baseDashboard?'Base offline':'Rover offline');$('link').style.color='var(--amber)';
+ ['down','up','rtt','quality'].forEach(k=>text(k,'—'));warn(window.baseDashboard?'Base offline. Check home Wi-Fi.':'Rover offline. Check the hotspot or USB connection.')
 }finally{setTimeout(poll,last&&last.busy?1300:600)}}
 async function cmd(op,a=0,b=0,c=0,d=0){
  if(!online||busy)return warn(online?'Please wait for the current request.':'Rover offline. Reconnect and retry.');busy=true;
@@ -201,7 +202,7 @@ $('apply').onclick=()=>{const p=$('power').selectedIndex,i=number('interval');if
  cmd(1,$('mode').selectedIndex,p,i,$('persist').selectedIndex)};
 $('run').onclick=()=>{if(!last)return;if(last.busy)return cmd(8);if(!number('sec')||!number('bytes'))return warn('Use 1–60 seconds and 1–230 bytes.');
  if(dirty)return warn('Apply the pending radio changes first.');cmd(2,number('sec'),number('bytes'))};
-$('record').onclick=()=>{if(!last)return;if(last.logging)return cmd(4);if(!last.count||confirm('Replace the previous walk in rover memory?'))cmd(3)};
+$('record').onclick=()=>{if(!last)return;if(last.logging)return cmd(4);if(!last.count||confirm('Replace the previous walk on this board?'))cmd(3)};
 $('mark').onclick=()=>cmd(5);$('blink').onclick=()=>cmd(6);$('saveon').onclick=()=>cmd(7,1,1);
 function off(save){if(confirm('This will disconnect your phone. Hold BOOT for 2 seconds to restore the hotspot.'+(save?' The hotspot will stay off after restart.':'')))cmd(7,0,save)}
 $('off').onclick=()=>off(0);$('saveoff').onclick=()=>off(1);
@@ -222,6 +223,6 @@ $('switchEnc').onclick=()=>{
  if(confirm(question)){ $('switchEnc').disabled=true;cmd(10,target,1) }
 };
 $('move').onclick=()=>{const dest=+$('newch').value;if(!last||last.ch===dest)return warn('Choose a different channel.');
- if(confirm('Move both boards from channel '+last.ch+' to '+dest+' and save? Reconnect to Rover hotspot after Wi-Fi restarts.'))cmd(9,dest,1)};
+ if(confirm('Move both boards from channel '+last.ch+' to '+dest+' and save? '+(last.tunnel?'The tunnel will pause and reconnect after confirmation. ':'')+'Rejoin the rover hotspot if needed.'))cmd(9,dest,1)};
 window.addEventListener('resize',plot);poll();
 </script></body></html>)RP";

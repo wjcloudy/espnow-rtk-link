@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.25.0">v6.25 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.26.0">v6.26 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** takes RTCM3 corrections from a fixed GNSS receiver. The **rover** delivers them to a mobile receiver over serial or to a local TCP client on port 2101. An optional IPv4 tunnel shares the ESP-NOW radio link, with corrections taking priority.
 
@@ -99,12 +99,12 @@ The base connects to the router as an ordinary Wi-Fi station. [Standard three-ad
 
 ## S3 base dashboard on home Wi-Fi
 
-From v6.24, the base can host its own control page. It runs independently of the IP tunnel and serves only clients on the home Wi-Fi subnet. This is optional and off by default.
+The S3 base can host its own dashboard. From v6.26 the N16R8 with working PSRAM serves the same pages as the rover, including setup, the live diagram, radio, tunnel, GPS, pins, LEDs, diagnostics and firmware. Other S3 builds have a compact control page. It runs independently of the IP tunnel and serves only clients on the home Wi-Fi subnet. This is optional and off by default.
 
 1. Save a trusted router in **Base Wi-Fi**. Change the public default passwords on the rover and let the boards synchronise over encrypted ESP-NOW.
 2. Connect to the S3 base serial console at 115200 baud. Send `homeweb on`. The base remembers the choice for this Wi-Fi network. Send `homeweb off` to disable it. A saved forwarding rule is a separate setting.
 3. Use the base address shown under **Base Wi-Fi**, for example `https://192.168.10.20/`. Include `https://`. Check the pair’s certificate fingerprint before entering the same admin login as on the rover. A browser may warn because this address was assigned by your router.
-4. **Radio settings** sets the data rate, transmit power limit and ping interval. These work with the tunnel running on v6.24. A change may briefly interrupt traffic. Use the rover dashboard with the tunnel stopped for channel or encryption changes.
+4. **Radio settings** sets the data rate, transmit power limit and ping interval. These sync over ESP-NOW with or without the IP tunnel. From v6.24 both boards can keep the tunnel up during a trial. Four missed pings restore the previous radio settings. With home Wi-Fi connected, the router controls the channel. Without an uplink, the N16R8 rover can pause the tunnel for a manual channel change and request it again after the pair confirms a link. Stop the tunnel before disabling encryption. An unencrypted link cannot carry the tunnel.
 5. **Wireless update** accepts the private `.rpu` for this pair. Stop the tunnel on the base page and choose **Base only**, **Rover only** or **Both**. The base receives the file over Wi-Fi. With **Both**, it sends the update to the rover over ESP-NOW and verifies the rover restart before updating itself. Keep power connected. Restart the tunnel here when the boards have rejoined.
 
 | Example URL | Served by | Available when |
@@ -113,7 +113,7 @@ From v6.24, the base can host its own control page. It runs independently of the
 | `https://192.168.10.20:8443/` | Rover through the base | TCP 8443 forwarded to rover 443, tunnel and sharing active |
 | `https://192.168.4.1/` | Rover on local Ethernet or hotspot | Local control works without the tunnel |
 
-The base and rover share credentials and exchange status. The full diagram, walk, GPS and hardware settings are on the rover. Stopping the tunnel closes the forwarded session. If the router changes the base IP, use its new address for both home URLs.
+The base and rover share credentials. Change passwords on the rover. The N16R8 base serves pages from local flash. Each ping reply adds eight bytes for the rover version, PWM level, USB and walk status. Existing encrypted telemetry carries GPS, RGB, port and correction counters. Each board keeps its own walk log. Export the CSV from the board that started it. Phone GPS and maps stay on Android. Stopping the tunnel closes the forwarded session. If the router changes the base IP, use its new address for both home URLs.
 
 ## Access a rover device from home
 
@@ -218,7 +218,17 @@ Finish any rover walk before enabling the tunnel. To measure raw ESP-NOW through
 
 The [hosted installer](https://wjcloudy.github.io/espnow-rtk-link/) serves the latest successful installer build from the main branch. [Tagged releases](https://github.com/wjcloudy/espnow-rtk-link/releases) provide a fixed version. The firmware templates need your pair identity before they can run. Keep generated images, app packages and backups private.
 
+### Check GitHub from either N16R8 dashboard
+
+Open **Firmware → GitHub releases → Check now** on a device with internet. Optionally enable daily checks in this browser while the dashboard is open. The browser checks the latest stable release against the published board template. Checks send no pair credentials to GitHub. If the release and the installer differ, wait for publishing to finish.
+
+Select your original private JSON backup from the browser installer. The page checks the downloaded template and compares the reconstructed identity with the board. It builds the private update locally. The JSON stays in the browser. Source-provisioned pairs should use a private package instead.
+
+Choose one board or both and confirm. **Both** updates the opposite board first and verifies it after restart before updating the board serving the page. Use the direct base page or connect locally at the rover. Keep the pair close together with stable power. Export walks and stop the tunnel before installing. A forwarded dashboard disappears when the tunnel stops. A purple flash indicates an active wireless update. **Stop transfer** is available during relay. A relay without forward progress stops after 45 seconds. Reconnect and verify both versions before starting the tunnel again.
+
 ### Choose the right update path
+
+**N16R8 upgrade from v6.24 or earlier** — Install [v6.25.0](https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.25.0) on both boards first. Use the tagged installer ZIP with the original pair backup to prepare that version. This one-time step enables the larger OTA slots already on the 16 MB profile. Then install v6.26 or newer. A fresh USB installation can go directly to the current version.
 
 | Existing installation | What to use |
 | --- | --- |
@@ -415,7 +425,7 @@ The [N16R8 module](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u
 | IP transmit queue, packets | 6 | 24 |
 | HTTPS client sessions | 1 | Up to 2 |
 
-The boot console reports **expanded=1** when allocation succeeds. Otherwise the standard limits apply. A second TLS session requires at least 160 KiB of internal free memory and an 80 KiB contiguous block when the server starts. Extra buffering helps absorb bursts. The radio rate and the 1.5-second correction expiry remain unchanged. Both profiles still need physical S3 testing.
+The N16R8 layout has two 6.25 MiB application slots. Other builds retain the 1.25 MiB package limit. The boot console reports **expanded=1** when allocation succeeds. Otherwise the standard limits apply. A second TLS session requires at least 160 KiB of internal free memory and an 80 KiB contiguous block when the server starts. Extra buffering helps absorb bursts. The radio rate and the 1.5-second correction expiry remain unchanged.
 
 ## Channel following
 

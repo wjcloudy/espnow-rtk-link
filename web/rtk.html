@@ -321,9 +321,9 @@ function diagram(s){
  const joined=!!s.paired,ip=joined&&s.baseIP&&s.roverIP,
    fresh=s.sync&&s.baud&&s.age>=0&&s.age<=3000,sim=s.sim>0;
  get('Offline').hidden=true;get('Diagram').hidden=false;
- on('Base',joined);on('Rover',true);
- set('BaseSignal',joined&&s.baseRSSI?s.baseRSSI+' dBm':'No telemetry');
- set('RoverSignal',joined&&s.roverRSSI?s.roverRSSI+' dBm':'Local');
+ on('Base',joined||s.isBase);on('Rover',joined||!s.isBase);
+ set('BaseSignal',joined&&s.baseRSSI?s.baseRSSI+' dBm':s.isBase?'Local':'No telemetry');
+ set('RoverSignal',joined&&s.roverRSSI?s.roverRSSI+' dBm':s.isBase?'No telemetry':'Local');
  set('Input',!joined?'Unknown':!s.sync?'Syncing…':s.baud?s.baud+' baud':'Off');
  set('InputBytes',joined&&s.baud?(s.inBps??'—')+' B/s valid':'GNSS → base');
  set('Output',s.baud&&s.io?s.roverBaud+' baud':'Off');
@@ -364,7 +364,7 @@ function diagram(s){
   set(role+'Count',!known?'Unknown':usb?(usb===2?'USB connected':'Awaiting USB host'):active?(n??0)+' client'+(n===1?'':'s'):'Off');
   set(role+'Echo',!known?'5090 · unknown':tunnel?'5090 · echo':'5090 · off');
  }
- ap('Base',joined,s.baseAP,s.baseClients,s.baseIP);ap('Rover',true,s.roverAP,s.roverClients,s.roverIP);
+ ap('Base',joined||s.isBase,s.baseAP,s.baseClients,s.baseIP);ap('Rover',joined||!s.isBase,s.roverAP,s.roverClients,s.roverIP);
  set('RtcmClient','2101 · '+(!s.baud||(!s.roverAP&&!s.roverUsb)||!s.enc?'off':s.tcp?'connected':'listening'));
  prev=s;
 }
@@ -414,7 +414,7 @@ function editPort(remove){
 get('Forward').onclick=()=>editPort(false);
 get('RemoveRule').onclick=()=>editPort(true);
 function refreshWan(s){
- const live=!!s?.wan&&!!(s?.paired||s?.setup),online=live&&s.wState===3,name=live?fromHex(s.wName):'';
+ const live=!!s?.wan&&!!(s?.paired||s?.setup||s?.isBase),online=live&&s.wState===3,name=live?fromHex(s.wName):'';
  const state=!live?'Unavailable':['Off','Searching','Joining','Connected','Paused','Retry scheduled'][s.wState]||'Unknown';
  get('WanPort').dataset.on=online?'1':'0';
  set('WanTitle','Uplink · '+state+(name?' · '+name:''));
@@ -505,7 +505,7 @@ let appliedPower='',expectedPower=null;
 function pwm(s){
  if(app)return;
  const input=get('PowerLed'),key=s?.lamp+'/'+s?.localLamp;
- const valid=s?.lamp!=null&&!s.setup;
+ const valid=s?.lamp!=null&&!s.setup&&(!s.isBase||s.paired);
  if(valid&&key!==appliedPower){
   if(document.activeElement!==input)input.value=s.lamp/10;
   appliedPower=key;
@@ -552,10 +552,10 @@ function render(s){
  get('Toggle').classList.toggle('stopRoute',!!s.tunnel);
  set('Toggle',s.tunnel?'Stop IP tunnel':'Start IP tunnel');
  const walking=!!s.logging&&!s.tunnel;
- if(walking)set('TunnelNote','Finish the rover walk before starting the tunnel.');
- else if(get('TunnelNote').textContent.startsWith('Finish the rover'))set('TunnelNote','');
+ if(walking)set('TunnelNote','Finish the walk before starting the tunnel.');
+ else if(get('TunnelNote').textContent.startsWith('Finish the walk'))set('TunnelNote','');
  get('Toggle').disabled=walking||tunnelWant!==null||!s.enc||(!s.paired&&!s.tunnel);
- set('Status',!s.enc?'Encryption required':!s.paired?'Waiting for base':s.pending?'Saving…':!s.sync?'Synchronising':!s.baud?'RTCM off':s.age<0?'Waiting for RTCM':s.age>3000?'Corrections stale':'Receiving RTCM');
+ set('Status',!s.enc?'Encryption required':!s.paired?(s.isBase?'Waiting for rover':'Waiting for base'):s.pending?'Saving…':!s.sync?'Synchronising':!s.baud?'RTCM off':s.age<0?'Waiting for RTCM':s.age>3000?'Corrections stale':'Receiving RTCM');
  get('Status').style.color=s.sync&&s.baud&&s.age>=0&&s.age<=3000?'#23b88d':'var(--rfg)';
  set('Radio',s.paired?(s.enc?'Encrypted':'Open'):'Offline');
  set('Age',s.age<0?'—':(s.age/1000).toFixed(1)+' s');set('Type',s.type||'—');set('Sats',s.sats<0?'—':s.sats);set('Rate',s.outBps);
@@ -575,7 +575,7 @@ function render(s){
  get('SaveLimit').disabled||=!s.sync;
  get('Baud').disabled=get('Limit').disabled=!!want;
  get('Rb').disabled||=!!want;
- get('Apply').disabled=desired>=0||!s.enc;
+ get('Apply').disabled=desired>=0||!s.enc||!!(s.isBase&&!s.paired);
 }
 async function request(body){
  if(app){
@@ -713,7 +713,7 @@ get('LightTest').onclick=()=>saveLight(true);
 for(const id of ledIds)get(id).oninput=updateGps;
 function updateGps(){
  const side=selected(),s=latest,g=s?.['gps'+side];
- const live=!!(g?.[0]&&s.enc&&(s.paired||side===1)&&!s.setup);
+ const live=!!(g?.[0]&&s.enc&&(s.paired||side===(s.isBase?0:1))&&!s.setup);
  const native=side?s?.roverNative:s?.baseNative, wired=side?s?.roverUsb:s?.baseUsb;
  get('Native').hidden=!native;
  set('UsbState',sideName()+' · '+(wired?'Serial + Ethernet':'Serial + Wi-Fi')+' · '+

@@ -1,7 +1,7 @@
 // One in-memory flow shared by the rover and Android. No credentials or coordinates.
 function setupWizard(host,go,phone){
  const goals=[
-  ['walk','Range walk',phone?'Record signal and GPS on the phone':'Log radio samples on the rover'],
+  ['walk','Range walk',phone?'Record signal and GPS on the phone':'Log radio samples on this board'],
   ['speed','Speed test','Measure ESP-NOW throughput'],
   ['rtk','RTK corrections','Set GPS ports and baud rates'],
   ['tunnel','IP tunnel','Connect the two local networks'],
@@ -87,7 +87,7 @@ function setupWizard(host,go,phone){
    put(steps[3].querySelector('h2'),label());
    put(find('nextHelp'),[phone?'Allow location access. Start a GPS walk outside or use the rover log without GPS.':'Start a walk, mark points along the route and export the CSV before restarting the rover.','Choose the duration and packet size, then run the test. Pings pause during transfer.','Check both UART pin assignments and set each baud rate to match its receiver. Enable corrections and check the output counters.','Start the tunnel to reach the rover from the base. Base Wi-Fi is optional for internet access.','Save the GPS baud rates, then start the IP tunnel. Each has its own control. The live diagram shows both over one link.'][goal]);
    const extra=find('extraTask');extra.hidden=goal<2&&!(phone&&goal===0);
-   put(extra,goal===2||goal===4?'Check receiver pins':goal===3?'Set up base Wi-Fi':'Use rover log');
+   put(extra,goal===2||goal===4?'Check receiver pins':goal===3?'Set up base Wi-Fi':'Use board log');
    extra.onclick=()=>go(goal===2||goal===4?'pins':goal===3?'wifi':'walk');
   }
   put(find('prevStep'),n?'Back':'Exit');refresh();
