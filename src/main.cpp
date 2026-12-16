@@ -695,7 +695,11 @@ bool startBaseSetup(){
     esp_wifi_set_protocol(WIFI_IF_AP,BGN);
     esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR);
     configure(mode,powerIdx);
-    httpd_uri_t routes[]={{"/layout.css",HTTP_GET,stylesheet,nullptr},{"/",HTTP_GET,correctionPage,nullptr},{"/rtk",HTTP_GET,correctionPage,nullptr},
+    httpd_uri_t routes[]={
+#if CONFIG_IDF_TARGET_ESP32C3
+        {"/shell.js",HTTP_GET,shellScript,nullptr},
+#endif
+        {"/layout.css",HTTP_GET,stylesheet,nullptr},{"/",HTTP_GET,correctionPage,nullptr},{"/rtk",HTTP_GET,correctionPage,nullptr},
         {"/rtk/state",HTTP_GET,correctionGet,nullptr},{"/rtk",HTTP_POST,correctionPost,nullptr}};
     return management::start(&server,routes,true);
 }

@@ -86,6 +86,13 @@ void addPoint(Sample s){
 void responseHeaders(httpd_req_t *r,const char *type){
     httpd_resp_set_type(r,type);
 }
+#if CONFIG_IDF_TARGET_ESP32C3
+esp_err_t shellScript(httpd_req_t *r){
+    responseHeaders(r,"text/javascript; charset=utf-8");
+    httpd_resp_set_hdr(r,"Content-Encoding","gzip");
+    return httpd_resp_send(r,(const char*)shellJS,sizeof(shellJS));
+}
+#endif
 esp_err_t stylesheet(httpd_req_t *r){
     responseHeaders(r,"text/css");
     httpd_resp_set_hdr(r,"Content-Encoding","gzip");
@@ -199,6 +206,9 @@ esp_err_t transferKey(httpd_req_t *r){
 #include "access.h"
 bool startHttp(){
     httpd_uri_t routes[]={
+#if CONFIG_IDF_TARGET_ESP32C3
+        {"/shell.js",HTTP_GET,shellScript,nullptr},
+#endif
         {"/layout.css",HTTP_GET,stylesheet,nullptr},
         {"/access",HTTP_GET,accessPage,nullptr},{"/access",HTTP_POST,saveAccess,nullptr},
         {"/transfer",HTTP_POST,transferKey,nullptr},

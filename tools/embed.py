@@ -7,19 +7,28 @@ root = Path(__file__).resolve().parents[1]
 def web(file):
     return (root / "web" / file).read_text("utf8")
 
-def pack(page, name):
-    page = page.replace("</head>", '<link rel="stylesheet" href="/layout.css"></head>')
-    page = page.replace("</body>", "<script>"+(web("setup.js") if name=="homePage" else "")+"\n"+web("status.js")+"\n"+web("shell.js")+"</script></body>")
-    data = gzip.compress(page.encode(), mtime=0)
+def asset(source, name):
+    data = gzip.compress(source.encode(), mtime=0)
     return "static const uint8_t "+name+"[] PROGMEM={" + ",".join(map(str, data)) + "};\n"
+
+shell = web("status.js")+"\n"+web("shell.js")
+def pack(page, name, shared=False):
+    page = page.replace("</head>", '<link rel="stylesheet" href="/layout.css"></head>')
+    setup = web("setup.js") if name=="homePage" else ""
+    if shared:
+        script = ("<script>"+setup+"</script>" if setup else "")+'<script src="/shell.js"></script>'
+    else:
+        script = "<script>"+setup+"\n"+shell+"</script>"
+    return asset(page.replace("</body>", script+"</body>"), name)
 
 page = receivers.panel(web("rtk.html")).replace("/*THEME*/", web("style.css"))
 home = (root/"src/dashboard.h").read_text("utf8").split('R"RP(')[1].split(')RP";')[0]
-code = receivers.header()+pack(page, "rtkPage")+pack(home, "homePage")
-data = gzip.compress(web("access.html").encode(), mtime=0)
-code += "static const uint8_t passwordPage[] PROGMEM={" + ",".join(map(str, data)) + "};\n"
-data = gzip.compress(web("layout.css").encode(), mtime=0)
-code += "static const uint8_t layoutCSS[] PROGMEM={" + ",".join(map(str, data)) + "};\n"
+# C3 has tight OTA slots. Share one authenticated script across pages there.
+# Elsewhere keep it inline to avoid an extra HTTPS round trip over the radio.
+code = receivers.header()+"\n#if CONFIG_IDF_TARGET_ESP32C3\n"
+code += asset(shell,"shellJS")+pack(page,"rtkPage",True)+pack(home,"homePage",True)
+code += "#else\n"+pack(page,"rtkPage")+pack(home,"homePage")+"#endif\n"
+code += asset(web("access.html"),"passwordPage")+asset(web("layout.css"),"layoutCSS")
 out = root / "src/rtk_page.h"
 if not out.exists() or out.read_text("ascii") != code:
     out.write_text(code, encoding="ascii")
