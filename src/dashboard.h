@@ -91,7 +91,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <p>To turn Wi-Fi back on, hold BOOT on the running rover for 2 seconds, then release. Holding for 10 seconds resets this board on release. You can also use the Windows app.</p></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.33 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.34 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250','Wi-Fi'];

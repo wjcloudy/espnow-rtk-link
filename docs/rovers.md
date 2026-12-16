@@ -72,6 +72,8 @@ Authenticated UDP carries RTCM, pings, control messages and routed IP packets. T
 
 ### Set the maximum direct Wi-Fi rate
 
+See [S3 bench results](field.md#s3-bench-results) for a comparison of delivered payload and tunnel speeds across all eight settings.
+
 On the S3 N16R8 with v6.31 or later, use the direct base dashboard and choose **Rovers & caster → Link mode → Maximum Wi-Fi rate → Save maximum**. On Windows with the base attached and direct Wi-Fi active, use **Wi-Fi maximum**. The base USB console also accepts `wifimax 0`, `wifimax 54` and `wifimax 11`.
 
 | Selection | Modes offered by the base access point | When to use it |

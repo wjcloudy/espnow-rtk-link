@@ -18,6 +18,27 @@ For a raw radio test, stop walks and the tunnel, switch off RTCM, then set the d
 
 Finish any rover walk before enabling the tunnel. To measure raw ESP-NOW throughput, pause RTCM first. For routed throughput, start **IP tunnel**, then use **TCP echo** or **UDP echo** in Android **Link → IP tests** or Windows **Tunnel + OTA**. These five-second checks use 480-byte messages. [Check both networks](networking.md#configure-the-base-from-either-end) before interpreting the results.
 
+### S3 bench results
+
+Two S3 N16R8 boards running v6.34 at close range, with encryption on, channel 6 and an 18 dBm power cap. The base remained on its Wi-Fi uplink. RTCM was off. All speeds are in kb/s.
+
+| Mode | Payload | Missing | TCP echo | UDP echo |
+| --- | ---: | ---: | ---: | ---: |
+| ESP-NOW 18M | 2,019.1 | 0.00% | 130.2 | 174.1 |
+| ESP-NOW 6M | 1,543.4 | 0.00% | 143.7 | 163.6 |
+| ESP-NOW 1M | 487.0 | 0.00% | 95.7 | 107.3 |
+| ESP-NOW LR500 | 221.9 | 0.00% | 59.6 | 66.4 |
+| ESP-NOW LR250 | 130.7 | 0.00% | 38.4 | 42.8 |
+| Wi-Fi auto | 1,018.0 | 9.38% | 106.3 | 112.8 |
+| Wi-Fi max 54M | 701.7 | 10.15% | 112.3 | 122.6 |
+| Wi-Fi max 11M | 805.8 | 21.13% | 74.1 | 123.8 |
+
+- **Payload** is the median delivered speed of three four-second runs using 230-byte messages, with the IP tunnel paused. **Missing** counts all messages the rover did not receive across those runs. This includes full transmit queues and receiver overload as well as radio losses.
+- **TCP and UDP echo** each ran once for five seconds with the tunnel active and no traffic limit. The base sent one 480-byte message at a time and waited for the reply. Each verified round trip counts 480 bytes. These figures depend on latency and can differ from streaming throughput.
+- **Direct Wi-Fi** carries RangePair messages over encrypted UDP. The [Wi-Fi setting](rovers.md#set-the-maximum-direct-wi-fi-rate) limits which rates the radio can negotiate. The actual payload speed also depends on packet handling at each end.
+
+Use these numbers to compare short-range performance. For outdoor range, repeat the walk with each mode on the same route.
+
 ## Map a walk offline on Android
 
 1. Open **Map → Layers**. Use the blank GPS plot, **Import MBTiles** for an offline tile pack, or **Add image** for a local overhead image. The public build has no preset location or bundled map.

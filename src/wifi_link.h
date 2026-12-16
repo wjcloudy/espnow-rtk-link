@@ -87,7 +87,10 @@ bool datagram(int slot,const uint8_t* data,unsigned n){
     return emit(slot,data,n,0,sessions[slot].reply);
 }
 void pump(){
-    if(radioFd<0)return;
+    // nextEvent consumes one frame. Never decrypt eight data frames into
+    // a queue that only freed one slot. Still skip up to eight invalid or
+    // handshake datagrams while looking for one application frame.
+    if(radioFd<0||uxQueueMessagesWaiting(inbox))return;
     for(int k=0;k<8;k++){
         sockaddr_in src{};socklen_t size=sizeof(src);
         Wire w{};
@@ -117,6 +120,7 @@ void pump(){
         e.length=n-sizeof(Header);memcpy(e.tag,plain+sizeof(Header),e.length);
         s.seen=millis();
         if(xQueueSend(inbox,&e,0)){radioReceived+=n;samples++;}
+        return;
     }
 }
 bool persistLink(bool enable){
@@ -306,8 +310,13 @@ void wifiTick(){
     if(!wifi)return;
     rateTick();
     if(ticket.seconds&&due(until)){stopWifi();return;}
-    if(!master&&WiFi.status()==WL_CONNECTED&&channelValid(WiFi.channel())&&WiFi.channel()!=CHANNEL){
-        CHANNEL=WiFi.channel();prefs.putUShort("linkch",CHANNEL);
+    static uint32_t channelAt=0;
+    if(!master&&due(channelAt)&&WiFi.status()==WL_CONNECTED){
+        channelAt=millis()+500;
+        auto channel=WiFi.channel();
+        if(channelValid(channel)&&channel!=CHANNEL){
+            CHANNEL=channel;prefs.putUShort("linkch",CHANNEL);
+        }
     }
     // Do not interrupt the scan that WiFi.begin() just started.
     if(!master&&WiFi.status()!=WL_CONNECTED&&due(reconnectAt)){
