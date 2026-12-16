@@ -6,6 +6,7 @@ const folder=process.argv[2]||'site';
 for(const file of fs.readdirSync(folder).filter(f=>f.endsWith('.json')&&f!=='index.json')){
  const meta=JSON.parse(fs.readFileSync(folder+'/'+file));
  const pair=await createPair(meta.target,'02:00:00:00:51:01','02:00:00:00:51:02');
+ assert.equal(pair.PASS,"RangePair-Setup");
  const cert=new X509Certificate(pair.dashCert);
  assert(cert.checkIP('192.168.4.1')&&cert.checkIP('192.168.5.1')&&cert.verify(cert.publicKey));
  const raw=fs.readFileSync(folder+'/'+meta.target+'.template.bin');

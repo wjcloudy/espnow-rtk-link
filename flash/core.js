@@ -28,7 +28,7 @@ export async function createPair(target,MASTER,ROVER){
  });
  const password=hex(random(12));
  return checkPair({target,MASTER,ROVER,SSID:'RangePair-'+ROVER.replaceAll(':','').slice(-4).toUpperCase(),
-  PASS:hex(random(12)),PMK:hex(random(16)),LMK:hex(random(16)),authKey:hex(random(32)),
+  PASS:'RangePair-Setup',PMK:hex(random(16)),LMK:hex(random(16)),authKey:hex(random(32)),
   dashPin:await sha(cert.rawData),dashCert:cert.toString('pem').replace(/\r/g,'')+'\n',
   dashKey:await pem(tls.privateKey),dashAuth:'Basic '+btoa('admin:'+password),
   updateKey:'00'.repeat(65)});

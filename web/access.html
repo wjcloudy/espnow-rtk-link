@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Passwords · RangePair</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:5vh 18px;max-width:620px;background:#101619;color:#eef4f4;font:16px/1.5 system-ui;color-scheme:dark}
+a,small,output{color:#80dfba}a{display:inline-block;padding:8px 0}h1{font-size:28px;letter-spacing:-1px;margin:14px 0 0}
+p{margin:8px 0 18px;color:#bbcacd}fieldset{border:1px solid #364549;border-radius:16px;padding:18px;margin:16px 0;background:#192327;min-width:0}
+legend{font-weight:650}label{display:block}input,button{display:block;width:100%;font:inherit;padding:10px;margin:6px 0 10px;border-radius:9px;border:1px solid #506367;background:#101619}
+button{background:#85e3b6;color:#12241c;font-weight:650;cursor:pointer}button:disabled{opacity:.5}output{display:block;margin:14px 0}
+</style>
+<main><small>RANGEPAIR &nbsp; / &nbsp; SECURITY</small>
+<h1>Dashboard &amp; hotspot</h1>
+<p>Set both passwords on first use. Later, leave either section blank to keep its password. Use different passwords, each 8–63 printable ASCII characters.</p>
+<form id="change" method="post" action="/access">
+<fieldset><legend>Dashboard · admin</legend>
+<label>New web password<input type="password" autocomplete="new-password" minlength="8" maxlength="63" id="web"></label>
+<label>Confirm web password<input type="password" autocomplete="new-password" maxlength="63" id="web2"></label></fieldset>
+<fieldset><legend>Wi-Fi · both hotspots</legend>
+<label>New hotspot password<input type="password" autocomplete="new-password" minlength="8" maxlength="63" id="wifi"></label>
+<label>Confirm hotspot password<input type="password" autocomplete="new-password" maxlength="63" id="wifi2"></label></fieldset>
+<p>The rover shares changes with the base when the encrypted link is available. Changing Wi-Fi disconnects hotspot clients. Rejoin with the new password.</p>
+<button>Save passwords</button></form>
+<output role="status"></output><a href="/">Open dashboard →</a></main>
+<script>
+const form=document.querySelector('form'),notice=document.querySelector('output'),save=document.querySelector('button');
+form.onsubmit=async event=>{
+ event.preventDefault();
+ const val=k=>document.getElementById(k).value,a=val('web'),b=val('wifi');
+ if(a!==val('web2')||b!==val('wifi2'))return notice.textContent='The confirmation does not match.';
+ if(!a&&!b)return notice.textContent='Enter a new password.';
+ if(a===b)return notice.textContent='Choose different passwords.';
+ if([a,b].some(v=>v&&(!/^[ -~]{8,63}$/.test(v)||['RangePair-Admin','RangePair-Setup'].includes(v))))return notice.textContent='Choose a new password with 8–63 printable ASCII characters.';
+ if(!confirm(b?'Save changes and reconnect using the new hotspot password?':'Save the new dashboard password?'))return;
+ save.disabled=true;notice.textContent='Saving…';
+ try{
+  const r=await fetch('/access',{method:'POST',headers:{'X-RangePair':'1'},body:a+'\n'+b,redirect:'error'});
+  if(!r.ok){notice.textContent=await r.text();return}
+  form.reset();form.hidden=true;
+  notice.textContent='Saved. '+(b?'Reconnect to the hotspot. ':'')+(a?'Sign in as admin with the new password.':'');
+ }catch{notice.textContent='Connection lost. Check the hotspot and sign in again.'}
+ finally{save.disabled=false}
+};
+</script></html>

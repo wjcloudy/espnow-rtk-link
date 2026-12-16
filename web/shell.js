@@ -34,7 +34,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.15</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.16</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -76,7 +76,7 @@ if(!rtk){
  el('live').insertAdjacentHTML('beforeend','<div class="launch">'+['setup','rtk','walk','speed'].map(k=>'<a href="'+(k==='rtk'?'/rtk':'/')+'#'+k+'">'+icon(k)+labels[k][1]+'</a>').join('')+'</div>');
  card('airSwitch').insertAdjacentHTML('beforeend','<a class="action" href="/rtk#rtk">RTK + IP tunnel settings →</a>');
  const net=card('saveon');
- net.insertAdjacentHTML('afterend','<article id="homeWifi"><h2>Base Wi-Fi</h2><p>Connect the base to your home network. Both boards must use the same 2.4 GHz channel.</p><a href="/rtk#wifi">Set up base Wi-Fi →</a></article>');
+ net.insertAdjacentHTML('afterend','<article id="homeWifi"><h2>Passwords</h2><p>Change the admin login or the password used by both hotspots.</p><a href="/access">Manage passwords →</a><h2>Base Wi-Fi</h2><p>Connect the base to your home network. Both boards must use the same 2.4 GHz channel.</p><a href="/rtk#wifi">Set up base Wi-Fi →</a></article>');
  views={setup:[setup],live:[el('live')],walk:[el('walk')],speed:[el('speed')],radio:[el('radio'),card('move'),card('switchEnc')],light:[card('lamp')],tunnel:[card('airSwitch')],hotspot:[net,el('homeWifi')],diagnose:[card('details')],update:[el('updatePanel')]};
  main.replaceChildren(...Object.values(views).flat(),el('note'));
 

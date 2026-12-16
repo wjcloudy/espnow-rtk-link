@@ -49,7 +49,7 @@ ssid = "RangePair-" + args.rover[-2:].hex().upper()
 data = const("MASTER", args.base) + const("ROVER", args.rover)
 for name, size in (("PMK", 16), ("LMK", 16), ("authKey", 32)):
     data += const(name, secrets.token_bytes(size))
-data += f'constexpr char SSID[]="{ssid}", PASS[]="{secrets.token_hex(12)}";\n'
+data += f'constexpr char SSID[]="{ssid}", PASS[]="RangePair-Setup";\n'
 pair.write_text(data, encoding="ascii")
 management.generate()
 print("Pair created. Keep the three generated headers private. See pair_config.h for Wi-Fi credentials.")

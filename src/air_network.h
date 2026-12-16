@@ -79,7 +79,7 @@ bool enableTunnel(bool routeInternet){
     if(!ipQueue)return false;
     if(master&&!usbLan){
         if(!WiFi.enableAP(true)||!WiFi.softAPConfig(masterIP,masterIP,IPAddress(255,255,255,0))||
-           !WiFi.softAP("RangePair-Base",PASS,CHANNEL,0,2,false,WIFI_AUTH_WPA2_PSK)){
+           !WiFi.softAP("RangePair-Base",accessConfig.wifi,CHANNEL,0,2,false,WIFI_AUTH_WPA2_PSK)){
             WiFi.enableAP(false);return false;
         }
         apMaster=true;

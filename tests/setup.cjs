@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 const read=f=>fs.readFileSync(f,'utf8');
 const home=read('src/dashboard.h').split('R"RP(')[1].split(')RP";')[0];
 const phone=process.env.RANGEPAIR_TEST_ASSETS;
-const state={fw:6,rev:615,boot:111,baseBoot:222,baseRev:615,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
+const state={fw:6,rev:616,boot:111,baseBoot:222,baseRev:616,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
 const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'lr250',ch:6,baseRSSI:-65,roverRSSI:-62,baud:0,roverBaud:115200,io:1,wan:1,wRows:[],gps0:[123,0,1,16,17,2,0,''],gps1:[124,0,1,16,17,2,0,'']};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
@@ -99,15 +99,15 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('transition'));
   assert(await page.isDisabled('#otaStart'));
   assert(await page.isEnabled('#updateFile'));
-  await page.evaluate(()=>update({...last,rev:615,baseRev:0}));
+  await page.evaluate(()=>update({...last,rev:616,baseRev:0}));
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('unknown'));
-  await page.evaluate(()=>update({...last,baseRev:615}));
+  await page.evaluate(()=>update({...last,baseRev:616}));
   await page.waitForFunction(()=>!document.querySelector('#otaStart').disabled);
  }
  if(!app){
   await open('update');
   await page.route('**/update',route=>route.fulfill({body:'ok'}));
-  const data=Buffer.alloc(1132);data.writeUInt32LE(615,4);data.writeUInt32LE(1024,8);
+  const data=Buffer.alloc(1132);data.writeUInt32LE(616,4);data.writeUInt32LE(1024,8);
   await page.setInputFiles('#file',{name:'mock.rpu',mimeType:'application/octet-stream',buffer:data});
   await click('#install');
   await page.waitForFunction(()=>document.querySelector('#report').textContent.includes('Waiting for the selected'));
@@ -301,10 +301,42 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForSelector('#rPins');
   await page.click('#pageBack');
   assert.equal(await page.textContent('.pageTitle h1'),'Menu');
+  await open('setup');
+  await page.getByText('Dashboard & Wi-Fi passwords',{exact:true}).click();
+  await page.waitForSelector('details[open] input[type=password]');
+  assert.equal(await page.locator('details[open] input[type=password]').count(),4);
  }
  assert.deepEqual(errors,[]);
  await page.close();console.log((app?'Android':'Web')+' wizard, link checks, save confirmation and layouts passed');
  }
+ const login=await browser.newPage({viewport:{width:360,height:780}});
+ login.setDefaultTimeout(4000);
+ const saves=[];
+ await login.route('**/*',route=>{
+  const req=route.request();
+  assert.equal(new URL(req.url()).pathname,'/access');
+  if(req.method()==='GET')return route.fulfill({contentType:'text/html',body:read('web/access.html')});
+  assert.equal(req.headers()['x-rangepair'],'1');
+  saves.push(req.postData());return route.fulfill({body:'Saved'});
+ });
+ await login.goto('https://example.invalid/access');
+ assert(await login.evaluate(()=>document.body.scrollWidth<=innerWidth));
+ await login.fill('#web','demo browser');await login.fill('#web2','demo hotspot');
+ await login.click('button');
+ assert.match(await login.textContent('output'),/match/);
+ await login.fill('#web2','demo browser');
+ await login.fill('#wifi','demo browser');await login.fill('#wifi2','demo browser');
+ await login.click('button');
+ assert.match(await login.textContent('output'),/different/);
+ await login.fill('#wifi','demo hotspot');await login.fill('#wifi2','demo hotspot');
+ login.once('dialog',d=>d.dismiss());
+ await login.click('button');assert.deepEqual(saves,[]);
+ login.once('dialog',d=>d.accept());
+ await login.click('button');await login.waitForSelector('form',{state:'hidden'});
+ assert.deepEqual(saves,['demo browser\ndemo hotspot']);
+ assert.equal(await login.inputValue('#web'),'');
+ assert.equal(await login.inputValue('#wifi'),'');
+ await login.close();
  // Run the installer state machine with USB and cryptography stubbed.
  const installer=await browser.newPage();
  installer.setDefaultTimeout(3500);
@@ -312,7 +344,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  const appCode=read('flash/app.js').replace(/^import .*$/gm,'');
  await installer.route('**/app.js',route=>route.fulfill({contentType:'application/javascript',body:[
    'const createPair=async target=>({target,dashAuth:"Basic ",dashPin:"00"});',
-   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:615})});',
+   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:616})});',
    appCode,
    'window.identify=()=>{boards=["one","two"];draw()};'
  ].join('\n')}));

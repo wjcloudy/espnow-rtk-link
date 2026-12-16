@@ -68,7 +68,7 @@ constexpr Mode modes[] = {
 };
 struct Power { const char *name; int8_t dbm; };
 constexpr Power powers[] = {{"low",2}, {"normal",11}, {"high",15}, {"18",18}};
-enum Kind : uint8_t { PING=1, PONG, CONFIRM, START, READY, DATA, FINISH, REPORT, LIGHT, LIT, AP_SET, AP_REPLY, REMOTE_SET, REMOTE_TEST, REMOTE_STOP, ACCEPT, CH_REQ,CH_ARM,CH_ARMED,CH_GO,CH_GOING,CH_PROBE,CH_FOUND,CH_SAVE,CH_SAVED,CH_WHERE,CH_HERE,LED_REQ,LED_SET,FW_BEGIN,FW_WRITE,FW_COMMIT,FW_REPLY,FW_ABORT,FW_STATUS,IP_REQUEST,IP_READY,IP_WANT,RP_IP_FRAGMENT,RT_CORRECTION,RT_SIM,RT_INFO,RT_SET,RT_ACK,WAN_REQUEST,WAN_REPORT,GPS_JOB };
+enum Kind : uint8_t { PING=1, PONG, CONFIRM, START, READY, DATA, FINISH, REPORT, LIGHT, LIT, AP_SET, AP_REPLY, REMOTE_SET, REMOTE_TEST, REMOTE_STOP, ACCEPT, CH_REQ,CH_ARM,CH_ARMED,CH_GO,CH_GOING,CH_PROBE,CH_FOUND,CH_SAVE,CH_SAVED,CH_WHERE,CH_HERE,LED_REQ,LED_SET,FW_BEGIN,FW_WRITE,FW_COMMIT,FW_REPLY,FW_ABORT,FW_STATUS,IP_REQUEST,IP_READY,IP_WANT,RP_IP_FRAGMENT,RT_CORRECTION,RT_SIM,RT_INFO,RT_SET,RT_ACK,WAN_REQUEST,WAN_REPORT,GPS_JOB,ACCESS_SYNC };
 struct Header {
     uint32_t magic, id, seq, count;
     uint8_t kind, mode, power;
@@ -91,6 +91,7 @@ volatile bool tunnelActive=false;
 extern std::atomic<unsigned> ipRx,ipTx,ipDrops;
 bool updating(); void setTunnelRequest(bool);
 void stationEvent(const Event&);
+void syncAccess(const Event&);
 bool stationBusy();
 bool stationQueue(const char*);
 void stationJson(char*,size_t);
@@ -168,8 +169,8 @@ bool nextEvent(Event& e,TickType_t ticks){
     for(size_t i=0;i<sizeof(expected);i++)diff|=expected[i]^e.tag[i];
     if(diff)return false;
     if(e.length)memmove(e.tag,e.tag+16,e.length);
-    if(e.h.kind==WAN_REQUEST||e.h.kind==WAN_REPORT){
-        stationEvent(e);memset(e.tag,0,sizeof(e.tag));return false;
+    if(e.h.kind==ACCESS_SYNC||e.h.kind==WAN_REQUEST||e.h.kind==WAN_REPORT){
+        stationEvent(e);syncAccess(e);memset(e.tag,0,sizeof(e.tag));return false;
     }
     if(e.h.kind>=RT_CORRECTION){correctionEvent(e);return false;}
     if(e.h.kind==RP_IP_FRAGMENT){acceptIP(e);return false;}
@@ -250,6 +251,27 @@ bool persistRadio(){
 #include "probe.h"
 #include "rtk.h"
 #include "uplink.h"
+// Fresh signed WAN reports acknowledge the saved generation. Send a new
+// profile only across an encrypted link and bind it to the current nonce.
+void syncAccess(const Event& e){
+    if(!encrypted||updating()||directProbe||tunnelActive||setupAP)return;
+    const auto &h=e.h;
+    if(!master&&h.kind==WAN_REPORT&&accessConfig.generation&&
+       h.seq!=accessConfig.generation&&wan::fresh()&&h.id==lastId&&!wan::waitRemote){
+        sendFrame(frame(ACCESS_SYNC,h.id,accessConfig.generation,wan::info.nonce),
+                  sizeof(accessConfig),&accessConfig);
+    }else if(master&&h.kind==ACCESS_SYNC&&h.id==bootId&&h.count==wan::info.nonce&&
+             h.seq!=accessConfig.generation&&e.length==sizeof(AccessConfig)){
+        AccessConfig change;
+        memcpy(&change,e.tag,sizeof(change));
+        if(change.generation==h.seq&&validAccess(change)&&
+           prefs.putBytes("access",&change,sizeof(change))==sizeof(change)){
+            accessConfig=change;
+            wan::info.nonce=esp_random()|1;
+            wan::sendAt=millis();
+        }
+    }
+}
 indicator::Report lights::report(){
     uint32_t now=millis();
     indicator::Report r{};
@@ -266,7 +288,7 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=615 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=616 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -623,13 +645,13 @@ void command(char *line) {
 bool startBaseSetup(){
     IPAddress ip(192,168,5,1);
     if(!WiFi.enableAP(true)||!WiFi.softAPConfig(ip,ip,IPAddress(255,255,255,0))||
-       !WiFi.softAP("RangePair-Base",PASS,CHANNEL,0,2,false,WIFI_AUTH_WPA2_PSK))return false;
+       !WiFi.softAP("RangePair-Base",accessConfig.wifi,CHANNEL,0,2,false,WIFI_AUTH_WPA2_PSK))return false;
     esp_wifi_set_protocol(WIFI_IF_AP,BGN);
     esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR);
     configure(mode,powerIdx);
     httpd_uri_t routes[]={{"/",HTTP_GET,correctionPage,nullptr},{"/rtk",HTTP_GET,correctionPage,nullptr},
         {"/rtk/state",HTTP_GET,correctionGet,nullptr},{"/rtk",HTTP_POST,correctionPost,nullptr}};
-    return management::start(&server,routes);
+    return management::start(&server,routes,true);
 }
 void serviceButton(){
     static BootHold hold;
@@ -686,6 +708,7 @@ void setup() {
     peer=master?ROVER:MASTER;
     role=master?"MASTER":"ROVER";
     bool storage=prefs.begin("rangepair",false);
+    loadAccess(storage);
     if(storage)lights::load();
     ESP_ERROR_CHECK(ledcAttach(ledPin,PWM_HZ,PWM_BITS)?ESP_OK:ESP_FAIL);
     ledcWrite(ledPin,0);
@@ -737,7 +760,7 @@ void setup() {
 #endif
     wan::begin();rtkBegin();
     if(setupAP&&!startBaseSetup()){
-        if(server){httpd_ssl_stop(server);server=nullptr;}
+        management::stop(&server);
         WiFi.enableAP(false);setupAP=false;logLineUSB("SETUP hotspot failed");
     }
     if(!master){
@@ -761,6 +784,7 @@ void setup() {
     nextPing=millis()+400;
 }
 void loop() {
+    redirector::tick();
     tickLed();
     if(directProbe&&!probing){
         directProbe=false;esp_wifi_set_channel(CHANNEL,WIFI_SECOND_CHAN_NONE);

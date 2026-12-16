@@ -328,7 +328,7 @@ void tick(){
     info.page=pageNumber;unsigned first=pageNumber*perPage;
     unsigned n=std::min(perPage,info.rows-first);
     if(n)memcpy(info.items,&networks[first],n*sizeof(Row));
-    sendFrame(frame(WAN_REPORT,bootId),offsetof(Report,items)+n*sizeof(Row),&info);
+    sendFrame(frame(WAN_REPORT,bootId,accessConfig.generation),offsetof(Report,items)+n*sizeof(Row),&info);
     if((++pageNumber)*perPage>=info.rows)pageNumber=0;
     if(burst)burst--;
     sendAt=millis()+(burst?200:uplink||info.saved||info.rows?1400:2700);

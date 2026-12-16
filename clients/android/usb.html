@@ -9,7 +9,7 @@
 <p class="mint" id="echoNote"></p></article>
 <article><h2>Update over Wi-Fi</h2>
 <p>Join the rover hotspot. The rover can update the base over ESP-NOW.</p>
-<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over ESP-NOW</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.15</button></div>
+<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over ESP-NOW</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.16</button></div>
 <button class="wide" id="updateFile" disabled>Choose a private .rpu file</button>
 <progress id="radioPct" value="0" max="100" style="width:100%;accent-color:var(--mint)" hidden></progress>
 <p id="otaNote" role="status"></p>
@@ -49,7 +49,7 @@
    const bundle=!(r.rev>=610)||needsMaster&&r.baseRev>0&&r.baseRev<610?
     'For v6.9 or earlier, choose a transition .rpu from GitHub updates or use USB.':
     needsMaster&&!r.baseRev?'Base version unknown. Check it by USB. Use a compatible .rpu file or update over USB.':
-    r.rev>615||needsMaster&&r.baseRev>615?'A board is newer than this app. Choose a current .rpu file.':'';
+    r.rev>616||needsMaster&&r.baseRev>616?'A board is newer than this app. Choose a current .rpu file.':'';
    el('updateFile').disabled=!can||active||!!reason||!!r.bootPending;
    el('otaStart').disabled=other||el('updateFile').disabled||!!bundle;
    const labels=['Ready','Uploading','Relaying to base','Waiting for base to reboot','Installing rover','Rover restarting','Master verified after reboot','Transfer failed. Check the link and retry.','Receiving from base'];
@@ -59,7 +59,7 @@
  },500)
 })();
 </script></article>
-<article><div class="row"><h2>Update by USB</h2><small class="mint">WROOM v6.15</small></div>
+<article><div class="row"><h2>Update by USB</h2><small class="mint">WROOM v6.16</small></div>
 <p>Connect one paired WROOM board through its CP210x USB port. For S3 or C3 boards, use the browser installer with the matching target.</p>
 <button id="usbFlash" class="primary wide">Identify and flash board</button>
 <progress id="usbPct" value="0" max="100" style="width:100%;margin-top:12px;accent-color:var(--mint)" hidden></progress>

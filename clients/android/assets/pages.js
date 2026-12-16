@@ -75,6 +75,9 @@ window.Pages=(()=>{
  add('live',el('live'),lobby);
  add('setup');
  setupWizard(screens.setup,go,true);
+ const accessLink=make('button','','Dashboard & Wi-Fi passwords');
+ accessLink.onclick=()=>{go('connect');passwords.open=true;passwords.scrollIntoView()};
+ screens.setup.append(accessLink);
  add('gps',gps);
  add('layers',box('Signal display',el('layerControls')),box('Offline background',el('sourceControls')),make('button','primary wide','Show map'),mapHelp);
  screens.layers.querySelector('button.primary.wide').dataset.go='gps';
@@ -96,7 +99,24 @@ window.Pages=(()=>{
  const flash=el('blink');
  add('light',card('lamp'),flash);
  add('connect',box('Dashboard connection',transport,el('cableNote'),make('p','','Join @SSID@ over Wi-Fi or connect the rover with a CP210x USB adapter. The S3 UART connector may use a different chip.')),card('saveon'));
- screens.connect.append(box('Secure dashboard',make('p','','The app verifies the board automatically. For browser access, check the certificate fingerprint before entering your dashboard password.'),make('details','tip','<summary>Show private web login</summary><p>https://192.168.4.1/</p><p>User · admin</p><p style="overflow-wrap:anywhere">Password · @DASH_PASSWORD@</p><p style="overflow-wrap:anywhere">SHA-256 · @DASH_FINGERPRINT@</p>')));
+ screens.connect.append(box('Secure dashboard',make('p','','The app verifies the board automatically. For browser access, check the certificate fingerprint before entering your dashboard password.'),make('details','tip','<summary>Show private web login</summary><p>https://192.168.4.1/</p><p>User · admin</p><p style="overflow-wrap:anywhere">Initial password · @DASH_PASSWORD@</p><p>Initial Wi-Fi password · @PASSWORD@</p><p>Saved passwords replace these defaults.</p><p style="overflow-wrap:anywhere">SHA-256 · @DASH_FINGERPRINT@</p>')));
+ const passwords=make('details','tip','<summary>Change passwords</summary><p>Join the rover Wi-Fi. Set both passwords on first use. Later, leave a section blank to keep its password. Use 8–63 printable ASCII characters.</p>');
+ const fields=['Dashboard · admin','Confirm dashboard password','Both Wi-Fi hotspots','Confirm Wi-Fi password'].map(t=>{
+  const label=make('label','',t),input=make('input','');
+  input.type='password';input.autocomplete='new-password';input.maxLength=63;
+  label.append(input);passwords.append(label);return input;
+ });
+ const applyPass=make('button','primary','Save passwords'),passNote=make('p','','The rover shares changes over encrypted ESP-NOW.');
+ passwords.append(passNote,applyPass);
+ applyPass.onclick=()=>{
+  const [a,b,c,d]=fields.map(i=>i.value);
+  if(a!==b||c!==d)return passNote.textContent='Check both confirmations.';
+  if(a===c||[a,c].some(v=>v&&(!/^[ -~]{8,63}$/.test(v)||['RangePair-Setup','RangePair-Admin'].includes(v))))return passNote.textContent='Choose distinct new passwords of 8–63 printable ASCII characters.';
+  if(!confirm(c?'Save and reconnect using the new hotspot password?':'Change the dashboard password?'))return;
+  Phone.savePasswords(a,c);
+  fields.forEach(i=>i.value='');passNote.textContent='Check the confirmation on your phone.';
+ };
+ screens.connect.lastElementChild.append(passwords);
  add('firmware',card('otaStart'),card('usbFlash'));
  add('diagnose',card('details'),make('p','mint','<span id="revision"></span>'),group('Tools',['connect','light','firmware']));
  add('speed',el('speed'),group('Other tests',['tunnel','walk']));

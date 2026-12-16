@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.15.0.0")]
-[assembly: AssemblyFileVersion("6.15.0.0")]
+[assembly: AssemblyVersion("6.16.0.0")]
+[assembly: AssemblyFileVersion("6.16.0.0")]
 sealed class ConsoleButton:Button {
     protected override void OnPaint(PaintEventArgs e){
         if(Enabled){base.OnPaint(e);return;}
@@ -138,7 +138,7 @@ partial class Dashboard:Form {
         return number;
     }
     public Dashboard() {
-        Text="RangePair 6.15  /  ESP-NOW field console";
+        Text="RangePair 6.16  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -146,7 +146,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.15",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.16",135,17,38,24,12,Style.dim,true);
         B(this,"Setup wizard",433,14,110,SetupWizard);
         usbState=L(this,"Disconnected",550,13,134,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
@@ -619,7 +619,7 @@ partial class Dashboard:Form {
                 var g=Regex.Match(s,"\"gps"+i+"\":\\[([0-9,]+),").Groups[1].Value.Split(',');
                 var a=Regex.Match(s,"\"light"+i+"\":\\[([-0-9,]+)\\]").Groups[1].Value.Split(',');
                 if(g.Length!=7||g[0]=="0"||a.Length!=11||!s.Contains("\"enc\":1")||s.Contains("\"io\":2")){
-                    saved=null;key=token="";controls();status.Text="Needs v6.15 on both boards, encryption on and USB injection off.";return;
+                    saved=null;key=token="";controls();status.Text="Needs v6.16 on both boards, encryption on and USB injection off.";return;
                 }
                 seen=DateTime.Now;token=g[0];
                 status.Text="PWM GPIO "+g[5]+"   /   "+(a[8]=="0"?"No ping":a[8]+" dBm")+"   /   GGA "+(a[6]=="-1"?"—":a[6]+" used")+"   /   MSM "+(a[7]=="-1"?"—":a[7]);
@@ -712,14 +712,14 @@ partial class Dashboard:Form {
                     qr.SetBounds(22+i*247,401,205,205);
                     dialog.Controls.Add(qr);
                     qr.Disposed+=(sender,e)=>qr.Image.Dispose();
-                    L(dialog,i==0?"1    Join Wi-Fi":"2    Open dashboard",22+i*247,369,205,28,14,Style.mint,true);
+                    L(dialog,i==0?"1    Initial Wi-Fi":"2    Open dashboard",22+i*247,369,205,28,14,Style.mint,true);
                 }
             }
             L(dialog,"Phone dashboard",19,13,345,42,22,Style.ink,true);
             var state=L(dialog,"Checking rover…",19,58,454,30,15,Style.mint,true);
             L(dialog,"Wi-Fi network",19,102,150,26,14,Style.dim);
             L(dialog,"@SSID@",171,102,295,26,15,Style.ink,true);
-            L(dialog,"Password",19,136,150,26,14,Style.dim);
+            L(dialog,"Initial password",19,136,150,26,14,Style.dim);
             var key=new TextBox{Text="@PASSWORD@",ReadOnly=true,UseSystemPasswordChar=true,
                 BackColor=Style.bg,ForeColor=Style.ink,BorderStyle=BorderStyle.None,Font=Style.Font(16,true)};
             key.SetBounds(174,140,191,27);dialog.Controls.Add(key);
@@ -727,9 +727,9 @@ partial class Dashboard:Form {
             reveal=B(dialog,"Show",375,134,94,()=>{key.UseSystemPasswordChar=!key.UseSystemPasswordChar;reveal.Text=key.UseSystemPasswordChar?"Show":"Hide";});
             L(dialog,"On your phone",19,176,150,26,14,Style.dim);
             L(dialog,"https://192.168.4.1/",171,176,295,26,15,Style.ink,true);
-            L(dialog,"The app verifies the rover automatically.",19,213,300,35,14,Style.dim);
+            L(dialog,"Change passwords at 192.168.4.1/access",19,213,300,35,14,Style.dim);
             B(dialog,"Web login",323,211,146,()=>MessageBox.Show(dialog,
-                "Compare the browser certificate SHA-256 fingerprint before signing in.\n\n@DASH_FINGERPRINT@\n\nUsername   admin\nPassword   @DASH_PASSWORD@\n\nKeep these details private.",
+                "Compare the browser certificate SHA-256 fingerprint before signing in.\n\n@DASH_FINGERPRINT@\n\nUsername   admin\nInitial password   @DASH_PASSWORD@\n\nOn rover Wi-Fi, open https://192.168.4.1/access to change the dashboard and hotspot passwords. Saved passwords replace these defaults and the initial join QR.",
                 "RangePair   /   HTTPS dashboard",MessageBoxButtons.OK,MessageBoxIcon.Information));
             var save=new CheckBox{Text="Remember after rover restart",Checked=true,ForeColor=Style.ink,Font=Style.Font(14)};
             save.SetBounds(21,268,445,32);dialog.Controls.Add(save);

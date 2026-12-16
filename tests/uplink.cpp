@@ -76,6 +76,7 @@ struct Radio {
     IPAddress subnetMask(){return IPAddress(255,255,255,0);}
     void disconnect(bool,bool){connected=false;}
 } WiFi;
+struct {unsigned generation;} accessConfig{};
 #include "../src/uplink.h"
 
 int main(){

@@ -46,6 +46,7 @@ final class DashboardTls {
         c.setInstanceFollowRedirects(false);
         c.setUseCaches(false);
         c.setRequestProperty("Authorization","@DASH_AUTH@");
+        c.setRequestProperty("X-RangePair-Device","@DEVICE_TOKEN@");
         return c;
     }
 }

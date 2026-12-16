@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.15.0">v6.15 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.16.0">v6.16 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** ESP32 reads RTCM3 corrections from a fixed GNSS receiver and sends them over ESP-NOW to the **rover** ESP32. The rover delivers the corrections to a mobile GNSS receiver over serial, or to a local TCP client on port 2101.
 
@@ -22,7 +22,7 @@ The **TCP/IP tunnel** shares the same ESP-NOW link, with priority given to RTK c
 
 [Choose a connection](#choose-a-connection) · [Board presets](#board-presets) · [View the live diagram](#run-corrections-and-ip-traffic-together)
 
-**Updating to v6.15?** [Check both board versions first](#choose-the-right-update-path). Upgrade both to use the board presets. If an older base does not report its revision to Android, check it over USB and use the appropriate update file. The bundled installer stays disabled for unverified targets.
+**Updating to v6.16?** [Check both board versions first](#choose-the-right-update-path). Upgrade both for HTTP redirection on the rover dashboard and base recovery page. If an older base does not report its revision to Android, check it over USB and use the appropriate update file. The bundled installer stays disabled for unverified targets.
 
 **Start with the browser installer** for a new pair. The rover hosts its own dashboard, so no app or home Wi-Fi is required. Public Android and Windows downloads are demos. [Private app builds](#configuration-apps) use your pair’s credentials.
 
@@ -30,7 +30,7 @@ The **TCP/IP tunnel** shares the same ESP-NOW link, with priority given to RTK c
 
 ## Choose a connection
 
-For a first radio test, power both paired boards and connect to the **rover hotspot**. Use the hotspot name, password and dashboard login supplied when you provisioned the pair. Open [the rover dashboard](https://192.168.4.1/) and check for confirmed replies. A GNSS receiver, router and tunnel are all optional for this check.
+For a first radio test, power both paired boards and connect to the **rover hotspot**. For a **new v6.16 pair**, join `RangePair-XXXX` with `RangePair-Setup`, type `192.168.4.1` in your browser and [verify the certificate](#dashboard-login-and-upgrades). Sign in as `admin` with `RangePair-Admin` and replace both passwords. On an existing pair, use your current credentials. Check the dashboard for confirmed replies. A GNSS receiver, router and tunnel are all optional for this check.
 
 ### At the base
 
@@ -167,7 +167,7 @@ To use a tagged installer offline, extract `RangePair-installer.zip`, open a ter
 
 First select the [correct flash target](#choose-a-platformio-target) for the chip and memory. The wiring preset is a separate, reversible setting. It does not change the firmware target, USB mode, network credentials, receiver baud rates or LED brightness.
 
-1. With v6.15 on both ends and ESP-NOW encryption enabled, stop USB injection and turn corrections off under **Link → Setup**. Leave both boards powered and in range.
+1. With v6.15 or later on both ends and ESP-NOW encryption enabled, stop USB injection and turn corrections off under **Link → Setup**. Leave both boards powered and in range.
 2. Open **Hardware → Pins & USB** in the browser, **Menu → Pins & USB** on Android or **Tunnel + OTA → RTK + IP tunnel → GPS receiver & pins** on Windows.
 3. Choose the **base** or **rover**. Only presets for that board family appear. Check the GPIO preview, choose **Apply preset** and confirm. Repeat for the other board if needed. Select **Custom pins** for different wiring.
 4. Use **Status LEDs → Test saved LEDs** to check the pixel and indicator. Power off before changing wires. Restore the receiver speeds in **Link → Setup** afterwards.
@@ -240,11 +240,22 @@ Imported maps and phone logs live on the phone. Keep the original imagery and ex
 
 ## Dashboard access and privacy
 
-Never publish a generated app, QR code, firmware image, signing key, map or survey. The firmware and companion packages contain credentials specific to the pair. The sample MACs are synthetic. The hotspot name and password are generated locally.
+Never publish a generated app, QR code, firmware image, signing key, map or survey. The firmware and companion packages contain credentials specific to the pair. The sample MACs are synthetic. The hotspot name comes from the rover MAC. Replace the public setup passwords during first login.
 
 ### Dashboard login and upgrades
 
-Join the rover hotspot and open [the dashboard](https://192.168.4.1/). Base recovery uses [192.168.5.1](https://192.168.5.1/). Both require HTTPS and a separate login. Use **admin** and the generated dashboard password. For a browser install, see **Show private login and certificate fingerprint** in the backup step. For paired apps, find the login and SHA-256 fingerprint under **Menu → USB & hotspot → Show private web login** on Android or **Web login** in the Windows hotspot dialog. Verify the entire fingerprint in your browser before accepting the self-signed certificate or entering credentials. If the browser hides it, use the paired app. Close the private browsing session to clear cached credentials. BOOT reset retains this identity.
+Join the rover hotspot and open [the dashboard](https://192.168.4.1/). Base recovery uses [192.168.5.1](https://192.168.5.1/). Typing just the IP works. Port 80 redirects GET and HEAD to the local HTTPS root. It never asks for credentials or accepts commands. Use HTTPS directly for API requests. A browser may still warn about the self-signed certificate.
+
+| First login | Wi-Fi password | Dashboard user | Dashboard password |
+|---|---|---|---|
+| New pair created with v6.16 | `RangePair-Setup` | `admin` | `RangePair-Admin` |
+| Existing pair or restored older backup | Original pair password or your saved replacement | `admin` | Original dashboard password or your saved replacement |
+
+The new defaults are public. Complete setup in a trusted area. On the first browser login to a new rover, choose two different passwords (8–63 printable ASCII characters). To change them later, select **Setup wizard → Set dashboard and hotspot passwords**, **Rover hotspot → Manage passwords** or [open password settings](https://192.168.4.1/access). Leave either section blank to keep that password. On Android, join the rover Wi-Fi and use **Menu → USB & hotspot → Change passwords**. Stop the tunnel, tests and logging first. Rejoin after a Wi-Fi change and sign in again after a web password change.
+
+The rover saves the settings locally. Keep both boards on v6.16 or newer, in range with encryption on and the tunnel off. The base receives changes over the encrypted radio link outside recovery mode. Until then it retains its previous settings. Both hotspots use the same Wi-Fi password after sync. The home network password is independent. Paired Android and base clients use a separate token over pinned HTTPS. Update them before changing passwords. The initial QR, app login hints and provisioning backup do not track custom passwords.
+
+For a browser install, see **Show private login and certificate fingerprint** in the backup step. For paired apps, find the login and SHA-256 fingerprint under **Menu → USB & hotspot → Show private web login** on Android or **Web login** in the Windows hotspot dialog. Verify the entire fingerprint in your browser before accepting the self-signed certificate or entering credentials. If the browser hides it, use the paired app. Close the private browsing session to clear cached credentials. A BOOT reset restores the initial login on that board. Keep the backup private because it contains the pairing keys.
 
 Android and the master relay verify the provisioned certificate before sending credentials, settings or firmware. Windows uses USB for control. The classic ESP32 serves one HTTPS session at a time. A second client can displace an idle connection. The optional raw RTCM subscriber on port 2101 and diagnostic echo on 5090 are separate data services. Keep both LANs private.
 
@@ -305,7 +316,7 @@ Credentials travel over the local USB connection or pinned HTTPS in the app or b
 
 ## Reset and recovery
 
-Hold BOOT on a running board for 10 seconds and release after the LED starts flashing. Do this while idle. The action clears that board's application settings, restarts it and clears its in-memory logs. It keeps the installed firmware, paired identity, hotspot password and dashboard login. Android maps and files are on the phone. To completely reset both ends, reset the base first and then the rover. A rover can receive current settings again from a running base.
+Hold BOOT on a running board for 10 seconds and release after the LED starts flashing. Do this while idle. The action clears that board's application settings, restarts it and clears its in-memory logs. It keeps the installed firmware and pairing keys. It clears password overrides on that board. After resetting the rover, set new passwords again to update the base. Android maps and files are on the phone. To completely reset both ends, reset the base first and then the rover. A rover can receive current settings again from a running base.
 
 * Rover reset restores the normal hotspot and [dashboard](https://192.168.4.1/). In Wi-Fi mode a short 2–5 second hold and release toggles Wi-Fi while the tunnel is off. A 5–10 second hold cancels the short action.
 * Base reset opens **RangePair-Base** with the existing hotspot password and [base recovery](https://192.168.5.1/). Use the Wi-Fi controls, then choose **Finish setup and restart**, or hold BOOT for two seconds and release. Recovery mode persists until exited. Changing channel in recovery applies only to the base. Resetting both boards restores channel 6, encrypted radio, default ping and RTCM off. To enter and exit recovery without clearing settings use the base USB console commands **wifi setup** and **wifi finish** with the tunnel off.
@@ -406,7 +417,7 @@ USB console at 115200. Run these commands individually on the base. Wait for cha
 | rtk set 0 0 | Disable RTCM and uncap IP |
 | rtk test 28 | With real input off, send 28 CRC-valid synthetic frames at 2 Hz alternating 188 and 1029 bytes. They never reach the GPS or RTCM TCP client. |
 | tunnel on / tunnel off | Enable or disable the IP route |
-| probe auth | Check closed port 80, rejected dashboard and upload logins, rejected certificate mismatch and successful authenticated HTTPS. Pause uplink and tunnel first. |
+| probe auth | Check the HTTP redirect, blocked HTTP writes, rejected dashboard and upload logins, rejected certificate mismatch and successful authenticated HTTPS. Pause uplink and tunnel first. |
 | probe tcp / probe udp | Run 5-second 480-byte echo checks with the tunnel up |
 | probe rtk | Read the rover's correction page telemetry through the IP tunnel |
 | probe rtktcp | With RTCM on and the tunnel off, temporarily join rover Wi-Fi and verify the TCP subscriber |

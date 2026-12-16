@@ -35,7 +35,9 @@ for name in ("MASTER", "ROVER"):
     values[f"@{name}_HEX@"] = mac.replace(":", "")
 
 from reportlab.graphics.barcode.qrencoder import QRCode,QRErrorCorrectLevel
-import base64,struct,zlib
+import base64,struct,zlib,hmac
+key=bytes(int(x,0) for x in re.search(r"authKey\[\]\s*=\s*\{(.*?)\}",config,re.S)[1].split(","))
+values["@DEVICE_TOKEN@"]=base64.b64encode(hmac.digest(key,b"RangePair paired HTTPS v1","sha256")).decode()
 def qr(s):
  x=QRCode(5,QRErrorCorrectLevel.M)
  x.addData(s)
@@ -58,7 +60,7 @@ cert = x509.load_pem_x509_certificate(re.search(r"-----BEGIN CERTIFICATE-----.*?
 digest = cert.fingerprint(hashes.SHA256())
 values.update({
     "@DASH_AUTH@": re.search(r'dashAuth\[\]="([^"]+)"',tls)[1],
-    "@DASH_PASSWORD@": re.search(r'dashPassword\[\]="([^"]+)"',tls)[1],
+    "@DASH_PASSWORD@": "RangePair-Admin" if string("PASS")=="RangePair-Setup" else re.search(r'dashPassword\[\]="([^"]+)"',tls)[1],
     "@DASH_PIN@": base64.b64encode(digest).decode(),
     "@DASH_FINGERPRINT@": digest.hex(":").upper(),
 })

@@ -211,9 +211,22 @@ public class Main extends Activity {
         @JavascriptInterface public void wireless(int target){
             if(usb.busy()||target<1||target>3||Survey.current!=null)return;
             runOnUiThread(()->new AlertDialog.Builder(Main.this).setTitle("Wireless firmware update")
-                .setMessage("Install v6.15 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
+                .setMessage("Install v6.16 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target,null)).show());
+        }
+        @JavascriptInterface public void savePasswords(String web,String wifi){
+            if(usb.busy()||Survey.current!=null){notice("Finish the walk or firmware update first.");return;}
+            if(web==null||wifi==null||!web.matches("([ -~]{8,63})?")||
+               !wifi.matches("([ -~]{8,63})?")||web.equals(wifi))return;
+            Link.io.execute(()->{
+                try{
+                    if(!"Saved".equals(Link.http("access",web+"\n"+wifi)))throw new IOException();
+                    notice(wifi.isEmpty()?"Dashboard password saved.":"Saved. Rejoin the hotspot with the new password.");
+                }catch(Exception e){
+                    notice("Could not confirm. Join the rover Wi-Fi, stop the tunnel and check both passwords.");
+                }
+            });
         }
         @JavascriptInterface public void checkIPs(){if(!usb.busy())Wireless.checkIPs();}
         @JavascriptInterface public void echo(boolean udp){Wireless.echo(udp);}

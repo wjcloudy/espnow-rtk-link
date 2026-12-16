@@ -99,7 +99,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":615,\"board\":\"" RP_TARGET "\",\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":616,\"board\":\"" RP_TARGET "\",\"netver\":3,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
@@ -188,25 +188,27 @@ esp_err_t transferKey(httpd_req_t *r){
     httpd_resp_set_type(r,"application/octet-stream");
     return httpd_resp_send(r,(const char*)digest,sizeof(digest));
 }
+#include "access.h"
 bool startHttp(){
     httpd_uri_t routes[]={
+        {"/access",HTTP_GET,accessPage,nullptr},{"/access",HTTP_POST,saveAccess,nullptr},
         {"/transfer",HTTP_POST,transferKey,nullptr},
         {"/rtk",HTTP_GET,correctionPage,nullptr},{"/rtk/state",HTTP_GET,correctionGet,nullptr},
         {"/rtk",HTTP_POST,correctionPost,nullptr},{"/update",HTTP_POST,otaPost,nullptr},{"/",HTTP_GET,rootPage,nullptr},{"/state",HTTP_GET,getState,nullptr},
         {"/walk.csv",HTTP_GET,download,nullptr},{"/cmd",HTTP_POST,controlWeb,nullptr}};
-    return management::start(&server,routes);
+    return management::start(&server,routes,false);
 }
 bool setHotspot(bool on,bool save){
     if(usbLan){message("USB Ethernet active. Use lan wifi on the console.");return false;}
     if(on!=hotspot){
         if(on){
-            if(!WiFi.softAP(SSID,PASS,CHANNEL,0,3,false,WIFI_AUTH_WPA2_PSK) ||
+            if(!WiFi.softAP(SSID,accessConfig.wifi,CHANNEL,0,3,false,WIFI_AUTH_WPA2_PSK) ||
                esp_wifi_set_protocol(WIFI_IF_AP,BGN)!=ESP_OK || !startHttp()){
-                if(server){httpd_ssl_stop(server);server=nullptr;}
+                management::stop(&server);
                 WiFi.enableAP(false);logLineUSB("ERROR hotspot startup");return false;
             }
         }else{
-            if(server){httpd_ssl_stop(server);server=nullptr;}
+            management::stop(&server);
             if(!WiFi.enableAP(false)){startHttp();return false;}
         }
         hotspot=on;
@@ -233,6 +235,14 @@ void finishPoint(){
     if(openPoint){addPoint(point);openPoint=false;}
 }
 void roverService(){
+    if(accessPending&&due(accessAt)){
+        bool restart=hotspot&&strcmp(accessConfig.wifi,nextAccess.wifi);
+        accessConfig=nextAccess;
+        accessPending=false;
+        if(restart){
+            if(!setHotspot(false,false)||!setHotspot(true,false))logLineUSB("ERROR restart Wi-Fi to apply password");
+        }
+    }
     if(openPoint&&millis()-point.stamp>450)finishPoint();
     if(runUntil && due(runUntil)){runUntil=0;message("Test timed out. Check the radio link.");}
     if(apAt && due(apAt) && !runUntil){apAt=0;setHotspot(apWanted,apStore);}

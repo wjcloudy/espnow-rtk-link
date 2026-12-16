@@ -7,28 +7,66 @@ extern "C" {
 #include <mbedtls/constant_time.h>
 }
 #include "management_key.h"
+#include "redirect.h"
+#include <mbedtls/base64.h>
 
 namespace management {
 using Handler=esp_err_t (*)(httpd_req_t*);
+static char device[45];
+static uint8_t expected[32];
+static bool initial;
+inline void digest(const char* auth,uint8_t* hash){
+    uint8_t buffer[32+100];
+    memcpy(buffer,dashPin,32);
+    memcpy(buffer+32,auth,strlen(auth));
+    mbedtls_sha256(buffer,32+strlen(auth),hash,0);
+}
+inline void password(const char* pass,uint8_t* hash){
+    char raw[70],basic[104]="Basic ";
+    size_t n=snprintf(raw,sizeof(raw),"admin:%s",pass),written;
+    mbedtls_base64_encode((uint8_t*)basic+6,sizeof(basic)-6,&written,(uint8_t*)raw,n);
+    digest(basic,hash);
+}
+inline void machineKey(const uint8_t *secret){
+    const char purpose[]="RangePair paired HTTPS v1";
+    uint8_t token[32];size_t n;
+    ESP_ERROR_CHECK(mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
+        secret,32,(const uint8_t*)purpose,sizeof(purpose)-1,token));
+    ESP_ERROR_CHECK(mbedtls_base64_encode((uint8_t*)device,sizeof(device),&n,token,32));
+}
+inline bool browser(httpd_req_t *r){
+    char auth[100];uint8_t hash[32];
+    if(httpd_req_get_hdr_value_str(r,"Authorization",auth,sizeof(auth))!=ESP_OK ||
+       httpd_req_get_hdr_value_len(r,"Authorization")!=strlen(auth))return false;
+    digest(auth,hash);
+    return !mbedtls_ct_memcmp(hash,expected,sizeof(hash));
+}
 inline esp_err_t guard(httpd_req_t *r){
-    char auth[sizeof(dashAuth)]{};
+    char key[sizeof(device)]{};
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");
     httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
-    if(httpd_req_get_hdr_value_len(r,"Authorization")!=sizeof(dashAuth)-1 ||
-       httpd_req_get_hdr_value_str(r,"Authorization",auth,sizeof(auth))!=ESP_OK ||
-       mbedtls_ct_memcmp(auth,dashAuth,sizeof(auth))){
+    bool paired=httpd_req_get_hdr_value_str(r,"X-RangePair-Device",key,sizeof(key))==ESP_OK &&
+        !mbedtls_ct_memcmp(device,key,sizeof(key));
+    if(!paired&&!browser(r)){
         httpd_resp_set_status(r,"401 Unauthorized");
         httpd_resp_set_hdr(r,"WWW-Authenticate","Basic realm=\"RangePair\", charset=\"UTF-8\"");
         httpd_resp_set_hdr(r,"Connection","close");
         httpd_resp_sendstr(r,"Dashboard login required.");
         return ESP_FAIL; // never reuse a session with an unread POST body
     }
+    if(!paired&&initial&&strcmp(r->uri,"/access")){
+        httpd_resp_set_status(r,"303 See Other");
+        httpd_resp_set_hdr(r,"Location","/access");
+        httpd_resp_set_hdr(r,"Connection","close");
+        httpd_resp_sendstr(r,"Set both passwords first.");
+        return ESP_FAIL;
+    }
     return reinterpret_cast<Handler>(r->user_ctx)(r);
 }
 
 template<size_t N>
-bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N]){
+bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N],bool base){
     httpd_ssl_config_t cfg=HTTPD_SSL_CONFIG_DEFAULT();
     cfg.httpd.max_uri_handlers=N;
     cfg.httpd.stack_size=12288;
@@ -51,7 +89,13 @@ bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N]){
             httpd_ssl_stop(*handle);*handle=nullptr;return false;
         }
     }
+    // Keep HTTPS reachable even if the optional redirect cannot bind.
+    if(!redirector::start(base))log_e("HTTP redirect unavailable");
     return true;
+}
+inline void stop(httpd_handle_t *handle){
+    redirector::stop();
+    if(*handle){httpd_ssl_stop(*handle);*handle=nullptr;}
 }
 
 // The base has no clock while offline. Verify the exact provisioned leaf

@@ -57,7 +57,7 @@ function draw(){
   $('flash'+i).disabled=busy||!pair||meta?.target!==target||!$('saved').checked;
   $('id'+i).textContent=boards[i]||'Waiting for USB';
  }
- $('credentials').textContent=pair?['Network  '+pair.SSID,'Wi-Fi password  '+pair.PASS,'Dashboard  '+atob(pair.dashAuth.slice(6)),'SHA-256  '+pair.dashPin.match(/../g).join(':').toUpperCase()].join('\n'):'Create or restore a pair first.';
+ $('credentials').textContent=pair?['Network  '+pair.SSID,'Initial Wi-Fi password  '+pair.PASS,'Initial dashboard  '+(pair.PASS==='RangePair-Setup'?'admin:RangePair-Admin':atob(pair.dashAuth.slice(6))),'Change both on first use at 192.168.4.1. Saved passwords survive updates.','SHA-256  '+pair.dashPin.match(/../g).join(':').toUpperCase()].join('\n'):'Create or restore a pair first.';
 }
 async function run(fn){
  if(busy)return;

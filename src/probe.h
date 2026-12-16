@@ -51,11 +51,11 @@ struct ProbeSocket{
     }
     bool http(String& body,bool post=false,bool rtk=false,bool scan=false){
         if(!secure())return false;
-        char request[320];
+        char request[420];
         const char *method=(scan||post)?"POST":"GET";
         const char *path=scan?"/rtk":post?"/update":rtk?"/rtk/state":"/state";
-        int used=snprintf(request,sizeof(request),"%s %s HTTP/1.1\r\nHost: 192.168.4.1\r\nAuthorization: %s\r\nX-RangePair: 1\r\nConnection: close\r\n%sContent-Length: %u\r\n\r\n",
-            method,path,dashAuth,post?"X-Target: 2\r\nX-Pair-Relay: 1\r\nContent-Type: application/octet-stream\r\n":"",
+        int used=snprintf(request,sizeof(request),"%s %s HTTP/1.1\r\nHost: 192.168.4.1\r\nAuthorization: %s\r\nX-RangePair-Device: %s\r\nX-RangePair: 1\r\nConnection: close\r\n%sContent-Length: %u\r\n\r\n",
+            method,path,dashAuth,management::device,post?"X-Target: 2\r\nX-Pair-Relay: 1\r\nContent-Type: application/octet-stream\r\n":"",
             post?unsigned(sizeof(relaySpec)+relaySpec.size):scan?9u:0u);
         if(used<=0||used>=sizeof(request)||!writeAll(request,used))return false;
         if(scan&&!writeAll("wifi scan",9))return false;
@@ -112,7 +112,7 @@ bool probeWeb(uint32_t& boot,uint32_t& rev,bool forCopy){
 bool joinRover(){
     // AP MAC allocation varies by chip. Verify the rover using its TLS pin.
     WiFi.setAutoReconnect(false);
-    WiFi.begin(SSID,PASS,CHANNEL);
+    WiFi.begin(SSID,accessConfig.wifi,CHANNEL);
     uint32_t end=millis()+11500;
     while(!due(end)){
         if(WiFi.status()==WL_CONNECTED&&WiFi.localIP()[0]!=0&&WiFi.BSSID()&&
@@ -151,7 +151,30 @@ bool downstreamCheck(){
 }
 // Bench check against this pair only. No credentials are sent on failures.
 bool authTest(){
-    {ProbeSocket plain;if(plain.connectTo(80))return false;}
+    for(bool post:{false,true}){
+        ProbeSocket plain;
+        const char *req=post?"POST /cmd HTTP/1.1\r\nHost: invalid\r\nContent-Length: 0\r\n\r\n":
+            "GET / HTTP/1.1\r\nHost: invalid\r\n\r\n";
+        if(!plain.connectTo(80)||!plain.writeAll(req,strlen(req)))return false;
+        char response[224]={};int used=0;
+        while(!strstr(response,"\r\n\r\n")){
+            int n=recv(plain.fd,response+used,sizeof(response)-1-used,0);
+            if(n<=0)return false;
+            used+=n;
+        }
+        if(strstr(response,"WWW-Authenticate")||strstr(response,"invalid")||
+           strncmp(response,post?"HTTP/1.1 405":"HTTP/1.1 302",12)||
+           (!post&&!strstr(response,"\r\nLocation: https://192.168.4.1/\r\n")))return false;
+    }
+    // Exercise browser authentication separately from the paired device token.
+    if(!accessConfig.generation&&strcmp(PASS,setupWifi)){
+        ProbeSocket web;
+        char request[192],line[96]{};
+        int n=snprintf(request,sizeof(request),"GET /access HTTP/1.1\r\nHost: 192.168.4.1\r\nAuthorization: %s\r\nConnection: close\r\n\r\n",dashAuth);
+        if(!web.secure()||!web.writeAll(request,n)||web.readSome(line,sizeof(line)-1)<12||
+           strncmp(line,"HTTP/1.1 200",12))return false;
+        logLineUSB("PROBE browser_login=200");
+    }
     for(bool invalid:{false,true}){
         ProbeSocket check;
         if(!check.secure())return false;
@@ -171,7 +194,7 @@ bool authTest(){
         if(!socket.tls||socket.tls->connect(&socket.fd,wrong)||
            !mbedtls_ssl_get_peer_cert(&socket.tls->ssl))return false;
     }
-    logLineUSB("PROBE auth=plain_closed missing=401 wrong=401 wrong_pin=rejected");
+    logLineUSB("PROBE auth=redirect302 post=405 missing=401 wrong=401 wrong_pin=rejected");
     uint32_t boot,rev;
     return probeWeb(boot,rev,false);
 }

@@ -47,9 +47,9 @@ void remote(const Header &h){
 bool inspectPage(const char *path,const char *body=nullptr){
     ProbeSocket c;
     if(!c.secure())return false;
-    char request[320];
-    int n=snprintf(request,sizeof(request),"%s %s HTTP/1.1\r\nHost: 192.168.4.1\r\nAuthorization: %s\r\nConnection: close\r\nX-RangePair: 1\r\nContent-Length: %d\r\n\r\n%s",
-             body?"POST":"GET",path,dashAuth,body?int(strlen(body)):0,body?body:"");
+    char request[420];
+    int n=snprintf(request,sizeof(request),"%s %s HTTP/1.1\r\nHost: 192.168.4.1\r\nAuthorization: %s\r\nX-RangePair-Device: %s\r\nConnection: close\r\nX-RangePair: 1\r\nContent-Length: %d\r\n\r\n%s",
+             body?"POST":"GET",path,dashAuth,management::device,body?int(strlen(body)):0,body?body:"");
     if(n<=0||n>=sizeof(request)||!c.writeAll(request,n))return false;
     char buf[512];
     String header;
@@ -76,6 +76,9 @@ void checkWeb(const char *arg){
     if(joinRover()){
         logfUSB("WEB connected %s channel=%u\n",WiFi.localIP().toString().c_str(),WiFi.channel());
         inspectPage("/");
+        inspectPage("/access");
+        // Deliberately invalid, must never commit a change.
+        if(inspectPage("/access","short\nshort"))logLineUSB("WEB ERROR password validation");
         if(arg&&!strcmp(arg,"lr"))inspectPage("/cmd","1 4 1 1000 0");
         else if(arg&&!strcmp(arg,"test"))inspectPage("/cmd","2 2 230 0 0");
         else if(arg&&!strcmp(arg,"walk"))inspectPage("/cmd","3 0 0 0 0");

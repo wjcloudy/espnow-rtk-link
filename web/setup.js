@@ -11,7 +11,7 @@ function setupWizard(host,go,phone){
  <ol aria-label="Setup progress"><li>Task</li><li>Link</li><li>Radio</li><li>Review</li></ol>
  <div><h2 tabindex="-1">What are you setting up?</h2>
  <div class="goals">${[4,2,3,0,1].map(i=>{const [,label,detail]=goals[i];return '<button aria-pressed="false" type="button" value="'+i+'"><b>'+label+'</b><small>'+detail+'</small></button>'}).join('')}</div>
- <p>Choose a starting point. You can run RTK and the tunnel together at any time.</p></div>
+ <p>Choose a starting point. You can run RTK and the tunnel together at any time.</p>${phone?'':'<a href="/access">Set dashboard and hotspot passwords →</a>'}</div>
  <div hidden><h2 tabindex="-1">Check both boards</h2>
  <p>Power both boards with antennas attached. Keep them close together until you see a fresh radio reply.</p>
  <dl><dt>Rover</dt><dd></dd><dt>Base</dt><dd></dd><dt>Encryption</dt><dd></dd></dl>
