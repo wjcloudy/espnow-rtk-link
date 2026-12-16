@@ -11,6 +11,24 @@
 
 <p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="#provision-a-new-pair">Build from source</a> · <a href="#configuration-apps">Get the apps</a> · <a href="#connect-the-receivers">Wire the receivers</a> · <a href="#bench-checks">Test the link</a></p>
 
+## Guided setup
+
+Start with **New pair** in the browser installer for two blank boards. Choose a hardware profile, identify the base and rover, then save your private backup. Verify each USB install before opening the rover wizard.
+
+For boards already paired, open **Setup wizard** on the dashboard or in the Android app. Choose a range walk, speed test, RTK corrections or an IP tunnel. The wizard checks for a recent base reply. You can test the rover LED, enable encryption and try a radio rate. Keep the existing rate to skip changes. Saving also preserves the current power and ping interval across restarts. Review the live settings before opening your chosen task.
+
+On Windows, **Setup wizard** connects to the base COM port and checks the rover reply. It opens the relevant monitor, RTK or tunnel controls. Apply radio changes in Monitor.
+
+| Task | Where to go |
+| --- | --- |
+| Record distance and signal with GPS | Android → Map → Start GPS walk |
+| Measure signal without a phone GPS fix | Range walk or Android → Rover walk |
+| Change the source of corrections | RTK corrections → Correction settings |
+| Wire a GPS or choose S3 USB Ethernet | Pins & USB |
+| Join a home network | Base Wi-Fi |
+| Change how the phone connects | Rover hotspot or Android → USB & hotspot |
+| Compare radio rates or routed throughput | Speed test for ESP-NOW, IP tunnel for TCP and UDP |
+
 ## Browser setup and updates
 
 Open the [RangePair installer](https://wjcloudy.github.io/espnow-rtk-link/) on a computer with Chrome or Edge. Connect two matching boards over USB. Select the hardware profile, identify each role and save the private JSON backup. Each USB install erases the selected board after confirmation. Use the UART connector on dual-port boards. The USB Ethernet profiles require a compatible host. Confirm PSRAM and flash specifications from the module label.
@@ -220,5 +238,7 @@ USB console at 115200. Run these commands individually on the base. Wait for cha
 | help | Additional radio, range and LED commands |
 
 ## Attribution
+
+The visual design takes inspiration from [Homestead](https://github.com/homestead-lab/homestead). RangePair renders its own offline controls with system fonts.
 
 The RTCM CRC and satellite mask logic and web theme derive from [wjcloudy/rtk1010-router](https://github.com/wjcloudy/rtk1010-router/tree/7fe8102e5a4160c1198b8d116c14e7e634867185) under its MIT licence. The remaining firmware and companion code build on RangePair 6.3.

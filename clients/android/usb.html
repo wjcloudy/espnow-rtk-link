@@ -10,7 +10,7 @@
 <article><h2>Wireless firmware update</h2>
 <p>While online, prepare a pair update using your private backup. Then join the rover hotspot. You can also install the version included with this app.</p>
 <button id="installer" class="wide">GitHub updates ↗</button>
-<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over ESP-NOW</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.10</button></div>
+<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over ESP-NOW</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.11</button></div>
 <button class="wide" id="updateFile" disabled>Choose a private .rpu file</button>
 <progress id="radioPct" value="0" max="100" style="width:100%;accent-color:var(--mint)" hidden></progress>
 <p id="otaNote"></p>
@@ -47,12 +47,12 @@
    el('updateFile').disabled=el('otaStart').disabled=!can||active||!!reason||!!r.bootPending;
    const labels=['Ready','Uploading','Relaying to master','Waiting for master to reboot','Installing rover','Rover restarting','Master verified after reboot','Transfer failed. Check the link and retry.','Receiving from base'];
    el('radioPct').hidden=!active&&!task.busy;
-   el('radioPct').value=active?r.pct:task.pct;
+   el('radioPct').value=Number(active?r.pct:task.pct)||0;
    el('otaNote').textContent=active?(labels[r.ota]+' · '+r.pct+'%'):reason||((r.ota===6||r.ota===7)&&!task.busy?labels[r.ota]:el('echoNote').textContent?'':task.note||'Ready');
  },500)
 })();
 </script></article>
-<article><div class="row"><h2>USB firmware update</h2><small class="mint">WROOM v6.10</small></div>
+<article><div class="row"><h2>USB firmware update</h2><small class="mint">WROOM v6.11</small></div>
 <p>Connect the master or rover to this phone with a USB data cable. Update one board at a time. No Wi-Fi or internet needed.</p>
 <button id="usbFlash" class="primary wide">Identify and flash board</button>
 <progress id="usbPct" value="0" max="100" style="width:100%;margin-top:12px;accent-color:var(--mint)" hidden></progress>
@@ -60,7 +60,7 @@
 <script>
 function usbProgress(message,pct,busy){
  const bar=document.getElementById('usbPct');
- bar.value=pct;bar.hidden=!pct&&!busy;
+ bar.value=Number(pct)||0;bar.hidden=!pct&&!busy;
  document.getElementById('usbFlash').disabled=busy;
  document.getElementById('usbState').textContent=message
 }

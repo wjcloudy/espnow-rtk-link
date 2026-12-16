@@ -15,17 +15,25 @@ const icons={
  diagnose:'M2 12h5l3-9 4 18 3-9h5',update:'M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6',menu:'M3 6h18M3 12h18M3 18h18',
  theme:'M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10z'};
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';
-const groups=[['Monitor',['live','Dashboard'],['rtk','RTK link'],['walk','Range walk'],['speed','Speed test']],['Configure',['radio','Radio settings'],['receiver','GPS receiver'],['pins','Pin assignments'],['tunnel','IP tunnel'],['hotspot','Wi-Fi networks']],['Device',['light','LED brightness'],['diagnose','Diagnostics'],['update','Firmware']]];
+icons.setup='M4 12l5 5L20 6 M21 12a9 9 0 1 1-7-9';
+icons.wifi=icons.hotspot;
+const groups=[
+ ['Overview',['live','Dashboard'],['setup','Setup wizard']],
+ ['Field tests',['walk','Range walk'],['speed','Speed test']],
+ ['Connections',['rtk','RTK corrections'],['tunnel','IP tunnel'],['wifi','Base Wi-Fi'],['hotspot','Rover hotspot']],
+ ['Hardware',['radio','Radio settings'],['receiver','GPS receiver'],['pins','Pins & USB'],['light','LED brightness']],
+ ['System',['diagnose','Diagnostics'],['update','Firmware']]
+];
 const labels={};
 let links='';
 for(const [group,...pages] of groups){
  links+='<div class="eyebrow">'+group+'</div>';
  for(const [key,label] of pages){
   labels[key]=[group,label];
-  links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
+  links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'RangePair</div>'+links+'<div class="eyebrow">Firmware · 6.10</div></aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.11</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -62,9 +70,12 @@ if(!rtk){
    <output id="report" role="status">Waiting for an update package.</output><progress id="progress" max="100" hidden></progress>
   </article>
  </section>`);
+ const setup=document.createElement('section');setup.id='setupPanel';
+ setupWizard(setup,k=>{location.href=(['rtk','pins','wifi'].includes(k)?'/rtk':'/')+'#'+k},false);
+ el('live').insertAdjacentHTML('beforeend','<div class="launch">'+['setup','walk','speed','rtk'].map(k=>'<a href="'+(k==='rtk'?'/rtk':'/')+'#'+k+'">'+icon(k)+labels[k][1]+'</a>').join('')+'</div>');
  const net=card('saveon');
  net.insertAdjacentHTML('afterend','<article id="homeWifi"><h2>Base Wi-Fi</h2><p>Connect the base to your home network. Both boards must use the same 2.4 GHz channel.</p><a href="/rtk#wifi">Set up base Wi-Fi →</a></article>');
- views={live:[el('live')],walk:[el('walk')],speed:[el('speed')],radio:[el('radio'),card('move'),card('switchEnc')],light:[card('lamp')],tunnel:[card('airSwitch')],hotspot:[net,el('homeWifi')],diagnose:[card('details')],update:[el('updatePanel')]};
+ views={setup:[setup],live:[el('live')],walk:[el('walk')],speed:[el('speed')],radio:[el('radio'),card('move'),card('switchEnc')],light:[card('lamp')],tunnel:[card('airSwitch')],hotspot:[net,el('homeWifi')],diagnose:[card('details')],update:[el('updatePanel')]};
  main.replaceChildren(...Object.values(views).flat(),el('note'));
 
  let uploading=false,watch=null,file=null,receiving=false,previouslyActive=false;
@@ -151,9 +162,9 @@ function show(){
  else {if(!Object.prototype.hasOwnProperty.call(views,key))key='live';for(const [k,nodes] of Object.entries(views))for(const n of nodes)n.hidden=k!==key;requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))}
  const recovery=rtk&&location.hostname==='192.168.5.1';
  body.classList.toggle('recovery',recovery);
- const [group,name]=recovery?['Recovery','Base Wi-Fi setup']:labels[key]||['Configure','Base Wi-Fi'];
- document.querySelectorAll('aside a').forEach(a=>{if(a.dataset.key===(key==='wifi'?'hotspot':key))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
- el('crumb').innerHTML=group+' / <strong>RangePair</strong>';el('title').textContent=name;document.title=name+' · RangePair';
+ const [group,name]=recovery?['Recovery','Base Wi-Fi setup']:labels[key]||['Connections','Base Wi-Fi'];
+ document.querySelectorAll('aside a').forEach(a=>{if(a.dataset.key===key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ el('crumb').innerHTML='RangePair / '+group;el('title').textContent=name;body.dataset.page=key;document.title=name+' · RangePair';
  menu(false);window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',show);show();

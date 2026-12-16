@@ -12,6 +12,15 @@ button,select,input{min-width:0;color:inherit;background:#22252a;border:1px soli
 nav{display:flex;gap:6px;border-bottom:1px solid #292a30;margin:22px 0;padding:0 0 12px}nav a{padding:10px 17px;text-decoration:none;color:#b1b9c7;border-radius:10px;font-weight:650}nav a[aria-current]{background:#edf1f5;color:#121216}header a{text-decoration:none;font-size:14px}header b{display:flex;align-items:center;gap:10px}header svg{width:28px;stroke:#37d5fb;fill:none;stroke-width:2}
 [hidden]{display:none!important}h3{margin:0;font-size:17px}article label{display:grid;gap:7px;margin:10px 0 16px;font-size:14px}#status{position:static;white-space:normal;color:#53e3ab;background:#111c1a;border-color:#22493b;font:500 14px/1.5 system-ui}#status.error{color:#ffaba7;background:#221616;border-color:#542726}#update .row{justify-content:start}#openRover{flex:1}#update input{width:100%}article details{padding:12px 0}#update h2{margin-top:6px}#update p{margin:8px 0 16px}summary{color:#37d5fb}#revision{color:#53e3ab}article{background:linear-gradient(145deg,#1a1a1e,#111114);border-color:#2c2e34}
 @media(max-width:550px){main{padding:16px 14px}article{padding:15px}#update button{width:100%;flex:auto}nav a{font-size:14px;padding:10px 12px}#refresh{font-size:13px;padding:9px}#revision{font-size:11px;letter-spacing:0}header b{font-size:18px}}
+body{background:radial-gradient(ellipse at 18% 8%,#202134,transparent 55%),radial-gradient(ellipse at 85% 78%,#221820,transparent 50%),#09090b fixed;background-attachment:fixed;min-height:100vh;color:#f3f3f5}
+article{background:#18181ce6;border:1px solid #ffffff1f;border-radius:20px;box-shadow:0 8px 30px #0002}
+button,select,input{border-color:#ffffff20;background:#242429}button:hover,select:hover{border-color:#72b3ff}
+header svg{stroke:currentColor}a,small,summary,output{color:#8fc2ff}
+#revision,#credentials{color:#3ddc91}#status{background:#3ddc9111;color:#73ecaf;border-color:#3ddc9121}
+#steps{display:flex;list-style:none;gap:8px;padding:0;margin:22px 0}
+#steps li{flex:1;color:#adadb9;font-size:14px;font-weight:600;border-top:3px solid #ffffff22;padding-top:8px}
+#steps [aria-current]{color:white;border-color:white}#steps li.done{border-color:#3ddc91}
+#stepControls{margin:18px 0}#advance{margin-left:auto}#target{width:100%}#finish{display:inline-block;margin:12px 0}
 </style></head><body><main>
 <header><b><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M0 14h7l4-10 6 20 4-10h7"/></svg>RangePair</b><a href="https://github.com/wjcloudy/espnow-rtk-link" rel="noreferrer">Setup guide ↗</a></header>
 <nav><a id="newTab" href="#setup">New pair</a><a id="updateTab" href="#update">Update a pair</a></nav>
@@ -26,18 +35,21 @@ nav{display:flex;gap:6px;border-bottom:1px solid #292a30;margin:22px 0;padding:0
 <p>Automatic handoff requires rover v6.9 or later. For v6.8 or a blocked pop-up, download the .rpu file and select it in Firmware. Keep this file private.</p>
 <details><summary>Reinstall using USB</summary><p>Load the backup above, then open <a href="#setup">USB setup</a>. Reinstallation erases the settings and walks on the selected board.</p></details></article></section>
 <section id="setup">
+<ol id="steps" aria-label="USB installation steps"><li>Board</li><li>Identify</li><li>Backup</li><li>Install</li></ol>
 <article><small>01 / Hardware</small><h2>Select a matching pair</h2>
 <select id="target" aria-label="Hardware profile"><option value="range">ESP32 WROOM · 4 MB · Wi-Fi</option><option value="s3-n16r8">ESP32-S3 N16R8 · 16 MB + 8 MB PSRAM</option><option value="s3">ESP32-S3 · 8 MB · standard</option><option value="c3">ESP32-C3 · Wi-Fi</option></select>
-<p>Check the module label. The installer verifies chip type and flash capacity. It cannot identify every board layout or PSRAM variant. Both S3 profiles include USB serial. Enable USB Ethernet under RTK link → Pins on each S3. Use the UART connector to flash, or hold BOOT and tap RESET to enter download mode through the native port.</p></article>
+<p>Choose the board printed on both modules. Check the flash and PSRAM sizes before continuing.</p><details><summary>Which USB connector should I use?</summary><p> The installer verifies chip type and flash capacity. It cannot identify every board layout or PSRAM variant. Both S3 profiles include USB serial. Enable USB Ethernet under RTK link → Pins on each S3. Use the UART connector to flash, or hold BOOT and tap RESET to enter download mode through the native port.</p></details></article>
 <div class="cols"><article><small>02 / Base</small><h2>Stationary board</h2><button id="read0">Identify base</button><output id="id0">Waiting for USB</output></article>
-<article><small>03 / Rover</small><h2>Mobile board</h2><button id="read1">Identify rover</button><output id="id1">Waiting for USB</output></article></div>
-<article><small>04 / Private identity</small><h2>Save your pair backup</h2>
+<article><small>02 / Rover</small><h2>Mobile board</h2><button id="read1">Identify rover</button><output id="id1">Waiting for USB</output></article></div>
+<article><small>03 / Private identity</small><h2>Save your pair backup</h2>
 <p>Keep the JSON file private. It includes the hotspot password, radio keys and dashboard login for both boards. Losing it means provisioning both boards again for future updates.</p>
 <div class="row"><button id="create" class="primary" disabled>Create pair and download backup</button><button disabled id="backup">Download again</button></div>
 <details><summary>Show private login and certificate fingerprint</summary><pre id="credentials"></pre></details></article>
-<article><small>05 / USB installation</small><h2>Install on each board</h2>
+<article><small>04 / USB installation</small><h2>Install on each board</h2>
 <p>Each USB installation erases that board’s flash, including saved settings and walks. For an existing installation, use the update option above instead.</p>
 <label><input type="checkbox" id="saved"> I have stored the backup safely.</label><p></p>
 <div class="row"><button id="flash0" disabled>Install on base</button><button id="flash1" disabled>Install on rover</button></div>
-<p>Once both have restarted, join the rover hotspot and open <b>https://192.168.4.1/</b>. Compare the certificate fingerprint before signing in.</p></article>
+<p>Once both have restarted, join the rover hotspot. Compare the certificate fingerprint with your backup before signing in.</p>
+<a id="finish" hidden href="https://192.168.4.1/#setup" rel="noreferrer" target="_blank">Open rover setup wizard ↗</a></article>
+<div class="row" id="stepControls"><button id="goBack">Back</button><button class="primary" id="advance">Continue</button></div>
 </section><output id="status" role="status">Ready</output></main><script src="app.js"></script></body></html>

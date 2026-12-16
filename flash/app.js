@@ -16,7 +16,34 @@ function tab(){
 window.addEventListener('hashchange',tab);tab();
 let pair=null,boards=['',''],busy=false,meta;
 const role=i=>i?'rover':'base';
+let step=0;
+const panels=[...document.querySelectorAll('#setup>article,#setup>.cols')];
+const installed=[false,false];
+function showStep(n){
+ step=n;
+ panels.forEach((panel,i)=>panel.hidden=i!==step);
+ [...$('steps').children].forEach((label,i)=>{
+  label.classList.toggle('done',i<step);
+  if(i===step)label.setAttribute('aria-current','step');else label.removeAttribute('aria-current');
+ });
+ $('goBack').hidden=step===0;
+ $('advance').hidden=step===3;
+ $('goBack').disabled=busy;
+ $('advance').disabled=busy||meta?.target!==$('target').value||
+    (step===1&&(!boards.every(Boolean)||boards[0]===boards[1]))||(step===2&&!pair);
+ $('advance').textContent=['Identify boards','Review backup','Continue to installation',''][step];
+ $('finish').hidden=!installed.every(Boolean);
+}
+function move(n){
+ showStep(n);
+ $('steps').scrollIntoView({block:'nearest'});
+ const heading=panels[n].querySelector('h2');
+ heading.tabIndex=-1;heading.focus({preventScroll:true});
+}
+$('goBack').onclick=()=>{if(!busy&&step>0)move(step-1)};
+$('advance').onclick=()=>{if(!$('advance').disabled&&step<3)move(step+1)};
 function draw(){
+ showStep(step);
  const target=$('target').value;
  $('target').disabled=busy||!!pair;
  $('compat').hidden=!pair?.signing;$('legacy').disabled=busy;
@@ -81,6 +108,8 @@ $('legacy').onchange=()=>run(refresh);
 $('refresh').onclick=()=>run(refresh);
 $('target').onchange=()=>run(async()=>{boards=['',''];await refresh()});
 $('restore').onchange=()=>run(async()=>{
+ step=0;installed.fill(false);
+ for(const i of [0,1])$('flash'+i).textContent='Install on '+role(i);
  pair=prepared=envelope=rover=null;boards=['',''];clearTimeout(timeout);
  $('transferHint').textContent='Select a valid pair backup first.';
  const file=$('restore').files[0];if(!file||file.size>30000)throw Error('Select a pair backup JSON.');
@@ -94,7 +123,7 @@ $('restore').onchange=()=>run(async()=>{
   }
   checkPair(p);
  }catch{throw Error('Invalid backup. Choose the original pair JSON.')}
- pair=p;boards=[p.MASTER,p.ROVER];$('target').value=p.target;$('saved').checked=false;
+ step=2;pair=p;boards=[p.MASTER,p.ROVER];$('target').value=p.target;$('saved').checked=false;
  await refresh();
 });
 $('create').onclick=()=>run(async()=>{
@@ -140,11 +169,11 @@ async function usb(i,install){
   if(!pair||boards[i]!==mac||pair.target!==target)throw Error('Wrong board for this role. Nothing written.');
   const {factory}=await build();
   if(!confirm('Erase all flash on the '+role(i)+' ('+mac+') and install RangePair '+meta.version+'? All previous firmware, settings and logs on this board will be lost.')){tell('Cancelled. Nothing written.');return}
-  reset=false;tell('Erasing '+role(i)+'…');
+  installed[i]=false;showStep(step);reset=false;tell('Erasing '+role(i)+'…');
   await loader.writeFlash({fileArray:[{address:0,data:factory}],flashSize:'keep',flashMode:'keep',flashFreq:'keep',eraseAll:true,compress:true,
    calculateMD5Hash:a=>SparkMD5.ArrayBuffer.hash(a.slice().buffer),
    reportProgress:(_,n,total)=>tell('Writing '+role(i)+' · '+Math.floor(100*n/total)+'%')});
-  reset=true;$('flash'+i).textContent='Reinstall on '+role(i);
+  installed[i]=true;reset=true;$('flash'+i).textContent='Reinstall on '+role(i);
   tell('Verified '+role(i)+' firmware. Press EN if it does not restart.');
  }finally{
   if(reset)try{await loader.after('hard_reset')}catch{}

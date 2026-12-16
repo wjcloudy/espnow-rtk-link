@@ -9,7 +9,7 @@ def web(file):
 
 def pack(page, name):
     page = page.replace("</head>", "<style>"+web("layout.css")+"</style></head>")
-    page = page.replace("</body>", "<script>"+web("shell.js")+"</script></body>")
+    page = page.replace("</body>", "<script>"+(web("setup.js") if name=="homePage" else "")+"\n"+web("shell.js")+"</script></body>")
     data = gzip.compress(page.encode(), mtime=0)
     return "static const uint8_t "+name+"[] PROGMEM={" + ",".join(map(str, data)) + "};\n"
 

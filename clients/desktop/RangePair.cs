@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.10.0.0")]
-[assembly: AssemblyFileVersion("6.10.0.0")]
+[assembly: AssemblyVersion("6.11.0.0")]
+[assembly: AssemblyFileVersion("6.11.0.0")]
 sealed class ConsoleButton:Button {
     protected override void OnPaint(PaintEventArgs e){
         if(Enabled){base.OnPaint(e);return;}
@@ -22,10 +22,10 @@ sealed class ConsoleButton:Button {
     }
 }
 static class Style {
-    public static Color bg=Color.FromArgb(8,8,10), panel=Color.FromArgb(21,21,25),
-        field=Color.FromArgb(39,40,47), ink=Color.FromArgb(234,242,250),
-        dim=Color.FromArgb(172,179,192), mint=Color.FromArgb(83,227,171),
-        blue=Color.FromArgb(55,213,251), amber=Color.FromArgb(255,191,101),
+    public static Color bg=Color.FromArgb(7,7,8), panel=Color.FromArgb(22,22,24),
+        field=Color.FromArgb(34,34,38), ink=Color.FromArgb(243,243,245),
+        dim=Color.FromArgb(173,173,185), mint=Color.FromArgb(61,220,145),
+        blue=Color.FromArgb(114,179,255), amber=Color.FromArgb(255,191,101),
         red=Color.FromArgb(255,125,120);
     public static Font Font(int size,bool bold=false) {
         return new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
@@ -112,10 +112,10 @@ partial class Dashboard:Form {
         l.SetBounds(x,y,w,h);p.Controls.Add(l);return l;
     }
     Button B(Control p,string s,int x,int y,int w,Action a,bool hot=false) {
-        var b=new ConsoleButton{Text=s,BackColor=hot?Style.mint:Style.field,ForeColor=hot?Style.bg:Style.ink,
+        var b=new ConsoleButton{Text=s,BackColor=hot?Style.ink:Style.field,ForeColor=hot?Style.bg:Style.ink,
             FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,Font=Style.Font(13,true),UseVisualStyleBackColor=false};
         b.FlatAppearance.BorderSize=0;
-        b.FlatAppearance.MouseOverBackColor=hot?Color.FromArgb(138,240,205):Color.FromArgb(57,59,67);
+        b.FlatAppearance.MouseOverBackColor=hot?Color.FromArgb(215,215,221):Color.FromArgb(57,59,67);
         b.FlatAppearance.MouseDownBackColor=hot?Style.mint:Color.FromArgb(70,73,84);
         b.SetBounds(x,y,w,32);b.Click+=(o,e)=>a();p.Controls.Add(b);return b;
     }
@@ -138,7 +138,7 @@ partial class Dashboard:Form {
         return number;
     }
     public Dashboard() {
-        Text="RangePair 6.10  /  ESP-NOW field console";
+        Text="RangePair 6.11  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -146,8 +146,9 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.10",135,17,38,24,12,Style.dim,true);
-        usbState=L(this,"Disconnected",436,13,240,34,14,Style.dim,true);
+        L(this,"v6.11",135,17,38,24,12,Style.dim,true);
+        B(this,"Setup wizard",433,14,110,SetupWizard);
+        usbState=L(this,"Disconnected",550,13,134,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
         scan=B(this,"Refresh",805,14,92,RefreshPorts);
         connect=B(this,"Connect",907,14,175,Toggle,true);
@@ -335,7 +336,7 @@ partial class Dashboard:Form {
             encryptionButton.Text="Encryption"+(Field(s,"enc")==""?"":"   "+Field(s,"enc").ToUpperInvariant());
             encryptionButton.ForeColor=Field(s,"enc")=="off"?Style.amber:Style.ink;
             channelButton.Text="CH "+Field(s,"ch")+"   /   Change";lastStatus=s;lastStatusTime=DateTime.Now;
-            ready=true;usbState.Text=usb.PortName+"   /   Master connected";usbState.ForeColor=Style.mint;
+            ready=true;usbState.Text=usb.PortName+" · Master";usbState.ForeColor=Style.mint;
 
             string newMode=Field(s,"mode"),newPower=Field(s,"power");
             if(!recording && (mode!=newMode||power!=newPower))ResetStats();
@@ -426,6 +427,65 @@ partial class Dashboard:Form {
             "Check transmit power",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return false;
         Send("mode "+modes[rate.SelectedIndex]);Send("power "+powers[pwr.SelectedIndex]);Send("interval "+delay.Value);
         return ready;
+    }
+    void SetupWizard(){
+        using(var dialog=new Form{Text="RangePair setup",ClientSize=new Size(510,328),
+            BackColor=Style.bg,StartPosition=FormStartPosition.CenterParent,
+            FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false})
+        using(var refresh=new System.Windows.Forms.Timer{Interval=400}){
+            int step=0;
+            var count=L(dialog,"",24,16,450,24,13,Style.dim,true);
+            var title=L(dialog,"",24,46,460,40,22,Style.ink,true);
+            var task=C(dialog,new[]{"Range walk","Speed test","RTK corrections","IP tunnel"},24,104,460);
+            task.SelectedIndex=0;
+            var serial=C(dialog,new string[0],24,173,169);
+            Action scanPorts=()=>{
+                if(!usb.IsOpen)RefreshPorts();
+                serial.Items.Clear();
+                foreach(object port in ports.Items)serial.Items.Add(port);
+                serial.SelectedIndex=ports.SelectedIndex;
+            };
+            scanPorts();
+            var rescan=B(dialog,"Refresh",203,171,112,scanPorts);
+            var attach=B(dialog,"Connect master",325,171,159,()=>{
+                if(usb.IsOpen||serial.SelectedIndex<0)return;
+                ports.SelectedItem=serial.SelectedItem;
+                Toggle();
+            });
+            var info=L(dialog,"",24,140,460,74,15,Style.dim);
+            var state=L(dialog,"",24,211,460,38,14,Style.mint,true);
+            var next=B(dialog,"Continue",300,268,184,delegate {},true);
+            var back=B(dialog,"Exit",24,268,104,delegate {});
+            Action draw=()=>{
+                bool live=ready && (DateTime.Now-lastPing).TotalSeconds<5 && link.ForeColor==Style.mint && ap!="";
+                bool allowed=live&&!testing&&!probing&&!installing&&!recording&&(!routing||task.SelectedIndex==3);
+                count.Text="SETUP    /    "+(step+1)+" of 3";
+                title.Text=step==0?"Choose a task":step==1?"Check the radio link":task.Text;
+                task.Visible=step==0;
+                serial.Visible=rescan.Visible=attach.Visible=step==1&&!usb.IsOpen;
+                attach.Enabled=serial.SelectedIndex>=0;
+                info.Top=step==0?140:94;
+                info.Text=step==0?"Use the master USB port for Windows control. Power both boards with antennas attached.":
+                    step==1?"Check that the rover replies to the master. Finish active tests and recordings before continuing.":
+                    new[]{"For distance, try Long range 250 kbps. Set the rate under Radio settings, then start a range log.",
+                    "Select the packet size and duration under Data rate. Compare rates with a sweep.",
+                    "Check the receiver pins and baud rates at each end before enabling corrections.",
+                    "Enable encryption on the pair. Start the tunnel and check both endpoints."}[task.SelectedIndex];
+                state.Text=!ready?(usb.IsOpen?"Waiting for the master on "+usb.PortName:"Choose the master USB port in the link check."):!live?"Waiting for a confirmed rover ping…":
+                    !allowed?"Finish the active operation or stop the tunnel first.":"Rover confirmed    /    "+mode.ToUpperInvariant()+"    /    "+lat.Text;
+                state.ForeColor=allowed?Style.mint:Style.amber;
+                next.Enabled=step==0||allowed;
+                next.Text=step<2?"Continue":new[]{"Open monitor","Open data rate","Open RTK settings","Open tunnel"}[task.SelectedIndex];
+                back.Text=step==0?"Exit":"Back";
+            };
+            int open=-1;
+            back.Click+=(o,e)=>{if(step==0)dialog.Close();else {step--;draw();}};
+            next.Click+=(o,e)=>{draw();if(!next.Enabled)return;if(step<2){step++;draw();}else{open=task.SelectedIndex;dialog.Close();}};
+            refresh.Tick+=(o,e)=>draw();draw();refresh.Start();dialog.ShowDialog(this);refresh.Stop();
+            if(open<0)return;
+            SelectPage(open>=2);
+            if(open==2)Corrections();else if(open==0)walk.Focus();else if(open==1)seconds.Focus();
+        }
     }
     void ApplyRadio(){ApplySettings();}
     void Test(bool sweep) {

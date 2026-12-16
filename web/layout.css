@@ -1,6 +1,8 @@
 /* RangePair field console */
-:root{color-scheme:dark;--bg:#08080a;--card:#131316;--line:#292a30;--edge:#2c2e34;--text:#ebedf1;--text2:#acb3c0;--dim:#a2acba;--mint:#53e3ab;--sky:#37d5fb;--signal:#45e6ab;--amber:#ffbc61;--surface3:#222329;--accent:#26d7ff;--mono:ui-monospace,Consolas,monospace}
-:root.light{color-scheme:light;--bg:#f2f4f7;--card:#fff;--line:#d6dce4;--edge:#ccd4df;--text:#15202e;--text2:#475467;--dim:#536175;--mint:#08784e;--sky:#006c88;--surface3:#e7edf4;--accent:#08789c;--amber:#925900}
+/* Soft backdrop and neutral controls shared with the offline Android dashboard. */
+:root{--bg:#070708;--card:#161618;--surface3:#242429;--line:#ffffff1e;--edge:#ffffff25;--text:#f3f3f5;--text2:#b2b2bd;--dim:#adadb9;--mint:#3ddc91;--sky:#72b3ff;--amber:#ffb020;--signal:#3ddc91;--accent:#4a9eff;--danger:#ff8f93;--vio:#bdabff;--wash:#16161c;--glass:#111113d9;--pane:#18181cd9;--shadow:0 8px 30px #0002}
+:root.light{--bg:#ececed;--card:white;--surface3:#ebebee;--line:#0000001a;--edge:#0002;--text:#16161a;--text2:#50505b;--dim:#5c5c66;--sky:#1a64c2;--amber:#915200;--mint:#0b7a48;--vio:#6a4bd1;--wash:white;--glass:#ffffffda;--pane:#ffffffeb;--shadow:0 6px 20px #10102808}
+:root{color-scheme:dark;--mono:ui-monospace,Consolas,monospace}:root.light{color-scheme:light}
 html:has(.console),body.console{max-width:none;margin:0;height:auto;overflow:visible;display:block;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
 .console *{box-sizing:border-box;min-width:0}
 .console{padding:0 0 0 228px}
@@ -124,3 +126,84 @@ html:has(.console),body.console{max-width:none;margin:0;height:auto;overflow:vis
 .console.recovery{padding:0}
 .console.recovery :is(aside,#menuButton){display:none}
 .console.recovery #rtkPanel{max-width:780px}
+
+body:is(.console,.app68){min-height:100vh;background:radial-gradient(ellipse at 20% 12%,#788cff19,transparent 53%),radial-gradient(ellipse at 85% 70%,#ff96be12,transparent 50%),radial-gradient(ellipse at 15% 0,var(--wash),var(--bg) 90%) fixed;background-attachment:fixed;font-family:"Inter Tight","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+html:has(.app68){background:var(--bg)}
+.console aside,.console .topline,.app68>header,.app68>nav,.app68 .pageTitle{background:var(--glass);backdrop-filter:blur(26px) saturate(1.25)}
+.console .brand{line-height:1.2;height:74px}
+.console .brand small{display:block;margin-top:3px;font:550 11px var(--mono);letter-spacing:0}
+.console .brand svg,.app68 header strong svg{color:var(--text);stroke:currentColor;border:1px solid var(--line);background:linear-gradient(var(--surface3),transparent);border-radius:11px;padding:6px;width:36px;height:36px}
+.console aside a{font-weight:550;min-height:40px;padding:9px 13px}
+.console aside a[aria-current],.app68 nav button[aria-current=page]{color:var(--bg);background:var(--text);box-shadow:0 4px 18px #8882}
+.console aside .eyebrow{font-size:10px;margin-top:17px}
+.console .topline{min-height:74px}
+.console :is(.kicker,.eyebrow),.app68 .group h3{font:600 10.5px var(--mono);letter-spacing:1.1px;text-transform:uppercase}
+.console .topline h1{margin-top:5px}
+.console .topline #link{border-radius:30px;padding:6px 11px;background:color-mix(in srgb,currentColor 10%,transparent)}
+.console :is(#rtkPanel,main) article,.console .hero .metric,.app68 .screen article,.app68 #live .hero .metric,.app68 :is(.group>div,.quickLinks){border:1px solid var(--line);border-radius:20px;background:linear-gradient(#ffffff05,transparent),var(--pane);box-shadow:inset 0 1px 0 #ffffff06,var(--shadow)}
+.console .hero b,.app68 #live .metric b{font-family:inherit;letter-spacing:-1.2px;font-weight:650}
+.console .metric small,.app68 .metric small{font:550 13px system-ui;letter-spacing:0;text-transform:none}
+.console #settings,.app68 #settings{font:550 13px/1.5 system-ui;color:var(--dim)}
+.console .hero .metric:nth-child(3) b,.app68 #rtt{color:var(--vio)}
+.console #plot{height:clamp(155px,28vh,300px)}
+.console .launch,.app68 .quickLinks{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+.console main .launch a,.app68 .quickLinks button.item{display:flex;align-items:center;gap:10px;text-decoration:none;border-radius:14px;padding:14px 16px;font:600 14px system-ui;background:var(--pane);color:var(--text);border:1px solid var(--line)}
+.console main .launch a:hover,.app68 .quickLinks button.item:hover{background:var(--surface3)}
+.console .launch svg,.app68 .quickLinks svg{color:var(--dim)}
+.console .launch a:first-child svg,.app68 .quickLinks button:first-child svg{color:var(--vio)}
+.app68 .quickLinks{background:none;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:15px;box-shadow:none;border:none}
+.app68 .quickLinks button.item{padding:10px;font-size:13px;gap:7px}
+.app68 .quickLinks :is(small,svg:last-child){display:none}
+.app68 .item svg{color:var(--dim)}
+.app68 .item span{flex:1}
+.app68 .pageTitle{background:none;backdrop-filter:none}
+.app68 .item small,.app68 .item svg:last-child{color:var(--dim)}
+.console main #setupPanel{grid-column:1/-1;width:100%;max-width:760px;justify-self:center}
+:is(.console,.app68) .guide{padding:clamp(16px,3vw,32px)}
+.guide ol{list-style:none;display:flex;gap:8px;padding:0;margin:0 0 26px}
+.guide li{flex:1;padding-top:9px;border-top:3px solid var(--line);font-size:13px;font-weight:600;color:var(--dim)}
+.guide li.done{border-color:var(--mint)}
+.guide li[aria-current]{color:var(--text);border-color:currentColor}
+.guide .goals{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+:is(.app68,.console) .guide .goals button[value]{display:block;width:100%;padding:16px;text-align:left;min-height:88px;border-radius:14px;background:var(--card)}
+:is(.app68,.console) .guide .goals button[aria-pressed=true]{background:color-mix(in srgb,var(--sky) 9%,var(--card));border-color:var(--sky)}
+.guide h2:focus{outline:none}
+.guide small{display:block;color:var(--dim);margin-top:6px;font-size:13px;font-weight:450}
+.guide b{font-size:16px}
+.guide dl{display:grid;grid-template-columns:1fr auto;gap:12px;margin:18px 0}
+.guide dt{color:var(--dim)}
+.guide dd{margin:0;font-weight:600;text-align:right}
+.guide .guideFoot{display:flex;justify-content:space-between;gap:10px;padding-top:18px;margin-top:20px;border-top:1px solid var(--line)}
+.guide button{width:auto}
+.guide label{display:block;margin-top:14px}
+.guide label.saveRate{display:flex;align-items:center;gap:10px;color:var(--text)}
+.guide .saveRate input#keepRate{min-height:20px;height:20px;width:20px;margin:0;accent-color:var(--sky)}
+.guide :is(#testLight,#extraTask,#secureLink){margin:10px 0}
+.guide #blocker{color:var(--amber)}
+.guide #rateNote{color:var(--mint)}
+:is(.app68,.console) #rtkPanel .gpTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:800px}
+#rtkPanel.wifiOnly:not(.setup) :is(#rDiagram,#rSummary,#rManage,.rcols,#rOffline){display:none}
+#rtkPanel.wifiOnly #rNormal{max-width:780px}
+#rtkPanel #rWifiBox h2{margin-top:16px}
+.console #rtkPanel :is(.board,.rnums .metric){border-radius:14px}
+.console[data-page=light] main,.console[data-page=diagnose] main,.console[data-page=tunnel] main,.console[data-page=walk] main,.console[data-page=speed] main{grid-template-columns:1fr;max-width:880px}
+@media(max-width:840px){.console .topline{min-height:62px}.console .launch{grid-template-columns:1fr 1fr;gap:8px}.console main .launch a{padding:12px;font-size:13px}.console.open aside{background:var(--card)}}
+@media(max-width:600px){:is(.app68,.console) #rtkPanel .gpTabs{grid-template-columns:1fr 1fr}.guide .goals{grid-template-columns:1fr;gap:8px}:is(.app68,.console) .guide .goals button[value]{min-height:60px;padding:11px 14px}.guide small{margin-top:3px}.guide ol{margin-bottom:18px}.app68 .guide .guideFoot button{width:auto}.app68 .guide .guideFoot{margin-top:15px}.app68 header strong svg{width:28px;height:28px;padding:4px}}
+@media(max-width:365px){.app68 .quickLinks svg,.console .launch svg{display:none}.console main .launch a{justify-content:center}.app68 .quickLinks button.item{text-align:center}.guide li{font-size:12px}}
+
+#rtkPanel.wifiOnly .rnums{display:none}
+:is(.console,.app68) #rtkPanel .rnums .metric{padding:12px 14px;border:1px solid var(--line);background:var(--card)}
+.console #rtkPanel .metric-value{margin-top:5px;font:650 23px system-ui;letter-spacing:-.7px}
+.console #rtkPanel .metric-label{letter-spacing:.5px}
+.console #rtkPanel .gpTabs button,.app68 #rtkPanel .gpTabs button{min-height:44px}
+.console .hero .metric:first-child{background:var(--pane);border:1px solid var(--line)}
+.console main #live .launch a{background:var(--pane);color:var(--text)}
+.console main #live .launch a:hover{background:var(--surface3)}
+.console aside a[aria-current]{background:var(--text);color:var(--bg)}
+@media(min-width:841px) and (max-height:850px){.console aside a{min-height:34px;padding:6px 12px}.console aside .eyebrow{margin:11px 13px 4px}}
+
+:is(.console,.app68) .guide .goals button[value][aria-pressed=true]{border-color:var(--sky);background:color-mix(in srgb,var(--sky) 10%,var(--card))}
+.guide .goals button[aria-pressed=true] b:after{content:' ✓';color:var(--sky)}
+.app68 .screen[data-page=setup] .guide h2{margin-bottom:14px}
+.app68 .screen[data-page=setup] .guide label{font-size:14px}
+@media(min-width:750px){.app68 main{display:block}}

@@ -90,7 +90,7 @@ h1{font-size:26px;margin:24px 0 15px}
 
 #rtkPanel .rcols{display:grid;gap:0 15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 </style>
-<div class="gpTabs" id="rTabs"><button data-view="rtk">RTK link</button><button data-view="receiver">GPS receiver</button><button data-view="pins">Pins</button></div>
+<div class="gpTabs" id="rTabs"><button data-view="rtk">RTK link</button><button data-view="receiver">GPS receiver</button><button data-view="pins">Pins &amp; USB</button><button data-view="wifi">Base Wi-Fi</button></div>
 <article class="dash-box compact" id="rGps" hidden>
 <label>Connected to<select id="rSide"><option value="0">Base board</option><option value="1">Rover board</option></select></label>
 <p id="rConnection"></p>
@@ -150,7 +150,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <div id="rRecovery" hidden><p>Base recovery · RangePair-Base</p><p>The base was reset. Configure Wi-Fi here or finish with no uplink. If the rover uses a different channel, restore both boards to the same channel before starting a tunnel.</p>
 <button id="rFinish">Finish setup and restart</button></div>
 <div id="rWifiBox" hidden>
-<h2 style="margin-top:20px">Base Wi-Fi connection</h2>
+<h2>Base Wi-Fi connection</h2>
 <p id="rWanInfo"></p>
 <button id="rScan" disabled>Scan at the base</button>
 <p>Scanning briefly pauses radio traffic and corrections. Select a scan result to move both radios when joining. A saved network follows channel changes automatically. Moving briefly interrupts corrections, the hotspot and the tunnel.</p>
@@ -162,8 +162,8 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="wActions"><button id="rResume" disabled>Reconnect</button><button id="rPause" disabled>Pause</button><button id="rForget" disabled>Forget</button></div>
 <output id="rWanNote" aria-live="polite"></output>
 <p>Join saves one WPA personal network on the base after a successful connection. It retries automatically after a restart or signal loss. Pause keeps the saved network. Forget removes it.</p>
-<p>Use a trusted connection. The browser sends settings over local HTTP. Start the IP tunnel separately to share access with the rover.</p>
-<p>To reset one board, hold BOOT for 10 seconds while it is running, then release. Its saved settings and Wi-Fi profile are cleared. The base opens RangePair-Base at 192.168.5.1. The rover opens its normal hotspot at 192.168.4.1.</p>
+<p>Use a trusted connection. Browser settings travel over local HTTPS. Start the IP tunnel separately to share access with the rover.</p>
+<details><summary>Reset a board</summary><p>To reset one board, hold BOOT for 10 seconds while it is running, then release. Its saved settings and Wi-Fi profile are cleared. The base opens RangePair-Base at 192.168.5.1. The rover opens its normal hotspot at 192.168.4.1.</p></details>
 </div>
 </article>
 <div class="rcols">
@@ -472,10 +472,13 @@ get('Model').onchange=buildChoices;
 for(const k of ['PinRx','PinTx','PinLed','Recipe'])get(k).onchange=updateGps;
 get('Send').onclick=()=>submitGps(false);get('SavePins').onclick=()=>submitGps(true);
 window.openReceiver=key=>{
+ panel.classList.toggle('wifiOnly',key==='wifi');if(tab==='wifi'&&key!=='wifi'&&!panel.classList.contains('setup')){
+  get('WifiBox').hidden=true;get('Key').value='';set('Manage','Configure base Wi-Fi');get('Manage').setAttribute('aria-expanded','false')
+ }
  tab=key;const normal=key==='rtk'||key==='wifi';
  get('Normal').hidden=!normal;get('Gps').hidden=normal;get('Config').hidden=key==='pins';get('Pins').hidden=key!=='pins';
- for(const b of get('Tabs').children)b.setAttribute('aria-pressed',String(b.dataset.view===(normal?'rtk':key)));
- if(key==='wifi'&&get('WifiBox').hidden){get('WifiBox').hidden=false;get('Manage').setAttribute('aria-expanded','true');setTimeout(()=>get('WifiBox').scrollIntoView({block:'start'}),100)}
+ for(const b of get('Tabs').children)b.setAttribute('aria-pressed',String(b.dataset.view===key));
+ if(key==='wifi'&&get('WifiBox').hidden){get('WifiBox').hidden=false;get('Manage').setAttribute('aria-expanded','true')}
  updateGps();
 };
 for(const b of get('Tabs').children)b.onclick=()=>{if(app)window.openReceiver(b.dataset.view);else location.hash=b.dataset.view};

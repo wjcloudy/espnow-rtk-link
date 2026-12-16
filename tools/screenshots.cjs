@@ -15,7 +15,7 @@ const pages={'/':read('src/dashboard.h').split('R"RP(')[1].split(')RP";')[0],'/r
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>{
    const path=new URL(route.request().url()).pathname;
-   if(pages[path])return route.fulfill({contentType:'text/html',body:pages[path].replace('</head>','<style>'+read('web/layout.css')+'</style></head>').replace('</body>','<script>'+read('web/shell.js')+'</script></body>')});
+   if(pages[path])return route.fulfill({contentType:'text/html',body:pages[path].replace('</head>','<style>'+read('web/layout.css')+'</style></head>').replace('</body>','<script>'+read('web/setup.js')+'\n'+read('web/shell.js')+'</script></body>')});
    if(path==='/state'||path==='/rtk/state')return route.fulfill({json:path==='/state'?state:rtk});
    return route.fulfill({status:404});
   });

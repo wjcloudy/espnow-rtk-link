@@ -29,6 +29,10 @@ jobs:
           done
       - name: Check dashboard and Android scripts
         run: node tests/dashboard.cjs
+      - name: Exercise setup and responsive navigation with simulated boards
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --no-save --ignore-scripts playwright@1.56.1
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_PATH="$(command -v google-chrome)" node tests/setup.cjs
 
   firmware:
     runs-on: ubuntu-latest

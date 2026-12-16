@@ -24,7 +24,10 @@ window.Pages=(()=>{
  const icon=id=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[id]+'"/></svg>';
  const make=(tag,cls,html='')=>{const n=document.createElement(tag);n.className=cls;n.innerHTML=html;return n};
  paths.rtk=paths.radio;
- const labels={rtk:'RTK link & GPS',live:'Live signal',gps:'Signal map',tunnel:'IP tunnel',radio:'Radio',menu:'Menu',speed:'Radio speed test',walk:'Rover walk',connect:'USB & hotspot',light:'LED brightness',security:'Encryption',channel:'Wi-Fi channel',firmware:'Firmware',diagnose:'Diagnostics',layers:'Map layers',tracks:'Saved GPS walks'};
+ paths.setup='M4 12l5 5L20 6 M21 12a9 9 0 1 1-7-9';
+ paths.wifi='M2 8q10-10 20 0 M5 12q7-7 14 0 M8 16q4-4 8 0 M12 20h.1';
+ paths.pins=paths.connect;paths.receiver=paths.gps;
+ const labels={setup:'Setup wizard',wifi:'Base Wi-Fi',pins:'Pins & USB',receiver:'GPS receiver',rtk:'RTK link & GPS',live:'Live signal',gps:'Signal map',tunnel:'IP tunnel',radio:'Radio',menu:'Menu',speed:'Radio speed test',walk:'Rover walk',connect:'USB & hotspot',light:'LED brightness',security:'Encryption',channel:'Wi-Fi channel',firmware:'Firmware',diagnose:'Diagnostics',layers:'Map layers',tracks:'Saved GPS walks'};
  const tabs={live:'Live',gps:'Map',tunnel:'Tunnel',radio:'Radio',menu:'Menu'};
  const main=qs('main'),bar=qs('nav'),header=qs('header'),gps=el('gps');
  const screens={},stack=[];
@@ -50,8 +53,10 @@ window.Pages=(()=>{
  header.insertBefore(status,el('link'));
  bar.setAttribute('aria-label','Main pages');
  bar.innerHTML=Object.keys(tabs).map(id=>'<button data-go="'+id+'">'+icon(id)+tabs[id]+'</button>').join('');
- const lobby=make('div','quickLinks',row('speed')+row('walk')+row('rtk'));
+ const lobby=make('div','quickLinks',row('setup')+row('speed')+row('walk')+row('rtk'));
  add('live',el('live'),lobby);
+ add('setup');
+ setupWizard(screens.setup,go,true);
  add('gps',gps);
  add('layers',box('Signal display',el('layerControls')),box('Offline background',el('sourceControls')),make('button','primary wide','Show map'),mapHelp);
  screens.layers.querySelector('button.primary.wide').dataset.go='gps';
@@ -94,7 +99,7 @@ window.Pages=(()=>{
  const showAwake=on=>{awake.setAttribute('aria-checked',String(on));awake.querySelector('small').textContent=on?'On':'Off';awake.querySelector('small').style.color=on?'var(--mint)':''};
  showAwake(!!Phone.keepScreen?.());
  awake.onclick=()=>{const enabled=awake.getAttribute('aria-checked')!=='true';Phone.setKeepScreen(enabled);showAwake(enabled)};
- add('menu',display,group('GPS & connections' ,['rtk','connect','tunnel']),group('Device',['light','diagnose','firmware']),group('Measurements',['speed','walk','layers','tracks']),group('Radio settings',['channel','security']));
+ add('menu',group('Get started',['setup','connect']),group('Field tests',['walk','speed','layers','tracks']),group('Connections',['rtk','wifi','tunnel']),group('Hardware',['radio','channel','security','receiver','pins','light']),group('System',['diagnose','firmware']),display);
  main.replaceChildren(title,...Object.values(screens),note);
  const restriction=make('button','lockHint','Tunnel active · Stop it to change these settings '+icon('next'));
  restriction.dataset.go='tunnel';restriction.hidden=true;title.after(restriction);
@@ -142,6 +147,9 @@ window.Pages=(()=>{
    if(id==='live')plot()
  }
  function go(id){
+   if(['rtk','wifi','pins','receiver'].includes(id)){
+    window.openReceiver(id);id='rtk';
+   }
    if(!screens[id])return;
    if(!el('stationPanel').hidden&&id!=='gps')Station.back();
    if(id!==current){

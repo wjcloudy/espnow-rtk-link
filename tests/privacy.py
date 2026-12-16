@@ -22,8 +22,8 @@ patterns = {
 }
 # Only reviewed, exact, synthetic UI captures may bypass the binary guard.
 screens = {
-    "docs/screens/signal.png": "85141e9a462f55e6bb7e8ff193d34aed90ed07bb0bdae001fc58ad132b3b2c2b",
-    "docs/screens/link.png": "2432b94ea2ba96dee00d20c46ac4ed9d15900893f18bae5b53ca2fb40ea1f7b9",
+    "docs/screens/signal.png": "932786db4ccc640723e948f966c60dd369a3196ec03263a99ce8b51128d31a31",
+    "docs/screens/link.png": "0e416e81ea29753be95100db1ccfd513efb8b06e7c818cc5c2341a0cb71a74ea",
 }
 errors = []
 paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
