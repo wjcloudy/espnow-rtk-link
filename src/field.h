@@ -132,7 +132,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":626,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":627,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
@@ -218,7 +218,7 @@ bool queueJob(const char* body){
 #endif
     if(updating()||(tunnelActive&&!pause&&!fieldPolicy::allowedInTunnel(j.op)))return false;
 #if RANGE_N16R8
-    if(master&&((j.op==9)||(j.op==10&&tunnelActive)||(lights::benchmarkActive&&j.op!=8)))return false;
+    if(master&&((j.op==10&&tunnelActive)||(lights::benchmarkActive&&j.op!=8)))return false;
 #endif
     return jobs&&xQueueSend(jobs,&j,0);
 }

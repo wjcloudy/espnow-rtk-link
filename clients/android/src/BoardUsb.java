@@ -17,9 +17,25 @@ final class BoardUsb implements RomFlasher.Port {
     private final UsbManager manager;
     private UsbDevice device;
     private UsbDeviceConnection connection;
-    private UsbInterface uart;
+    private UsbInterface uart,acm;
+    private int kind;
+    volatile boolean base;
+    private static final boolean S3="s3-n16r8".equals("@APP_TARGET@");
+    String portName(){return UsbSerial.name(kind);}
+    String available(){
+        if(manager==null)return "";
+        String match="";
+        try{
+            for(UsbDevice d:manager.getDeviceList().values()){
+                if(!adapter(d))continue;
+                if(!match.isEmpty())return "Multiple USB boards";
+                match=UsbSerial.name(UsbSerial.kind(d.getVendorId(),d.getProductId(),S3));
+            }
+        }catch(RuntimeException ignored){}
+        return match;
+    }
     private UsbEndpoint input,output;
-    private boolean registered,serialMode;
+    private boolean registered,serialMode,acmOpen;
     private volatile boolean stopped;
     private final byte[] incoming=new byte[2048];
     private int pos,end;
@@ -35,7 +51,7 @@ final class BoardUsb implements RomFlasher.Port {
             if(b==10)return buf.toString("US-ASCII").trim();
             if(b!=13&&buf.size()<6000)buf.write(b);
         }
-        throw new IOException("Rover timed out. Install v6 and check the data cable.");
+        throw new IOException("Serial timed out. Check the data cable and board firmware.");
     }
     String transact(String path,String body)throws IOException{
         synchronized(serialLock){
@@ -48,7 +64,7 @@ final class BoardUsb implements RomFlasher.Port {
                 StringBuilder rows=null;
                 while(true){
                     String s=line(until);
-                    if(s.equals("RP ERROR"))throw new IOException("Rover rejected request");
+                    if(s.equals("RP ERROR"))throw new IOException("Board rejected request");
                     if(csv){
                         if(s.equals("RP CSV"))rows=new StringBuilder();
                         else if(rows!=null&&s.equals("RP END"))return rows.toString();
@@ -68,15 +84,19 @@ final class BoardUsb implements RomFlasher.Port {
         synchronized(serialLock){
             if(Link.usb==this){Link.usb=null;Link.at=0;}
             if(connection!=null&&serialMode){
-                try{if(uart!=null)connection.releaseInterface(uart);}catch(Exception ignored){}
+                if(acmOpen){
+                    try{setup(0x21,0x22,0,acm.getId(),null);}catch(IOException|RuntimeException ignored){}
+                    acmOpen=false;
+                }
+                try{if(acm!=null)connection.releaseInterface(acm);if(uart!=null)connection.releaseInterface(uart);}catch(Exception ignored){}
                 connection.close();connection=null;
             }
-            serialMode=false;
+            serialMode=false;base=false;
         }
         Link.serialNote=reason;
     }
     private static boolean adapter(UsbDevice d){
-        return d!=null&&d.getVendorId()==0x10c4&&d.getProductId()==0xea60;
+        return d!=null&&UsbSerial.kind(d.getVendorId(),d.getProductId(),S3)!=UsbSerial.NONE;
     }
     // Only a user-authorised, currently attached adapter can start the dashboard.
     // Never enter the bootloader or use the manual connect/disconnect toggle here.
@@ -112,7 +132,7 @@ final class BoardUsb implements RomFlasher.Port {
         if(busy)return;
         if(Link.usb!=null){
             BoardUsb old=Link.usb;
-            Link.io.execute(()->old.disconnect("Wi-Fi selected."));return;
+            Link.io.execute(()->old.disconnect("Checking Ethernet and Wi-Fi."));return;
         }
         serialMode=true;begin();
     }
@@ -120,7 +140,7 @@ final class BoardUsb implements RomFlasher.Port {
         Link.io.execute(()->{
             String error=null;
             try{
-                open();lines(false,false);pos=end=0;
+                open();if(kind==UsbSerial.CP210)lines(false,false);pos=end=0;
                 long deadline=SystemClock.elapsedRealtime()+4800;
                 boolean found=false;
                 while(SystemClock.elapsedRealtime()<deadline){
@@ -129,21 +149,30 @@ final class BoardUsb implements RomFlasher.Port {
                     try{
                         while(SystemClock.elapsedRealtime()<t){
                             String s=line(t);
-                            if(s.startsWith("MASTER mac="))throw new IllegalStateException("Master connected. Use Menu → Firmware to flash it. Live USB controls use the rover.");
-                            if(s.regionMatches(true,0,"ROVER mac=@ROVER@",0,27)){
-                                if(!s.contains("build=6 "))throw new IllegalStateException("Update the rover to v6 using USB flash first.");
+                            if(s.startsWith("MASTER mac=")||s.startsWith("ROVER mac=")){
+                                int role=UsbSerial.role(s);
+                                if(role==0||((S3||s.contains("RANGEPAIR_BOARD="))&&!s.contains("RANGEPAIR_BOARD=@APP_TARGET@")))
+                                    throw new IllegalStateException("This board does not match the pair in this app.");
+                                base=role==2;
+                                if(!s.contains("build=6 "))throw new IllegalStateException("Update this board to v6.");
+                                if(base){
+                                    java.util.regex.Matcher m=java.util.regex.Pattern.compile(" rev=([0-9]+) ").matcher(s);
+                                    if(!S3||!m.find()||Integer.parseInt(m.group(1))<627||!s.contains("expanded=1"))
+                                        throw new IllegalStateException(S3?"Base detected. Base USB control needs v6.27. Use the rover or the base Wi-Fi page for now.":"Base detected. Connect the rover for live controls or open Firmware to flash this board.");
+                                }
                                 found=true;break;
                             }
                         }
                     }catch(IOException ignored){}
                     if(found)break;
                 }
-                if(!found||stopped)throw new IOException("Rover not detected. Check cable and retry.");
+                if(!found||stopped)throw new IOException("No RangePair reply. Check the cable and exit GPS injection mode.");
                 String state=transact("state",null);
                 if(stopped)throw new IOException("USB closed.");
-                if(!new JSONObject(state).has("history"))throw new IOException("Invalid rover state");
+                JSONObject data=new JSONObject(state);
+                if(!data.has("history")||base!=(data.optInt("isBase")==1))throw new IOException("Unexpected USB dashboard role.");
                 Link.usb=this;Link.latest=state;Link.at=SystemClock.elapsedRealtime();
-                Link.serialNote="USB dashboard connected. Wi-Fi is optional.";
+                Link.serialNote=(base?"Base":"Rover")+" connected over "+portName()+".";
             }catch(Exception e){error=e.getMessage();disconnect(error);}
             finish(error);
         });
@@ -173,13 +202,14 @@ final class BoardUsb implements RomFlasher.Port {
         host.runOnUiThread(()->{
             busy=false;unregister();
             if(host.isDestroyed())return;
+            if(error!=null)Link.serialNote=error;
             host.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if(error!=null)progress(error,0);
             else host.view.evaluateJavascript("if(window.usbProgress)document.getElementById('usbFlash').disabled=false",null);
         });
     }
     void flash(){
-        if(busy)return;
+        if(S3||busy)return;
         if(Link.usb!=null||Wireless.active.get()){host.notice("Disconnect USB dashboard and finish transfers first.");return;}
         serialMode=false;begin();
     }
@@ -193,7 +223,7 @@ final class BoardUsb implements RomFlasher.Port {
             if(device!=null){progress("Connect only one board at a time.",0);return;}
             device=d;
         }
-        if(device==null){progress("No CP210x board detected. Check USB host mode, OTG adapter and data cable.",0);return;}
+        if(device==null){progress(S3?"No CH343 or S3 serial port found. Use a data cable and enable USB host mode.":"No CP210x board detected. Check USB host mode, OTG adapter and data cable.",0);return;}
         if(serialMode){request();return;}
         busy=true;
         new AlertDialog.Builder(host).setTitle("Identify connected ESP32?")
@@ -234,7 +264,7 @@ final class BoardUsb implements RomFlasher.Port {
             }catch(Exception e){error="Update stopped. "+e.getMessage()+" Reconnect and retry if needed.";}
             finally{
                 if(connection!=null){
-                    try{if(uart!=null)connection.releaseInterface(uart);}catch(Exception ignored){}
+                    try{if(acm!=null)connection.releaseInterface(acm);if(uart!=null)connection.releaseInterface(uart);}catch(Exception ignored){}
                     connection.close();connection=null;
                 }
                 writing.set(false);finish(error);
@@ -244,9 +274,18 @@ final class BoardUsb implements RomFlasher.Port {
     private void open()throws Exception{
         connection=manager.openDevice(device);
         if(connection==null)throw new IOException("Cannot open USB.");
-        uart=null;input=output=null;
+        kind=UsbSerial.kind(device.getVendorId(),device.getProductId(),S3);
+        uart=acm=null;input=output=null;
+        if(kind==UsbSerial.CDC){
+            for(int i=0;i<device.getInterfaceCount();i++){
+                UsbInterface it=device.getInterface(i);
+                if(it.getInterfaceClass()==2&&it.getInterfaceSubclass()==2){acm=it;break;}
+            }
+            if(acm==null)throw new IOException("No CDC serial control interface. Try USB / UART.");
+        }
         for(int i=0;i<device.getInterfaceCount();i++){
             UsbInterface possible=device.getInterface(i);
+            if(!UsbSerial.acceptsData(kind,possible.getInterfaceClass(),possible.getId(),acm==null?-1:acm.getId()))continue;
             UsbEndpoint in=null,out=null;
             for(int j=0;j<possible.getEndpointCount();j++){
                 UsbEndpoint ep=possible.getEndpoint(j);
@@ -256,6 +295,21 @@ final class BoardUsb implements RomFlasher.Port {
             if(in!=null&&out!=null){uart=possible;input=in;output=out;break;}
         }
         if(uart==null||!connection.claimInterface(uart,true))throw new IOException("USB serial port is busy.");
+        if(kind==UsbSerial.CDC){
+            // Claim just the ACM interfaces. Leave USB Ethernet with Android.
+            if(!connection.claimInterface(acm,true))throw new IOException("Serial in use. Close other USB apps.");
+            setup(0x21,0x20,0,acm.getId(),new byte[]{0,(byte)0xc2,1,0,0,0,8});
+            setup(0x21,0x22,3,acm.getId(),null);
+            acmOpen=true;
+            return;
+        }
+        if(kind==UsbSerial.CH343){
+            // WCH 55D3 interface 0. 6 MHz / 52, 8N1, RX and TX enabled.
+            // Keep both active-low BOOT/EN modem signals deasserted.
+            setup(0x40,0xa1,0xc38c,0xcc03,null);
+            setup(0x40,0xa4,0xffff,0,null);
+            return;
+        }
         // CP210x vendor requests. Host to interface, no flow control, 115200 8N1.
         control(0,1,null);control(0x1e,0,new byte[]{0,(byte)0xc2,1,0});
         control(3,0x800,null);
@@ -263,9 +317,12 @@ final class BoardUsb implements RomFlasher.Port {
         control(0x12,15,null);
     }
     private void control(int request,int value,byte[] data)throws IOException{
+        setup(0x41,request,value,uart.getId(),data);
+    }
+    private void setup(int type,int request,int value,int index,byte[] data)throws IOException{
         int n=data==null?0:data.length;
-        if(connection.controlTransfer(0x41,request,value,uart.getId(),data,n,1500)!=n)
-            throw new IOException("CP210x USB control failed ("+request+").");
+        if(connection.controlTransfer(type,request,value,index,data,n,1500)!=n)
+            throw new IOException(portName()+" setup failed ("+request+"). Reconnect and allow USB access.");
     }
     public void lines(boolean dtr,boolean rts)throws Exception{
         control(7,0x300|(dtr?1:0)|(rts?2:0),null);
@@ -287,7 +344,7 @@ final class BoardUsb implements RomFlasher.Port {
         host.runOnUiThread(()->{
             if(host.isDestroyed()||host.isFinishing()){gate.countDown();return;}
             AlertDialog dlg=new AlertDialog.Builder(host).setTitle("Flash "+role+"?")
-                .setMessage(role+"   "+mac+"\n\nInstall bundled RangePair v6.26 firmware? Saved radio settings are kept. Stay in this app and keep the USB cable connected for about two minutes.")
+                .setMessage(role+"   "+mac+"\n\nInstall bundled RangePair v6.27 firmware? Saved radio settings are kept. Stay in this app and keep the USB cable connected for about two minutes.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Flash "+role,(dialog,which)->approved.set(true))
                 .setOnDismissListener(dialog->gate.countDown()).show();

@@ -359,10 +359,10 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=626 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=627 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
-        tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
+        tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi",unsigned(buffers::expanded));
 }
 void heartbeat() {
     nextPing=millis()+intervalMs;
@@ -624,9 +624,15 @@ void command(char *line) {
     }
     char *arg=strtok(nullptr," \t");
     char *arg2=strtok(nullptr," \t");
-    if(!master&&!strcmp(cmd,"rpstate")){getState(nullptr);return;}
-    if(!master&&!strcmp(cmd,"rpcsv")){if(runUntil||updating()||tunnelActive)logLineUSB("RP ERROR");else download(nullptr);return;}
-    if(!master&&!strcmp(cmd,"rpcmd")){
+    // The N16R8 base shares the same snapshot and command queue as the rover.
+    // A serial session does not require the home HTTPS listener or a tunnel.
+    bool dashboard=!master;
+#if RANGE_N16R8
+    dashboard=dashboard||(jobs&&live&&book&&!setupAP);
+#endif
+    if(dashboard&&!strcmp(cmd,"rpstate")){getState(nullptr);return;}
+    if(dashboard&&!strcmp(cmd,"rpcsv")){if(runUntil||updating()||tunnelActive)logLineUSB("RP ERROR");else download(nullptr);return;}
+    if(dashboard&&!strcmp(cmd,"rpcmd")){
         char data[64];char* tail=strtok(nullptr,"\n");
         snprintf(data,sizeof(data),"%s %s %s",arg?arg:"",arg2?arg2:"",tail?tail:"");
         logLineUSB(queueJob(data)?"RP OK":"RP ERROR");return;

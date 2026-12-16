@@ -11,14 +11,33 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.26.0.0")]
-[assembly: AssemblyFileVersion("6.26.0.0")]
+[assembly: AssemblyVersion("6.27.0.0")]
+[assembly: AssemblyFileVersion("6.27.0.0")]
 sealed class ConsoleButton:Button {
+    bool over,pressed;
+    public ConsoleButton(){DoubleBuffered=true;}
+    protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);over=true;Invalidate();}
+    protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);over=pressed=false;Invalidate();}
+    protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);pressed=true;Invalidate();}
+    protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);pressed=false;Invalidate();}
     protected override void OnPaint(PaintEventArgs e){
-        if(Enabled){base.OnPaint(e);return;}
-        e.Graphics.Clear(Style.field);
-        TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,Style.dim,
-            TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
+        Graphics g=e.Graphics;
+        g.Clear(Parent==null?Style.panel:Parent.BackColor);
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        bool hot=BackColor==Style.ink;
+        var fill=!Enabled?Style.field:pressed?FlatAppearance.MouseDownBackColor:over?FlatAppearance.MouseOverBackColor:BackColor;
+        var line=Focused&&ShowFocusCues?Style.blue:hot&&Enabled?fill:Color.FromArgb(59,59,66);
+        int d=Math.Min(18,Math.Min(Width,Height)-4);
+        if(d<2)return;
+        using(var path=new GraphicsPath())
+        using(var brush=new SolidBrush(fill))
+        using(var border=new Pen(line,Focused&&ShowFocusCues?2:1)){
+            path.AddArc(1,1,d,d,180,90);path.AddArc(Width-d-2,1,d,d,270,90);
+            path.AddArc(Width-d-2,Height-d-2,d,d,0,90);path.AddArc(1,Height-d-2,d,d,90,90);
+            path.CloseFigure();g.FillPath(brush,path);g.DrawPath(border,path);
+        }
+        TextRenderer.DrawText(g,Text,Font,ClientRectangle,Enabled?ForeColor:Style.dim,
+            TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
     }
 }
 static class Style {
@@ -138,7 +157,7 @@ partial class Dashboard:Form {
         return number;
     }
     public Dashboard() {
-        Text="RangePair 6.26  /  ESP-NOW field console";
+        Text="RangePair 6.27  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -146,21 +165,28 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.26",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.27",135,17,38,24,12,Style.dim,true);
+        B(this,"Connection guide",210,14,165,()=>MessageBox.Show(this,
+            "Use the base COM port for Windows control. The rover only needs power.\n\n"+
+            ("@APP_TARGET@"=="s3-n16r8"?
+            "USB / UART    CH343 serial for setup and recovery.\nUSB / OTG    Serial and optional Ethernet share this socket.\n\n":"")+
+            "Rover dashboard    https://192.168.4.1 on its local network.\nBase dashboard    Use the base home IP with HTTPS when enabled.\n\n"+
+            "The tunnel connects the networks. Radio controls, RTCM and pings work without it.",
+            "Connect to RangePair",MessageBoxButtons.OK,MessageBoxIcon.Information));
         B(this,"Setup wizard",433,14,110,SetupWizard);
         usbState=L(this,"Disconnected",550,13,134,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
         scan=B(this,"Refresh",805,14,92,RefreshPorts);
         connect=B(this,"Connect",907,14,175,Toggle,true);
         down=Metric(18,"ROVER  /  DOWNLINK",Style.mint);
-        up=Metric(287,"MASTER  /  UPLINK",Style.blue);
+        up=Metric(287,"BASE  /  UPLINK",Style.blue);
         lat=Metric(556,"ROUND TRIP",Style.ink);
         quality=Metric(825,"PING REPLIES",Style.ink);
         var g=Box(18,158,688,234);
         L(g,"Signal history",15,8,157,29,18,Style.ink,true);
         L(g,"dBm    /    90 pings",177,11,132,24,12,Style.dim);
         L(g,"●  Rover",339,10,79,24,13,Style.mint,true);
-        L(g,"●  Master",423,10,86,24,13,Style.blue,true);
+        L(g,"●  Base",423,10,86,24,13,Style.blue,true);
         link=L(g,"Idle",521,9,150,26,13,Style.dim,true);link.TextAlign=ContentAlignment.MiddleRight;
         plot.SetBounds(5,44,674,183);g.Controls.Add(plot);
         var r=Box(718,158,364,234);
@@ -174,15 +200,15 @@ partial class Dashboard:Form {
         pwr.SelectedIndex=1;
         L(r,"Ping interval (ms)",15,103,158,28,13,Style.dim);
         delay=N(r,250,2000,1000,250,189,104,158);
-        radio=L(r,"Awaiting master settings",15,135,340,20,13,Style.dim);
+        radio=L(r,"Awaiting base settings",15,135,340,20,13,Style.dim);
         peerState=L(r,"Rover offline",15,155,340,21,13,Style.dim,true);
         gated.Add(B(r,"Apply",16,183,99,ApplyRadio,true));
-        gated.Add(B(r,"Apply + save",123,183,125,()=>{if(ApplySettings())Send("save");}));
+        gated.Add(B(r,"Apply + save",123,183,125,()=>ApplySettings(true)));
         gated.Add(B(r,"Defaults",256,183,91,()=>Send("defaults")));
         gated.AddRange(new Control[]{rate,pwr,delay});
         var t=Box(18,404,688,234);
         L(t,"Data rate",15,6,112,32,18,Style.ink,true);
-        testState=L(t,"Master to rover",136,9,298,26,13,Style.dim);
+        testState=L(t,"Base to rover",136,9,298,26,13,Style.dim);
         view=B(t,"Serial log",445,7,113,()=>{raw=!raw;ShowData();});
         B(t,"Export",566,7,106,Export);
         L(t,"Sec",15,49,34,28,13,Style.dim);seconds=N(t,1,60,5,1,49,50,59);
@@ -211,7 +237,7 @@ partial class Dashboard:Form {
         gated.Add(B(this,"Hotspot",370,647,100,Hotspot));
         encryptionButton=B(this,"Encryption",478,647,144,ChangeEncryption);
         gated.Add(encryptionButton);
-        notice=L(this,"Connect the master. The rover only needs power.",632,643,450,41,13,Style.dim);
+        notice=L(this,"Choose the base COM port. The rover only needs power.",632,643,450,41,13,Style.dim);
         NetworkPage();RefreshPorts();ShowData();ControlsState();
         timer.Tick+=(o,e)=>TickUsb();timer.Start();
         FormClosing+=(o,e)=>{if(installing){e.Cancel=true;Note("Wait for rover verification.",true);return;}Disconnect();};
@@ -227,11 +253,14 @@ partial class Dashboard:Form {
         if(ports.Items.Count>0)ports.SelectedIndex=previous!=null&&ports.Items.Contains(previous)?ports.Items.IndexOf(previous):0;
     }
     void Note(string s,bool warn=false){notice.Text=s;notice.ForeColor=warn?Style.amber:Style.dim;}
+    bool PairedControl(){
+        return ready&&Num(lastStatus,"rev")>=627&&Field(lastStatus,"RANGEPAIR_BOARD")=="s3-n16r8"&&Field(lastStatus,"expanded")=="1";
+    }
     void ControlsState() {
         connect.Text=usb.IsOpen?"Disconnect":"Connect";
         ports.Enabled=scan.Enabled=!usb.IsOpen;
         NetworkControls();
-        foreach(Control c in gated)c.Enabled=ready && !testing && !recording && !probing && (!routing || c.Text=="Diagnostics" || c.Text=="Reset stats");
+        foreach(Control c in gated)c.Enabled=ready && !testing && !recording && !probing && (!routing || c.Text=="Diagnostics" || c.Text=="Reset stats" || (PairedControl()&&(c==rate||c==pwr||c==delay||c.Text=="Apply"||c.Text=="Apply + save")));
         run.Enabled=all.Enabled=seconds.Enabled=size.Enabled=ready&&!testing&&!recording&&!routing&&!probing;
         stop.Enabled=testing&&!stopping;
         walk.Enabled=ready&&!testing&&!probing;
@@ -264,7 +293,7 @@ partial class Dashboard:Form {
             usb.DtrEnable=usb.RtsEnable=IsS3Cdc(usb.PortName);
             usb.Open();buffer="";lastLine=lastPing=DateTime.Now;
             usbState.Text="Listening on "+ports.Text;usbState.ForeColor=Style.amber;
-            Note("Waiting for a RangePair master heartbeat…");ControlsState();
+            Note("Waiting for a RangePair base heartbeat…");ControlsState();
         }catch(Exception e) {Disconnect();Note(e.Message,true);}
     }
     void Disconnect() {
@@ -280,7 +309,7 @@ partial class Dashboard:Form {
         if(installing)progressLabel.Text="Update unconfirmed. Reconnect and check the rover.";probing=routing=installing=hasUplink=false;lastRover=packets.Text="";routePending=DateTime.MinValue;
         usbState.Text="Disconnected";usbState.ForeColor=Style.dim;
         link.Text="Offline";link.ForeColor=Style.dim;
-        testState.Text="Master to rover";radio.Text="Awaiting master settings";
+        testState.Text="Base to rover";radio.Text="Awaiting base settings";
         mode=power=roverCap="";
         lastStatus=lightTest=lastRate="";encryptionButton.Text="Encryption";
         ResetStats();ControlsState();
@@ -313,7 +342,7 @@ partial class Dashboard:Form {
                 if(now>deadline){EndTest();Note("Test timed out. Check the link and the serial log.",true);}
                 else testState.Text=String.Format("{0}   {1:0.0} / {2} s",sweeping?"Rate "+(step+1)+" of 5":"Running",Math.Max(0,(now-testStart).TotalSeconds),burstSeconds);
             }else if((now-lastLine).TotalSeconds>(installing?50:15)){
-                Disconnect();Note("No master output. Check the port, power and cable.",true);return;
+                Disconnect();Note("No base output. Check the port, power and cable.",true);return;
             }else if(ready && (now-lastPing).TotalSeconds>4){
                 link.Text="Waiting";link.ForeColor=Style.amber;
                 Unconfirmed("Waiting for rover reply",Style.amber);
@@ -344,16 +373,16 @@ partial class Dashboard:Form {
           }
           Log(s);NetworkLine(s);
         if(s.StartsWith("ROVER ") || s.StartsWith("CONFIRMED ")) {
-            Disconnect();Note("That port belongs to the rover. Select the master.",true);return;
+            Disconnect();Note("That port belongs to the rover. Select the base.",true);return;
         }
         if(s.StartsWith("MASTER ")){
             if(Field(s,"fw")!="2" || s.IndexOf("@MASTER@",StringComparison.OrdinalIgnoreCase)<0) {
-                Disconnect();Note("Select the paired RangePair master.",true);return;
+                Disconnect();Note("Select the paired RangePair base.",true);return;
             }
             encryptionButton.Text="Encryption"+(Field(s,"enc")==""?"":"   "+Field(s,"enc").ToUpperInvariant());
             encryptionButton.ForeColor=Field(s,"enc")=="off"?Style.amber:Style.ink;
             channelButton.Text="CH "+Field(s,"ch")+"   /   Change";lastStatus=s;lastStatusTime=DateTime.Now;
-            ready=true;usbState.Text=usb.PortName+" · Master";usbState.ForeColor=Style.mint;
+            ready=true;usbState.Text=usb.PortName+" · Base";usbState.ForeColor=Style.mint;
 
             string newMode=Field(s,"mode"),newPower=Field(s,"power");
             if(!recording && (mode!=newMode||power!=newPower))ResetStats();
@@ -361,8 +390,8 @@ partial class Dashboard:Form {
             interval=(int)Num(s,"interval");
             rate.SelectedIndex=Array.IndexOf(modes,mode);pwr.SelectedIndex=Array.IndexOf(powers,power);
             delay.Value=Math.Max(250,Math.Min(2000,interval));
-            radio.Text="Master   "+mode.ToUpperInvariant()+"   /   "+Field(s,"cap")+"   /   "+interval+" ms";
-            if(!testing && !recording && !notice.Text.StartsWith("CHANNEL ") && !notice.Text.StartsWith("ENCRYPTION "))Note(routing?"Stop routing under Tunnel to change radio settings.":"Use Tunnel + OTA to test IP routing and update the rover.");
+            radio.Text="Base   "+mode.ToUpperInvariant()+"   /   "+Field(s,"cap")+"   /   "+interval+" ms";
+            if(!testing && !recording && !notice.Text.StartsWith("CHANNEL ") && !notice.Text.StartsWith("ENCRYPTION "))Note(routing?(PairedControl()?"Tunnel on. Rate, power and ping timing can change live.":"Stop the tunnel to change radio settings on this firmware."):"Use Tunnel + OTA to test IP routing and update the rover.");
             ControlsState();
         }else if(s.StartsWith("PING ")){
             if(!ready){Send("status");return;}
@@ -437,12 +466,19 @@ partial class Dashboard:Form {
         subtitle.Text=String.Format("Mean RTT  {0}    /    Loss  {1:0.0}%",passed>0?(sum/passed).ToString("0.00")+" ms":"—",sent>0?(sent-passed)*100.0/sent:0);
     }
 
-    bool ApplySettings() {
+    bool ApplySettings(bool save=false) {
         if(rate.SelectedIndex<0||pwr.SelectedIndex<0)return false;
         if(pwr.SelectedIndex>=2 && MessageBox.Show(this,
             "This power cap applies to both boards. Include antenna gain and cable losses when checking your local limits.\n\nApply "+pwr.Text+"?",
             "Check transmit power",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return false;
-        Send("mode "+modes[rate.SelectedIndex]);Send("power "+powers[pwr.SelectedIndex]);Send("interval "+delay.Value);
+        if(PairedControl()){
+            Send("rpcmd 1 "+rate.SelectedIndex+" "+pwr.SelectedIndex+" "+(int)delay.Value+" "+(save?"1":"0"));
+            Note("Checking settings on both boards. Four missed replies restore the previous radio.");
+        }else{
+            if(routing)return false;
+            Send("mode "+modes[rate.SelectedIndex]);Send("power "+powers[pwr.SelectedIndex]);Send("interval "+delay.Value);
+            if(save)Send("save");
+        }
         return ready;
     }
     void SetupWizard(){
@@ -464,7 +500,7 @@ partial class Dashboard:Form {
             };
             scanPorts();
             var rescan=B(dialog,"Refresh",203,171,112,scanPorts);
-            var attach=B(dialog,"Connect master",325,171,159,()=>{
+            var attach=B(dialog,"Connect base",325,171,159,()=>{
                 if(usb.IsOpen||serial.SelectedIndex<0)return;
                 ports.SelectedItem=serial.SelectedItem;
                 Toggle();
@@ -482,14 +518,14 @@ partial class Dashboard:Form {
                 serial.Visible=rescan.Visible=attach.Visible=step==1&&!usb.IsOpen;
                 attach.Enabled=serial.SelectedIndex>=0;
                 info.Top=step==0?140:94;
-                info.Text=step==0?"Use the master USB port for Windows control. Power both boards with antennas attached.":
-                    step==1?"Check that the rover replies to the master. Finish active tests and recordings before continuing.":
+                info.Text=step==0?"Use the base COM port for Windows control. Power both boards with antennas attached.":
+                    step==1?"Check that the rover replies to the base. Finish active tests and recordings before continuing.":
                     new[]{"For distance, try Long range 250 kbps. Set the rate under Radio settings, then start a range log.",
                     "Select the packet size and duration under Data rate. Compare rates with a sweep.",
                     "Check the receiver pins and baud rates at each end before enabling corrections.",
                     "Enable encryption on the pair. Start the tunnel and check both endpoints.",
                     "Match the GPS baud rates and save. Start the IP tunnel in the same window. Corrections have priority and stay active."}[task.SelectedIndex];
-                state.Text=!ready?(usb.IsOpen?"Waiting for the master on "+usb.PortName:"Choose the master USB port in the link check."):!live?"Waiting for a confirmed rover ping…":
+                state.Text=!ready?(usb.IsOpen?"Waiting for the base on "+usb.PortName:"Choose the base COM port in the link check."):!live?"Waiting for a confirmed rover ping…":
                     !allowed?"Finish the active operation or stop the tunnel first.":"Rover confirmed    /    "+mode.ToUpperInvariant()+"    /    "+lat.Text;
                 state.ForeColor=allowed?Style.mint:Style.amber;
                 next.Enabled=step==0||allowed;
@@ -526,7 +562,7 @@ partial class Dashboard:Form {
     void StopTest(){stopping=true;Send("x");ControlsState();}
     void EndTest() {
         if(sweeping)Send("mode "+original);
-        testing=sweeping=stopping=false;testState.Text="Master to rover";ControlsState();
+        testing=sweeping=stopping=false;testState.Text="Base to rover";ControlsState();
         link.Text="Waiting";lastLine=lastPing=DateTime.Now;
         Unconfirmed("Waiting for rover reply",Style.dim);
     }
@@ -644,7 +680,7 @@ partial class Dashboard:Form {
                 var g=Regex.Match(s,"\"gps"+i+"\":\\[([0-9,]+),").Groups[1].Value.Split(',');
                 var a=Regex.Match(s,"\"light"+i+"\":\\[([-0-9,]+)\\]").Groups[1].Value.Split(',');
                 if(g.Length!=7||g[0]=="0"||(a.Length!=11&&a.Length!=13)||!s.Contains("\"enc\":1")||s.Contains("\"io\":2")){
-                    saved=null;key=token="";controls();status.Text="Needs v6.26 on both boards, encryption on and USB injection off.";return;
+                    saved=null;key=token="";controls();status.Text="Needs v6.27 on both boards, encryption on and USB injection off.";return;
                 }
                 seen=DateTime.Now;token=g[0];
                 status.Text="PWM GPIO "+g[5]+"   /   "+(a[8]=="0"?"No ping":a[8]+" dBm")+"   /   GGA "+(a[6]=="-1"?"—":a[6]+" used")+"   /   MSM "+(a[7]=="-1"?"—":a[7]);

@@ -19,10 +19,11 @@ const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'
 icons.indicators=icons.light;
 icons.setup='M4 12l5 5L20 6 M21 12a9 9 0 1 1-7-9';
 icons.wifi=icons.hotspot;
+icons.hotspot='M8 3v6M16 3v6M5 9h14v3a7 7 0 0 1-14 0zM12 19v3';
 const groups=[
- ['Overview',['live','Dashboard'],['setup','Setup wizard']],
+ ['Overview',['live','Live signal'],['setup','Setup wizard'],['hotspot','Connections']],
  ['Field tests',['walk','Range walk'],['speed','Speed test']],
- ['Connections',['rtk','RTK + IP tunnel'],['tunnel','IP tunnel'],['wifi','Base Wi-Fi'],['hotspot','Rover hotspot']],
+ ['Network',['rtk','Link & corrections'],['tunnel','IP routing'],['wifi','Base Wi-Fi']],
  ['Hardware',['radio','Radio settings'],['receiver','GPS receiver'],['pins','Pins & USB'],['indicators','Status LEDs']],
  ['System',['diagnose','Diagnostics'],['update','Firmware']]
 ];
@@ -35,7 +36,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.26</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.27</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -59,18 +60,24 @@ window.showSecurity=s=>{
   '<div id="publicAccess" role="status"><div><b>Default passwords are public</b><span>Change the admin and hotspot passwords before using this pair outside a trusted area.</span></div><a href="/access">Change passwords ↗</a></div>');
  if(el('publicAccess'))el('publicAccess').hidden=!s.factoryAccess;
  window.baseStatus?.(s);
+ if(!rtk){
+  const local=location.hostname==='192.168.4.1';
+  el('thisBoard').textContent=(base?'Base':'Rover')+' · this page';
+  el('thisPath').textContent=location.host+(base||local?' · direct access':' · forwarded access needs the tunnel');
+  el('localPath').textContent=s.usbLan?'USB / OTG Ethernet active. The hotspot is off.':s.ap?'Join the rover hotspot.':'Hotspot off. Use serial to restore access.';
+ }
 };
 if(!rtk){
  main.insertAdjacentHTML('beforeend',`
  <section id="updatePanel">
-  <article><div class="row"><h2>Firmware update</h2><span class="chip" id="version">Reading rover…</span></div>
+  <article><div class="row"><h2>Private update file</h2><span class="chip" id="version">Reading rover…</span></div>
    <div class="steps">
-    <div><div class="eyebrow">01 / Online</div><h3>Prepare the update</h3>
+    <div><div class="eyebrow">01 / Online</div><h3>Browser installer</h3>
      <p>Open the installer while connected to the internet. Load your private pair backup to prepare the latest build on this device.</p>
      <a class="action" href="https://wjcloudy.github.io/espnow-rtk-link/#update" target="_blank" rel="noreferrer">Open GitHub installer ↗</a>
     </div>
-    <div><div class="eyebrow">02 / Rover hotspot</div><h3>Receive the package</h3>
-     <p>Join the rover’s Wi-Fi and use <b>Open rover</b> in the installer, or select a private .rpu file here.</p>
+    <div><div class="eyebrow">02 / Rover network</div><h3>Receive the package</h3>
+     <p>Connect by rover Wi-Fi or Ethernet and use <b>Open rover</b> in the installer, or select a private .rpu file here.</p>
      <label>Update package<input type="file" id="file" accept=".rpu"></label>
     </div>
    </div>
@@ -84,11 +91,15 @@ if(!rtk){
  </section>`);
  const setup=document.createElement('section');setup.id='setupPanel';
  setupWizard(setup,k=>{location.href=(['rtk','pins','wifi'].includes(k)?'/rtk':'/')+'#'+k},false);
- el('live').insertAdjacentHTML('beforeend','<div class="launch">'+['setup','rtk','walk','speed'].map(k=>'<a href="'+(k==='rtk'?'/rtk':'/')+'#'+k+'">'+icon(k)+labels[k][1]+'</a>').join('')+'</div>');
- card('airSwitch').insertAdjacentHTML('beforeend','<a class="action" href="/rtk#rtk">RTK + IP tunnel settings →</a>');
+ el('live').insertAdjacentHTML('beforeend','<div class="launch">'+['hotspot','setup','rtk','walk'].map(k=>'<a href="'+(k==='rtk'?'/rtk':'/')+'#'+k+'">'+icon(k)+labels[k][1]+'</a>').join('')+'</div>');
+ card('airSwitch').insertAdjacentHTML('beforeend','<a class="action" href="/rtk#diagram">View live link →</a>');
  const net=card('saveon');
+ const routes=document.createElement('article');
+ routes.id='routes';
+ routes.innerHTML='<h2>Dashboard access</h2><div class="connections"><div><b id="thisBoard"></b><span id="thisPath"></span></div><div><b>Rover · local</b><span id="localPath"></span><a href="https://192.168.4.1/">192.168.4.1 ↗</a></div><div><b>Base · home Wi-Fi</b><span>Use the home IP with HTTPS when base access is enabled. No tunnel needed.</span><a href="/rtk#wifi">View base IP →</a></div><div><b>USB serial</b><span>Use Android or Windows. Serial carries commands, not network traffic.</span><a href="/rtk#pins">USB modes →</a></div></div>';
+ net.before(routes);
  net.insertAdjacentHTML('afterend','<article id="homeWifi"><h2>Passwords</h2><p>Change the admin login or the password used by both hotspots.</p><a href="/access">Manage passwords →</a><h2>Base Wi-Fi</h2><p>Connect the base to your home network. Both boards must use the same 2.4 GHz channel.</p><a href="/rtk#wifi">Set up base Wi-Fi →</a></article>');
- views={setup:[setup],live:[el('live')],walk:[el('walk')],speed:[el('speed')],radio:[el('radio'),card('move'),card('switchEnc')],tunnel:[card('airSwitch')],hotspot:[net,el('homeWifi')],diagnose:[card('details')],update:[el('updatePanel')]};
+ views={setup:[setup],live:[el('live')],walk:[el('walk')],speed:[el('speed')],radio:[el('radio'),card('move'),card('switchEnc')],tunnel:[card('airSwitch')],hotspot:[routes,net,el('homeWifi')],diagnose:[card('details')],update:[el('updatePanel')]};
  card('lamp').hidden=true;
  main.replaceChildren(card('lamp'),...Object.values(views).flat(),el('note'));
 
@@ -194,7 +205,7 @@ function show(){
  body.classList.toggle('recovery',recovery);
  const [group,name]=recovery?['Recovery','Base Wi-Fi setup']:labels[key]||['Connections','Base Wi-Fi'];
  document.querySelectorAll('aside a').forEach(a=>{if(a.dataset.key===key)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
- const host=recovery||base?'Base':'Rover';el('crumb').textContent=host+' dashboard / '+group;el('title').textContent=name;body.dataset.page=key;document.title=host+' · '+name+' · RangePair';
+ const host=recovery||base?'Base':'Rover';el('crumb').textContent=host+' dashboard / '+group;body.dataset.host=host;el('title').textContent=name;body.dataset.page=key;document.title=host+' · '+name+' · RangePair';
  menu(false);window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',show);show();

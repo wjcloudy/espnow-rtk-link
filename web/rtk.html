@@ -120,9 +120,9 @@ h1{font-size:26px;margin:24px 0 15px}
 
 #rtkPanel .rcols{display:grid;gap:0 15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 </style>
-<div class="gpTabs" id="rTabs" role="group" aria-label="Link views"><button data-view="rtk">Setup</button><button data-view="diagram">Diagram</button><button data-view="stats">Statistics</button></div>
+<div class="gpTabs" id="rTabs" role="group" aria-label="Link views"><button data-view="rtk">Settings</button><button data-view="diagram">Diagram</button><button data-view="stats">Statistics</button></div>
 <article class="dash-box compact" id="rGps" hidden>
-<label>Configure this board<select id="rSide"><option value="0">Base board</option><option value="1">Rover board</option></select></label>
+<label id="rTarget">Apply changes to<select id="rSide"><option value="0">Base board</option><option value="1">Rover board</option></select></label>
 <p id="rConnection"></p>
 <div id="rConfig">
 <div class="gpgrid"><label>Receiver model<select id="rModel"><option>RTK1010</option><option>UM960 family</option></select></label>
@@ -136,11 +136,11 @@ h1{font-size:26px;margin:24px 0 15px}
 <div id="rLights" hidden>
 <p id="rLightLive"></p>
 <div id="rLightFields" hidden>
-<h2>RGB pixel</h2>
+<h2>RGB status LED</h2>
 <div class="gpgrid"><label>Data pin<select id="rRgbPin"></select></label>
 <label>Colour order<select id="rOrder"><option value="0">GRB</option><option value="1">RGB</option><option value="2">RBG</option><option value="3">GBR</option><option value="4">BRG</option><option value="5">BGR</option></select></label></div>
 <div class="gpgrid ledSelection"><label>Show on RGB<select id="rRgbMode"></select></label>
-<label>Base brightness (%)<input type="number" id="rLevel" min="0" max="100" step="0.1" inputmode="decimal"></label></div>
+<label>Steady brightness (%)<input type="number" id="rLevel" min="0" max="100" step="0.1" inputmode="decimal"></label></div>
 <p id="rRgbHelp"></p>
 <div id="rOverlayFields" hidden>
 <div class="gpgrid"><label>Flash over colour<select id="rOverlay"><option value="0">Off</option><option value="1">Confirmed ping</option><option value="2">Packet received</option></select></label>
@@ -172,6 +172,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <div id="rNative" hidden style="border-top:1px solid var(--line);padding-top:18px;margin-top:20px">
 <h2>Native USB · ESP32-S3</h2>
 <p id="rUsbState"></p>
+<div class="connections"><div><b>USB / UART</b><span>CH343 serial · setup and recovery</span></div><div><b>USB / OTG</b><span>Native serial · optional Ethernet on the same cable</span></div></div>
 <p>USB / OTG carries serial and optional Ethernet together. Ethernet replaces this board’s hotspot. UART / USB is the independent serial and flashing port.</p>
 <button id="rChangeUsb" disabled>Change USB mode</button>
 <p>Stop the tunnel, tests and walks first. If connected through the tunnel, switch to the rover hotspot or a local serial console first. The selected board will restart. To return to Wi-Fi over a serial console, enter <code>lan wifi</code>.</p>
@@ -716,9 +717,9 @@ function updateGps(){
  const live=!!(g?.[0]&&s.enc&&(s.paired||side===(s.isBase?0:1))&&!s.setup);
  const native=side?s?.roverNative:s?.baseNative, wired=side?s?.roverUsb:s?.baseUsb;
  get('Native').hidden=!native;
- set('UsbState',sideName()+' · '+(wired?'Serial + Ethernet':'Serial + Wi-Fi')+' · '+
+ set('UsbState',sideName()+' · '+(wired?'Serial + Ethernet':'Serial only · Wi-Fi available')+' · '+
   ((side?s?.roverHost:s?.baseHost)||wired===2?'USB active':'Idle or disconnected'));
- set('ChangeUsb',wired?'Switch to Wi-Fi and restart':'Enable USB Ethernet and restart');
+ set('ChangeUsb',wired?'Restore hotspot and restart':'Enable Ethernet and restart');
  get('ChangeUsb').disabled=!native||!live||!!pending||!!s?.tunnel||s?.io===2;
  const speed=side?s?.roverBaud:s?.baud;
  const supported=!!(s?.presets&(1<<side));
@@ -814,7 +815,7 @@ function jump(key){
  else if(key==='tunnel')location.href='/#'+key;
  else location.hash=key;
 }
-if(!app)get('Checks').textContent='IP tunnel';
+if(!app)get('Checks').textContent='IP routing';
 for(const b of panel.querySelectorAll('[data-link],[data-view]'))b.onclick=()=>jump(b.dataset.view||b.dataset.link);
 buildChoices();window.openReceiver('rtk');
 

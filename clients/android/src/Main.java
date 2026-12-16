@@ -63,11 +63,11 @@ public class Main extends Activity {
             }
         });
         view.loadUrl(ORIGIN+"index.html");
-        if("range".equals("@APP_TARGET@"))if(bundle==null)usb.attached(getIntent());
+        if(bundle==null)usb.attached(getIntent());
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
-        if("range".equals("@APP_TARGET@"))usb.attached(intent);
+        usb.attached(intent);
     }
     protected void onResume(){super.onResume();Link.visible=true;}
     protected void onPause(){photos.paused();Link.visible=false;super.onPause();}
@@ -187,7 +187,13 @@ public class Main extends Activity {
             String filename=exportName;
             new Thread(()->{
                 try(OutputStream out=getContentResolver().openOutputStream(uri)){
-                    if("rover.csv".equals(filename))out.write(Link.fetch("walk.csv",null).getBytes(StandardCharsets.UTF_8));
+                    if("rover.csv".equals(filename)||"base.csv".equals(filename)){
+                        BoardUsb active=Link.usb;
+                        if("base.csv".equals(filename)!=(active!=null&&active.base))throw new IOException("Board changed");
+                        String csv=active==null?Link.http("walk.csv",null):active.transact("walk.csv",null);
+                        if(!csv.startsWith("base.csv".equals(filename)?"base_ms,":"rover_ms,"))throw new IOException("Unexpected walk");
+                        out.write(csv.getBytes(StandardCharsets.UTF_8));
+                    }
                     else try(InputStream in=new FileInputStream(new File(Survey.folder(this),filename))){copy(in,out);}
                     notice("CSV exported");
                 }catch(Exception e){notice("Export failed. Check connection or storage.");}
@@ -211,7 +217,7 @@ public class Main extends Activity {
         @JavascriptInterface public void wireless(int target){
             if(usb.busy()||target<1||target>3||Survey.current!=null)return;
             runOnUiThread(()->new AlertDialog.Builder(Main.this).setTitle("Wireless firmware update")
-                .setMessage("Install v6.26 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Download any rover walk first. Leave both boards powered and stay on the hotspot.")
+                .setMessage("Install v6.27 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Export walks first. Keep both boards nearby and powered. Stay connected to the rover by Wi-Fi or USB Ethernet.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target,null)).show());
         }
@@ -224,7 +230,7 @@ public class Main extends Activity {
                     if(!"Saved".equals(Link.http("access",web+"\n"+wifi)))throw new IOException();
                     notice(wifi.isEmpty()?"Dashboard password saved.":"Saved. Rejoin the hotspot with the new password.");
                 }catch(Exception e){
-                    notice("Could not confirm. Join the rover Wi-Fi, stop the tunnel and check both passwords.");
+                    notice("Check both passwords and connect to rover Wi-Fi or USB Ethernet.");
                 }
             });
         }
@@ -235,9 +241,12 @@ public class Main extends Activity {
                 .put("probeAge",Wireless.probeAge()).put("roverIP",Wireless.roverIP).put("masterIP",Wireless.masterIP).put("pct",Wireless.percent).toString();}catch(Exception e){return "{}";}
         }
         @JavascriptInterface public void flashUsb(){if("range".equals("@APP_TARGET@"))runOnUiThread(usb::flash);}
-        @JavascriptInterface public void serialConnect(){if("range".equals("@APP_TARGET@"))runOnUiThread(usb::connectDashboard);}
+        @JavascriptInterface public void serialConnect(){runOnUiThread(usb::connectDashboard);}
         @JavascriptInterface public String transport(){
-            try{return new JSONObject().put("usb",Link.usb!=null).put("busy",usb.busy()).put("note",Link.serialNote).toString();}
+            try{
+                BoardUsb active=Link.usb;
+                return new JSONObject().put("usb",active!=null).put("port",active==null?usb.available():active.portName())
+                    .put("base",active!=null&&active.base).put("network",Link.networkName()).put("busy",usb.busy()).put("note",Link.serialNote).toString();}
             catch(Exception e){return "{}";}
         }
         @JavascriptInterface public void pickPhoto(){runOnUiThread(photos::pick);}
@@ -263,7 +272,7 @@ public class Main extends Activity {
                (Link.usb!=null&&data.equals("output 2")))return false;
             Link.io.execute(()->{
                 try{Link.fetch("rtk",data);}
-                catch(Exception e){notice("RTK command failed. Check the rover connection.");}
+                catch(Exception e){notice("RTK command failed. Check the board connection.");}
             });
             return true;
         }
@@ -331,9 +340,10 @@ public class Main extends Activity {
         @JavascriptInterface public void export(String name){
             if(name==null||!name.matches("walk-[0-9]+\\.csv|rover\\.csv"))return;
             runOnUiThread(()->{
-                exportName=name;
+                BoardUsb active=Link.usb;
+                exportName="rover.csv".equals(name)&&active!=null&&active.base?"base.csv":name;
                 startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("text/csv").putExtra(Intent.EXTRA_TITLE,name),EXPORT);
+                    .setType("text/csv").putExtra(Intent.EXTRA_TITLE,exportName),EXPORT);
             });
         }
         @JavascriptInterface public void load(){

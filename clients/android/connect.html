@@ -1,18 +1,29 @@
-<div class="row"><small id="transport">Checking connection…</small><button id="connectUSB" class="mapact">Connect USB</button></div>
-<p id="cableNote" hidden></p>
+<div class="serialPanel">
+<div class="row"><strong id="transport">Checking connection…</strong><small id="wireType"></small></div>
+<button id="connectUSB" class="primary wide">Connect serial</button>
+<div id="ports" class="connections"></div>
+</div>
+<p id="cableNote" role="status" hidden></p>
 <script>
 (function(){
-const el=id=>document.getElementById(id),b=el("connectUSB");
-b.onclick=()=>Phone.serialConnect();
-function show(){
- if(!Phone.transport)return;
- const t=JSON.parse(Phone.transport());
- b.hidden='@APP_TARGET@'!=='range';
- b.disabled=!!t.busy;b.textContent=t.usb?'Disconnect USB':'Connect USB';
- el('transport').textContent=t.usb?'USB · Rover':Phone.state()?'Wi-Fi · Rover':'Rover disconnected';
- el('cableNote').hidden=!t.note||t.note.startsWith('Connect the rover')||t.note.startsWith('USB dashboard')||t.note==='Wi-Fi selected.';
- el('cableNote').textContent=t.note||''
-}
-setInterval(show,700)
+ const el=id=>document.getElementById(id),b=el('connectUSB'),s3='@APP_TARGET@'==='s3-n16r8';
+ b.onclick=()=>Phone.serialConnect();
+ const path=(label,info)=>'<div><b>'+label+'</b><span>'+info+'</span></div>';
+ el('ports').innerHTML=(s3?
+   path('USB / OTG','Serial and, in Ethernet mode, network access on one cable.')+
+   path('USB / UART','CH343 serial for setup and walks. No IP traffic.'):
+   path('USB serial','Connect the rover’s CP210x port for setup and walks.'))+
+   path('Rover Wi-Fi','Join @SSID@ for local access.'+(s3?' Unavailable in Ethernet mode.':''));
+ function show(){
+   if(!Phone.transport)return;
+   const t=JSON.parse(Phone.transport()),active=t.usb,net=t.network||'';
+   b.disabled=!!t.busy;b.textContent=t.busy?'Checking USB…':active?'Disconnect serial':'Connect serial';
+   b.classList.toggle('primary',!active);
+   el('transport').textContent=active?(t.base?'Base':'Rover')+' · USB serial':Phone.state()?'Rover · '+(net||'Network'):'No dashboard connected';
+   el('wireType').textContent=t.port?(active?'': 'Detected · ')+t.port:'';
+   el('cableNote').hidden=!t.note||active||t.note.startsWith('Connect the rover');
+   el('cableNote').textContent=t.note||'';
+ }
+ show();setInterval(show,850);
 })();
 </script>

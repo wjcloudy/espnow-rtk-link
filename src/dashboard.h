@@ -21,7 +21,7 @@ canvas{width:100%;height:148px;display:block;margin:12px 0}
 .line{border-top:1px solid var(--line);padding-top:12px;margin-top:13px}
 .flex,.form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:13px}
 .form select,.form input{font-size:16px;width:100%;min-width:0;margin-top:6px;background:#0e1a27;border:1px solid #33485e}
-.form label{min-width:0}button.primary{background:var(--mint);color:#0c2626}button.danger{color:#ffc59c;background:#413331}button.wide{display:block;width:100%;margin-top:10px}
+.form label{min-width:0}button.primary{background:var(--mint);color:#0c2627}button.danger{color:#ffc59c;background:#413331}button.wide{display:block;width:100%;margin-top:10px}
 #note{font-size:13px;color:var(--mint);padding:0 1px 12px;min-height:29px}#warning{background:#442b21;color:#ffdfbb;padding:10px;border-radius:10px;margin-bottom:12px}
 #results{margin-top:12px;border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:right;padding:7px 0;border-top:1px solid var(--line)}td:first-child,th:first-child{text-align:left}th{font-weight:500;color:var(--dim)}
 footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
@@ -58,10 +58,10 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <section id="radio"><article><div class="row"><h2>Radio settings</h2><small>Both boards</small></div>
 <div class="form"><label>ESP-NOW rate<select id="mode"><option>1 Mbps</option><option>6 Mbps</option><option>18 Mbps</option><option>LR 500 kbps</option><option>LR 250 kbps</option></select></label>
 <label>Transmit power limit<select id="power"><option>2 dBm</option><option>11 dBm</option><option>15 dBm</option><option>18 dBm</option></select></label></div>
-<div class="form"><label>Ping interval (ms)<input id="interval" type="number" inputmode="numeric" min="250" max="2000" value="1000"></label><label>On restart<select id="persist"><option>Keep old settings</option><option>Use these settings</option></select></label></div>
+<div class="form"><label>Ping interval (ms)<input id="interval" type="number" inputmode="numeric" min="250" max="2000" value="1000"></label><label>After applying<select id="persist"><option>Revert on restart</option><option>Save on both</option></select></label></div>
 <button class="primary wide" id="apply">Apply settings</button>
 <p id="radioWhy" role="status"></p>
-<p>If the link fails four times, the previous settings return. Transmit power also affects the hotspot.</p>
+<p>Both boards change together. Four missed pings restore the previous settings. Power also affects Wi-Fi.</p>
 </article></section>
 <article><div class="row"><h2>PWM brightness</h2><strong class="mint" id="lampNow">—</strong></div>
 <p>Single LED only. RGB brightness is set separately.</p>
@@ -74,7 +74,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <p id="encNote" role="status"></p></article>
 <article><div class="row"><h2>IP tunnel</h2><strong class="sky" id="airMode">—</strong></div>
 <p>Turn on to reach devices across ESP-NOW or share the base’s home Wi-Fi with the rover. RTCM corrections have priority.</p>
-<p>Leave off for local dashboard access, corrections alone or range walks. Stopping disconnects remote users.</p>
+<p>Leave off for serial, local setup, RTCM alone or range walks. Stopping cuts off forwarded connections.</p>
 <p id="airInfo">Requires v6 on both boards. Use encrypted mode.</p>
 <button class="wide" id="airSwitch" disabled>Start tunnel</button>
 <p>From the base USB Ethernet port or RangePair-Base hotspot, open the rover dashboard at 192.168.4.1 through the tunnel. The base at 192.168.5.1 offers TCP and UDP echo on port 5090. Its home Wi-Fi address is separate.</p>
@@ -82,7 +82,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <article><h2>2.4 GHz channel</h2>
 <p id="channelInfo">Waiting for rover</p>
 <div class="form"><label>New channel<select id="newch"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option></select></label><button id="move" style="align-self:end">Move pair</button></div>
-<p>Finish any walk first. Wi-Fi will briefly drop. The pair saves the new channel after a two-way check.</p></article>
+<p>Finish walks first. Rejoin the hotspot after both boards confirm the move.</p></article>
 <article id="hotspotPanel"><div class="row"><h2>Rover hotspot</h2><small class="mint" id="clients">Online</small></div>
 <p>Rover hotspot · 192.168.4.1</p>
 <p id="saved"></p>
@@ -92,7 +92,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <article><h2>RTK corrections</h2><a style="color:#61e5c5" href="/rtk">Open RTCM dashboard &rarr;</a></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.26 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.27 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250'];
@@ -112,10 +112,12 @@ function plot(){
 function update(s){
  window.showOta?.(s);window.showSecurity?.(s);
  if(!last||last.ch!==s.ch)$('newch').value=s.ch;
- text('channel',s.ch);text('channelInfo','Channel '+s.ch+(s.wState===3?' · Follows base Wi-Fi':' · ESP-NOW and Wi-Fi'));
- $('move').disabled=!!(s.wState===3||s.busy||s.pending||s.logging||s.age>5000);
+ text('channel',s.ch);text('channelInfo','Channel '+s.ch+(s.wState===3?' · Locked to base Wi-Fi. Disconnect it to move.':s.tunnel&&(s.isBase||s.rev<626)?' · Stop the tunnel to move.':' · ESP-NOW and Wi-Fi'));
+ $('move').disabled=!!((s.tunnel&&s.isBase)||s.wState===3||s.busy||s.pending||s.logging||s.age>5000);
  if(s.lamp!=null&&(!last||s.lamp!==last.lamp)&&document.activeElement!==$('lamp'))$('lamp').value=s.lamp/10;
  last=s;online=true;h=s.history;plot();
+ $('channel').parentNode.firstChild.data=(s.isBase?'Base':'Rover')+' · CH ';
+ $('record').closest('article').querySelector('h2').textContent=s.isBase?'Base walk log':'Rover walk log';
  const live=s.age<=Math.max(1300,s.interval*2.5), ok=live&&!s.busy;
  text('link',s.busy?'Testing':live?'Confirmed':'No radio link');
  $('link').style.color=live&&!s.busy?'var(--mint)':'var(--amber)';
@@ -160,14 +162,15 @@ function update(s){
  text('airMode',s.tunnel?'On':'Off');text('airSwitch',s.tunnel?'Stop tunnel':'Start tunnel');
  text('airCounts',s.fw===6?'IP packets · '+s.iptx+' sent / '+s.iprx+' received / '+s.ipdrop+' dropped':'');
  text('airInfo',s.fw!==6?'Update both boards to v6.':!s.enc?'Enable ESP-NOW encryption first.':s.tunnel?(s.wShare?'Base Wi-Fi shared · Check internet access on your device.':'Local networks linked · Connect the base to Wi-Fi for internet.'):s.note&&s.note.toLowerCase().includes('tunnel')?s.note:'Transport for TCP, UDP and ping between the two local networks.');
+ $('airSwitch').classList.toggle('primary',!s.tunnel);$('airSwitch').classList.toggle('danger',!!s.tunnel);
  $('airSwitch').disabled=s.fw!==6||upgrading||s.busy||s.pending||s.logging||!s.enc||(!live&&!s.tunnel);
  if(upgrading||(s.tunnel&&(!(s.rev>=624)||!(s.baseRev>=624))))$('apply').disabled=true;
  text('radioWhy',upgrading?'Wait for the update.':s.busy?'Stop the speed test first.':s.pending?'Waiting for the pair…':!live?'Waiting for a fresh radio ping.':$('apply').disabled?'Stop the tunnel or update both boards to v6.24.':s.tunnel?'Rate, power and ping timing sync live. The tunnel requires encryption.':'');
- if(upgrading||s.tunnel&&s.board!=='s3-n16r8')$('move').disabled=true;
+ if(upgrading||s.tunnel&&(s.board!=='s3-n16r8'||s.rev<626))$('move').disabled=true;
  if(upgrading||s.tunnel)for(const id of ['run','switchEnc','off','saveoff','saveon'])$(id).disabled=true;
  if(upgrading||s.tunnel&&!s.logging)$('record').disabled=$('mark').disabled=true;
  if(upgrading)for(const id of ['lampSave','lampLocal','blink'])$(id).disabled=true;
- if(/^(Base|Rover) offline/.test($('warning').textContent))hold=0;
+ if(/^(Base offline|Rover offline|No board connected)/.test($('warning').textContent))hold=0;
  if(Date.now()>hold){text('note',s.note);$('warning').hidden=true}
 }
 function warn(t){text('warning',t);$('warning').hidden=false;hold=Date.now()+3500}
@@ -185,7 +188,7 @@ function offlineControls(){
 offlineControls();
 async function poll(){if(window.uploadingNow?.()){setTimeout(poll,900);return}try{update(JSON.parse(await request('/state')))}catch(e){
  online=false;offlineControls();text('lampHelp','Connect to the rover hotspot or Android USB dashboard to save.');$('switchEnc').disabled=true;text('link',window.baseDashboard?'Base offline':'Rover offline');$('link').style.color='var(--amber)';
- ['down','up','rtt','quality'].forEach(k=>text(k,'—'));warn(window.baseDashboard?'Base offline. Check home Wi-Fi.':'Rover offline. Check the hotspot or USB connection.')
+ ['down','up','rtt','quality'].forEach(k=>text(k,'—'));warn(window.baseDashboard?'Base offline. Check home Wi-Fi.':window.Phone?'No board connected. Open Connections to choose USB or Wi-Fi.':'Rover offline. Check the hotspot or USB connection.')
 }finally{setTimeout(poll,last&&last.busy?1300:600)}}
 async function cmd(op,a=0,b=0,c=0,d=0){
  if(!online||busy)return warn(online?'Please wait for the current request.':'Rover offline. Reconnect and retry.');busy=true;

@@ -29,10 +29,11 @@ window.Pages=(()=>{
  paths.wifi='M2 8q10-10 20 0 M5 12q7-7 14 0 M8 16q4-4 8 0 M12 20h.1';
  paths.pins='M5 5h14v14H5zM9 9h6v6H9zM8 2v3m8-3v3M8 19v3m8-3v3M2 8h3m14 0h3M2 16h3m14 0h3';
  paths.indicators=paths.light;
+ paths.diagram=paths.rtk;
  paths.light='M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0';
  paths.moon='M20.5 14a9 9 0 0 1-10.6-11A9.2 9.2 0 1 0 20.5 14z';
  paths.screen='M3 4h18v13H3zM8 21h8M12 17v4';
- const labels={indicators:'Status LEDs',setup:'Setup wizard',wifi:'Base Wi-Fi',pins:'Pins & USB',receiver:'GPS receiver',rtk:'RTK + IP tunnel',diagram:'RTK + IP tunnel',stats:'RTK + IP tunnel',live:'Live signal',gps:'Signal map',tunnel:'IP tunnel',radio:'Radio',menu:'Menu',speed:'Radio speed test',walk:'Rover walk',connect:'USB & hotspot',light:'PWM brightness',security:'Encryption',channel:'Wi-Fi channel',firmware:'Firmware',diagnose:'Diagnostics',layers:'Map layers',tracks:'Saved GPS walks'};
+ const labels={indicators:'Status LEDs',setup:'Setup wizard',wifi:'Base Wi-Fi',pins:'Pins & USB',receiver:'GPS receiver',rtk:'Link & corrections',diagram:'Link diagram',stats:'Link statistics',live:'Live signal',gps:'Signal map',tunnel:'Tunnel & IP tests',radio:'Radio',menu:'Menu',speed:'Radio speed test',walk:'Rover walk',connect:'Connections',light:'PWM brightness',security:'Encryption',channel:'Wi-Fi channel',firmware:'Firmware',diagnose:'Diagnostics',layers:'Map layers',tracks:'Saved GPS walks'};
  const tabs={live:'Live',rtk:'Link',gps:'Map',radio:'Radio',menu:'Menu'};
  const main=qs('main'),bar=qs('nav'),header=qs('header'),gps=el('gps');
  const screens={},stack=[],positions={};
@@ -47,8 +48,8 @@ window.Pages=(()=>{
    screens[key]=n;
  };
  const groups=[
-  ['Overview',['live','setup','connect']],
-  ['Connections',['rtk','tunnel','wifi']],
+  ['Overview',['live','connect','setup']],
+  ['Network',['rtk','tunnel','wifi']],
   ['Hardware',['pins','indicators','receiver']],
   ['Radio',['radio','channel','security']],
   ['Field tests',['speed','walk']],
@@ -57,18 +58,18 @@ window.Pages=(()=>{
  ];
  const parentOf=id=>groups.find(([,items])=>items.includes(id))?.[0]||'Overview';
  const title=make('div','pageTitle','<button id="pageBack" aria-label="Go back">'+icon('back')+'</button><div class="heading"><small></small><h1 tabindex="-1"></h1></div>');
- const transport=el('transport').parentElement,offline=el('warning'),note=el('note');
+ const transport=el('transport').closest('.serialPanel'),offline=el('warning'),note=el('note');
  const mapHelp=gps.querySelector('details');
  document.body.append(el('alignPanel'));
  const version=header.querySelector('.appVersion');
  version.textContent=version.textContent.replace('Android ','');
  header.querySelector('strong').append(version);
  const status=make('button','deviceBadge','<span id="transportShort"></span>');
- status.dataset.go='connect';status.setAttribute('aria-label','USB and hotspot settings');
+ status.dataset.go='connect';status.setAttribute('aria-label','Connections and passwords');
  header.insertBefore(status,el('link'));
  bar.setAttribute('aria-label','Main pages');
  bar.innerHTML=Object.keys(tabs).map(id=>'<button data-go="'+id+'">'+icon(id)+tabs[id]+'</button>').join('');
- const lobby=make('div','quickLinks',row('setup')+row('rtk')+row('walk')+row('speed'));
+ const lobby=make('div','quickLinks',row('connect')+row('setup')+row('diagram')+row('walk'));
  const rail=make('aside','rail',groups.map(([name,items])=>'<h3>'+name+'</h3>'+items.map(id=>row(id)).join('')).join('')+row('menu'));
  rail.setAttribute('aria-label','All pages');
  document.body.append(rail);
@@ -89,7 +90,7 @@ window.Pages=(()=>{
  const hint=air.querySelector('button+p');
  const help=make('details','tip','<summary>Connecting a second device</summary>');
  help.append(hint);
- const guide=make('p','networkGuide','IP tests use <b>@SSID@</b> Wi-Fi.');
+ const guide=make('p','networkGuide','IP tests need a connection to the rover network.');
  add('rtk',el('rtkPanel'));
  add('tunnel',air,guide,card('checkIPs'),card('tcpProbe'),group('Link settings',['rtk','wifi']),help);
  air.insertBefore(counts,el('airSwitch'));
@@ -99,9 +100,12 @@ window.Pages=(()=>{
  const flash=el('blink');
  el('rBrightness').hidden=true;
  el('rLights').append(card('lamp'),flash);
- add('connect',box('Dashboard connection',transport,el('cableNote'),make('p','','@APP_TARGET@'==='range'?'Join @SSID@ over Wi-Fi or connect the rover with a CP210x USB adapter.':'Use USB / OTG for Ethernet, setup and GPS walks, or join @SSID@ in hotspot mode. The UART port is optional for serial access. For flashing use the S3 browser installer.')),card('saveon'));
+ add('connect',box('Control this pair',transport,el('cableNote')),
+   box('Network access',make('p','','The app uses the rover network for updates, IP checks and passwords. Serial controls and GPS walks work without the IP tunnel.'),make('button','wide','Pins & USB mode')),
+   card('saveon'));
+ screens.connect.querySelector('article:nth-child(2) button').dataset.go='pins';
  screens.connect.append(box('Secure dashboard',make('p','','The app verifies the board automatically. For browser access, check the certificate fingerprint before entering your dashboard password.'),make('details','tip','<summary>Show private web login</summary><p>https://192.168.4.1/</p><p>User · admin</p><p style="overflow-wrap:anywhere">Initial password · @DASH_PASSWORD@</p><p>Initial Wi-Fi password · @PASSWORD@</p><p>Saved passwords replace these defaults.</p><p style="overflow-wrap:anywhere">SHA-256 · @DASH_FINGERPRINT@</p>')));
- const passwords=make('details','tip','<summary>Change passwords</summary><p>Join the rover Wi-Fi. Set both passwords on first use. Later, leave a section blank to keep its password. Use 8–63 printable ASCII characters.</p>');
+ const passwords=make('details','tip','<summary>Change passwords</summary><p>Connect to rover Wi-Fi or USB Ethernet. Set both passwords on first use. Later, leave a section blank to keep its password. Use 8–63 printable ASCII characters.</p>');
  const fields=['Dashboard · admin','Confirm dashboard password','Both Wi-Fi hotspots','Confirm Wi-Fi password'].map(t=>{
   const label=make('label','',t),input=make('input','');
   input.type='password';input.autocomplete='new-password';input.maxLength=63;
@@ -160,31 +164,45 @@ window.Pages=(()=>{
  }
  function summary(){
    const t=Phone.transport?JSON.parse(Phone.transport()):{};
-   const masterAttached=(t.note||'').startsWith('Master connected.');
-   const transportText=t.busy?'USB…':t.usb?'USB':masterAttached?'Base':online?(last&&last.usbLan?'Ethernet':'Wi-Fi'):'Connect';
-   status.dataset.go=masterAttached?'firmware':'connect';
+   const base=!!(t.usb&&t.base);
+   const transportText=t.busy?'USB…':t.usb?(base?'Base':'Rover')+' · Serial':online?(last?.usbLan?'Rover · ETH':'Rover · Wi-Fi'):'Connect';
+   if(t.usb)delete status.dataset.tip;
+   if(t.note?.startsWith('Base detected.')&&!status.dataset.tip){
+     status.dataset.tip='1';go('connect');
+   }
+   const walkLabel=base?'Base walk':'Rover walk';
+   if(labels.walk!==walkLabel){
+     labels.walk=walkLabel;
+     document.querySelectorAll('.item[data-go="walk"] > span').forEach(e=>e.textContent=walkLabel);
+     screens.walk.setAttribute('aria-label',walkLabel);
+     if(current==='walk'){title.querySelector('h1').textContent=walkLabel;document.title=walkLabel+' · RangePair'}
+   }
+   status.dataset.go='connect';
    if(el('transportShort').textContent!==transportText)text('transportShort',transportText);
    status.classList.toggle('connected',online);
    bar.querySelector('[data-go=gps]').classList.toggle('running',!!window.gpsBusy);
    bar.querySelector('[data-go=rtk]').classList.toggle('running',!!(last&&online&&(last.tunnel||last.correcting)));
-   restriction.hidden=!(online&&last&&last.tunnel&&['channel','security','walk','speed','connect','firmware'].includes(current));
-   if(current==='diagnose')text('revision',online&&last&&last.rev?'Rover v'+Math.floor(last.rev/100)+'.'+last.rev%100+' · Base '+(last.baseRev&&last.age<5000?'v'+Math.floor(last.baseRev/100)+'.'+last.baseRev%100:'unconfirmed'):'');
+   restriction.hidden=!(online&&last&&last.tunnel&&(['security','walk','speed','firmware'].includes(current)||current==='channel'&&(base||last.rev<626)));
+   if(current==='diagnose'&&online&&last){
+    const v=n=>n?'v'+Math.floor(n/100)+'.'+n%100:'unknown';
+    text('revision','Base '+v(base?last.rev:last.baseRev)+' · Rover '+v(base?last.roverRev:last.rev));
+   }
    if(current==='tunnel'){
      if(last?.iptx==null)counts.textContent='';
      el('airSwitch').classList.toggle('primary',online&&last&&!last.tunnel);
      el('airSwitch').classList.toggle('danger',!!(online&&last&&last.tunnel));
-     if(!online){text('airMode','Unknown');text('airInfo','Connect to the rover to see tunnel status.');counts.textContent=''}
-     const transportKey=String(!!t.usb)+'/'+String(!!last?.usbLan);
+     if(!online){text('airMode','Unknown');text('airInfo','Connect a board to see tunnel status.');counts.textContent=''}
+     const transportKey=String(!!t.usb)+'/'+String(!!last?.usbLan)+'/'+t.network;
      if(guide.dataset.usb!==transportKey){
        guide.dataset.usb=transportKey;
-       guide.innerHTML=last&&last.usbLan?'IP tests use the rover USB Ethernet adapter.':t.usb?'Dashboard via USB · IP tests via <b>@SSID@</b> Wi-Fi.':'IP tests use <b>@SSID@</b> Wi-Fi.';
+       guide.textContent=t.network?'IP tests via rover '+t.network+'.':'IP tests need rover Wi-Fi or USB Ethernet. Serial alone carries no IP traffic.';
      }
    }
  }
  function render(id){
    if(current)positions[current]=window.scrollY;
    current=id;
-   el('linkHealth').hidden=['gps','layers','tracks'].includes(id);
+   el('linkHealth').hidden=['gps','layers','tracks','menu','connect','setup'].includes(id);
    const shared=['rtk','diagram','stats','wifi','receiver','pins','indicators'].includes(id);
    for(const k of Object.keys(screens))screens[k].hidden=k!==(shared?'rtk':id);
    if(shared)window.openReceiver(id);
@@ -194,7 +212,7 @@ window.Pages=(()=>{
    }
    title.querySelector('h1').textContent=labels[id];
    const root=['diagram','stats'].includes(id)?'rtk':id;
-   title.querySelector('small').textContent=id==='menu'?'RangePair':parentOf(root);
+   title.querySelector('small').textContent=id==='menu'?'RangePair':parentOf(root)===labels[id]?'Pair settings':parentOf(root);
    for(const b of rail.querySelectorAll('button')){
      if(b.dataset.go===root)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
    }

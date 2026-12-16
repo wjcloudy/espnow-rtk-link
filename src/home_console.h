@@ -71,6 +71,11 @@ void service(Job j,bool busy,bool connected){
         setTunnelRequest(j.a);return;
     }
     if(!connected){message("Waiting for rover");return;}
+    if(j.op==9){
+        if(uplink||book->running||roverStatus.walking||tunnelActive)message("Check Wi-Fi, walks and tunnel first");
+        else switchPair(j.a);
+        return;
+    }
     if(j.op==1){
         request=esp_random()|1;result=0;
         if(beginRadioTrial(j.a,j.b,j.c,j.d,request))message("Checking radio settings");
@@ -109,7 +114,9 @@ void tick(){
         if(server)management::stop(&server);
         management::homeIP=management::homeMask=0;
         job={};
+#if !RANGE_N16R8
         if(!addr||!mask)return;
+#endif
     }
     Job j;
     portENTER_CRITICAL(&lock);
@@ -158,6 +165,7 @@ void tick(){
     portENTER_CRITICAL(&lock);
     memcpy(snapshot,buf,sizeof(snapshot));
     portEXIT_CRITICAL(&lock);
+    if(!addr||!mask)return;
     if(!server){
         management::homeIP=addr;management::homeMask=mask;
         httpd_uri_t routes[]={

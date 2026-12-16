@@ -83,9 +83,10 @@ for f in (root / "clients").rglob("*"):
         s=s.replace('package="uk.rangepair.field"', 'package="uk.rangepair.field.s3"')
         s=s.replace('android:name=".', 'android:name="uk.rangepair.field.')
         s=s.replace('android:label="RangePair"', 'android:label="RangePair S3"')
-        s=re.sub(r'<intent-filter>\s*<action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED".*?<meta-data [^>]+/>','',s,flags=re.S)
-        if 'USB_DEVICE_ATTACHED' in s:
-            raise ValueError("Unexpected USB intent in S3 companion")
+    if args.target=="s3-n16r8" and f.name=="device_filter.xml":
+        # CH343 UART bridge, native CDC serial and composite CDC + NCM.
+        ids=((0x1a86,0x55d3),(0x303a,0x1001),(0x303a,0x4001))
+        s='<resources>\n'+''.join(f'    <usb-device vendor-id="{v}" product-id="{p}"/>\n' for v,p in ids)+'</resources>\n'
     if f.name == "map.js" and args.bounds:
         s = s.replace("const overview=null;", "const overview="+json.dumps(args.bounds)+";")
     for k, v in values.items():

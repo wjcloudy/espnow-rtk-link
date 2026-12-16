@@ -378,6 +378,12 @@ void rtkCommand(char* op,char* b,char* k){
     using namespace corrections;
     if(!op){refresh();logfUSB("RTK %s\n",rtkJson);return;}
     Settings conf;
+#if RANGE_N16R8
+    if(master&&!strcmp(op,"output")&&b&&strlen(b)==1&&b[0]>='0'&&b[0]<='1'){
+        Job j{14,b[0]-'0',0,0,0};
+        logLineUSB(!setupAP&&jobs&&linked()&&xQueueSend(jobs,&j,0)?"RP OK":"RP ERROR");return;
+    }
+#endif
     if(!master&&!strcmp(op,"output")&&b&&strlen(b)==1&&b[0]>='0'&&b[0]<='1'){
         setOutput(b[0]-'0');logLineUSB("RP OK");return;
     }

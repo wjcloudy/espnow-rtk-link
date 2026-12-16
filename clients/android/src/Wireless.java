@@ -18,7 +18,7 @@ final class Wireless {
         if(target<1||target>3||Survey.current!=null||!active.compareAndSet(false,true))return;
         new Thread(()->{
             HttpURLConnection c=null;
-            percent=0;note="Opening the rover hotspot…";
+            percent=0;note="Connecting to the rover…";
             try{
                 Network n=Link.wifi();
                 c=DashboardTls.open(n,"update");
@@ -39,7 +39,7 @@ final class Wireless {
                     }
                 }
                 note="Verifying the firmware image…";
-                if(c.getResponseCode()!=200)throw new IOException("Rover rejected update. Check v6.8, encryption and link.");
+                if(c.getResponseCode()!=200)throw new IOException("Rover rejected update. Check both versions, encryption and signal.");
                 note="Upload verified. Check radio progress and reconnect after reboot.";
             }catch(Exception ex){note="Update request failed. "+ex.getMessage();}
             finally{if(c!=null)c.disconnect();active.set(false);}
@@ -76,7 +76,7 @@ final class Wireless {
     }
     static void checkIPs(){
         if(!active.compareAndSet(false,true))return;
-        checkedAt=0;roverIP="Checking Wi-Fi…";masterIP="Waiting for rover";percent=0;note="";
+        checkedAt=0;roverIP="Checking network…";masterIP="Waiting for rover";percent=0;note="";
         new Thread(()->{
             Network net=null;
             boolean local=false;
@@ -115,7 +115,7 @@ final class Wireless {
             }catch(Exception ex){
                 if(local)masterIP="TCP · "+failure(ex);
                 else{
-                    roverIP=net==null?"Join @SSID@ Wi-Fi":failure(ex)+" · Check rover";
+                    roverIP=net==null?"Use rover Wi-Fi or USB Ethernet":failure(ex)+" · Check rover";
                     masterIP="Skipped · Rover unavailable";
                 }
             }finally{checkedAt=SystemClock.elapsedRealtime();active.set(false);}
@@ -163,7 +163,7 @@ final class Wireless {
                 kbps=(int)Math.round(8.0*bytes/Math.max(1,SystemClock.elapsedRealtime()-start));
                 protocol=type;resultAt=SystemClock.elapsedRealtime();
                 note=type+" echo · "+kbps+" kbps returned · "+bytes+" bytes verified";
-            }catch(Exception e){note="Echo test failed · "+("Join @SSID@".equals(e.getMessage())?"Join @SSID@ Wi-Fi":failure(e));}
+            }catch(Exception e){note="Echo test failed · "+("Join @SSID@".equals(e.getMessage())?"Use rover Wi-Fi or USB Ethernet":failure(e));}
             finally{active.set(false);}
         },"RangePair echo").start();
     }

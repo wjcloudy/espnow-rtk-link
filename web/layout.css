@@ -265,12 +265,77 @@ html:has(.app68){background:var(--bg)}
 .console #publicAccess b,.console #publicAccess a{color:var(--amber);font-weight:650}
 .console #publicAccess span{display:block;color:var(--text2);font-size:13px}
 
-#linkHealth{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px 10px;padding:12px 26px;background:var(--card);border-bottom:1px solid var(--line);align-items:center}
-#linkHealth a{color:var(--dim);font-size:12px;font-weight:600;line-height:1.45;display:flex;align-items:center;gap:7px;text-decoration:none;min-width:0}
-#linkHealth a:hover,#linkHealth a:focus-visible{color:var(--sky);text-decoration:underline}
-#linkHealth a:before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.55}
-#linkHealth [data-state=ok]:before{background:#22ba8b;opacity:1}
-#linkHealth [data-state=warn]:before{background:#f39846;opacity:1}
-.recovery #linkHealth{display:none}
-@media(max-width:1190px){#linkHealth{grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 14px}}
-@media(max-width:540px){#linkHealth{grid-template-columns:1fr 1fr;gap:5px 9px}#linkHealth a{font-size:11px;padding-block:2px}}
+
+/* Keep the link strip independent from the old page and bottom-tab nav rules. */
+#linkHealth:not([hidden]){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:10px 26px;background:var(--glass);border-bottom:1px solid var(--line);align-items:center}
+body #linkHealth a[data-state]{background:none;color:var(--text2);display:flex;align-items:center;justify-content:center;text-align:center;gap:7px;font:550 12px/1.35 system-ui;min-width:0;min-height:30px;padding:3px;border-radius:9px;letter-spacing:-.15px;text-decoration:none}
+body #linkHealth a[data-state]:hover{background:var(--surface3);color:var(--text)}
+#linkHealth a:before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--dim);opacity:.5}
+#linkHealth [data-state=ok]:before{background:#24c98b;opacity:1;box-shadow:0 0 0 3px #22ba8b14}
+#linkHealth [data-state=warn]:before{background:#ef9c46;opacity:1;box-shadow:0 0 0 3px #ef9c4615}
+.recovery #linkHealth{display:none!important}
+.app68 #linkHealth:not([hidden]){padding:6px 8px}
+@media(max-width:1190px){#linkHealth:not([hidden]){grid-template-columns:repeat(3,minmax(0,1fr));padding:6px 12px;gap:2px}}
+@media(max-width:540px){body #linkHealth a[data-state]{font-size:11px;justify-content:start;padding-left:6px;gap:5px}#linkHealth:not([hidden]){padding:6px 10px}}
+@media(max-width:375px){#linkHealth:not([hidden]){grid-template-columns:1fr 1fr}}
+/* Field and desktop actions share a monochrome hierarchy. */
+:is(.console,.app68) :is(main,#rtkPanel) :is(button:not(.item,.lockHint,.mapact,[data-view],[value],#pageBack),#csv,.action){
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;
+ min-height:38px;padding:8px 14px;border:1px solid var(--edge);border-radius:11px;
+ background:color-mix(in srgb,var(--text) 5%,transparent);color:var(--text);
+ font:600 13.5px/1.35 "Segoe UI",system-ui,sans-serif;letter-spacing:-.16px;text-decoration:none;
+ box-shadow:inset 0 1px #fff1,0 1px 2px #0001;cursor:pointer;
+ transition:transform .15s,box-shadow .15s,background-color .15s,border-color .15s}
+:is(.console,.app68) :is(main,#rtkPanel) :is(button.primary,#csv,#rSend,#rApply,#rSaveLimit,#rSave,#rJoin,#rSavePins,#rLightSave,#rToggle:not(.stopRoute)){
+ background:var(--text);color:var(--bg);border-color:transparent;box-shadow:0 2px 6px #0002}
+:is(.console,.app68) :is(main,#rtkPanel) :is(button.danger,.stopRoute,#rForget,#cancelRelay){background:#e2595510;color:var(--danger);border-color:#e2595538}
+:is(.console,.app68) :is(main,#rtkPanel) button:disabled{opacity:.48;cursor:not-allowed;box-shadow:none}
+:is(.console,.app68) :is(main,#rtkPanel) :is(button.wide,.gpwide,#csv){min-height:42px;border-radius:12px}
+:is(.console,.app68) :is(main,#rtkPanel) :is(select,input:not([type=checkbox],[type=range],[type=file])){
+ background-color:color-mix(in srgb,var(--bg) 36%,var(--card));border:1px solid var(--edge);border-radius:11px;
+ font-weight:500;min-height:42px;box-shadow:inset 0 1px 3px #0001}
+:is(.console,.app68) :is(main,#rtkPanel) select{
+ appearance:none;cursor:pointer;padding:9px 29px 9px 12px!important;
+ background-image:linear-gradient(45deg,transparent 49%,var(--dim) 51%),linear-gradient(135deg,var(--dim) 49%,transparent 51%);
+ background-position:calc(100% - 16px) 51%,calc(100% - 11px) 51%;background-size:5px 5px;background-repeat:no-repeat}
+:is(.console,.app68) :is(main,#rtkPanel) :is(input,select):focus{outline:2px solid var(--sky);outline-offset:1px}
+:is(.console,.app68) :is(main,#rtkPanel) select:disabled{opacity:.62;cursor:not-allowed}
+:is(.console,.app68) :is(main,#rtkPanel) #rTarget{margin:0;color:var(--sky);font-weight:650}
+:is(.console,.app68) :is(main,#rtkPanel) #rSide{border-color:color-mix(in srgb,var(--sky) 45%,var(--line));font-weight:650}
+:is(.console,.app68) .connections>div{padding:13px 0;display:grid;gap:3px;font-size:14px}
+:is(.console,.app68) .connections>div+div{border-top:1px solid var(--line)}
+:is(.console,.app68) .connections span{color:var(--dim);font-size:13px;line-height:1.5}
+:is(.console,.app68) .connections a{color:var(--sky);font-weight:550;text-decoration:none;justify-self:start}
+:is(.console,.app68) .connections b{font-weight:650;color:var(--text)}
+:is(.console,.app68) :is(#thisBoard,#wireType){color:var(--mint)}
+.console #routes{grid-row:span 2}
+.console #routes h2{margin:0}
+.console #homeWifi h2:not(:first-child){padding-top:20px;border-top:1px solid var(--line);margin-top:18px}
+.console #homeWifi a{color:var(--sky);font-weight:600;display:inline-block;margin-top:8px;text-decoration:none}
+.console #homeWifi p{margin:0}
+.console #radio{grid-row:span 2}
+.console #note:empty,.console #radioWhy:empty{display:none}
+.console #updatePanel article+article{margin-top:14px}
+.console #updatePanel input[type=checkbox]{width:auto;height:16px;vertical-align:middle;margin-right:6px;accent-color:var(--mint)}
+.console #updatePanel #publicBuild{margin-top:14px;border-top:1px solid var(--line)}
+.console :is(#tunnel,#diagnose) .action{margin-top:16px}
+.app68 #cableNote{color:var(--amber)}
+.app68 .deviceBadge{white-space:nowrap}
+:is(.console,.app68) #rtkPanel button[data-link]{color:var(--text2);font-size:13px}
+:is(.console,.app68) #rtkPanel button[data-link]:after{content:"→";font-size:15px;color:var(--dim)}
+@media(hover:hover){
+ :is(.app68,.console) :is(main,#rtkPanel) button:enabled:hover{border-color:color-mix(in srgb,var(--text) 32%,transparent);transform:translateY(-1px);box-shadow:0 4px 14px #0002}
+ :is(.app68,.console) :is(main,#rtkPanel) button.primary:enabled:hover{box-shadow:0 5px 23px #8884;filter:brightness(.96)}}
+:is(.app68,.console) :is(main,#rtkPanel) button:enabled:active{transform:scale(.98)}
+@media(max-width:740px){
+ :is(.console,.app68) :is(main,#rtkPanel) button:not(.item,.mapact,[data-view],[value],#pageBack){padding-inline:10px;min-height:44px}
+ :is(.console,.app68) :is(main,#rtkPanel) select{font-size:14px}
+ .console #radio,.console #routes{grid-row:auto}}
+@media(prefers-reduced-motion:reduce){button{transition:none!important;transform:none!important}}
+:is(#apply,#rSave,#rLightSave,#rSavePins,#rSaveLimit,#lampSave,#rBoth,#rJoin,#saveon,#rApply){--glyph:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 12l5 5L20 6'/></svg>")}
+:is(#blink,#rLightTest){--glyph:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 21h6M9 17h6c0-3 4-3 4-8a7 7 0 1 0-14 0c0 5 4 5 4 8Z'/></svg>")}
+:is(#connectUSB,#rChangeUsb){--glyph:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 3v6m8-6v6M5 9h14v3a7 7 0 0 1-14 0zM12 19v3'/></svg>")}
+:is(#airSwitch,#rToggle,#tcpProbe,#udpProbe){--glyph:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 7h17l-4-4M21 17H4l4 4'/></svg>")}
+:is(#run,#checkIPs,#rScan,#checkRelease){--glyph:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M19 7A8 8 0 1 0 20 15M19 3v5h-5'/></svg>")}
+:is(#csv,#install,#otaStart,#updateFile){--glyph:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5'/></svg>")}
+:is(#apply,#rSave,#rLightSave,#rSavePins,#rSaveLimit,#lampSave,#rBoth,#rJoin,#saveon,#rApply,#blink,#rLightTest,#connectUSB,#rChangeUsb,#airSwitch,#rToggle,#tcpProbe,#udpProbe,#run,#checkIPs,#rScan,#checkRelease,#csv,#install,#otaStart,#updateFile)::before{content:"";flex:none;width:15px;height:15px;background:currentColor;mask:var(--glyph) center/contain no-repeat}

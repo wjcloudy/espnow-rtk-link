@@ -41,11 +41,18 @@ final class Link {
         if(board!=null){
             try{return board.transact(path,body);}
             catch(IOException ex){
-                if(path.equals("state"))board.disconnect("USB lost. Retrying over Wi-Fi.");
+                if(path.equals("state"))board.disconnect("Serial disconnected. Checking Ethernet and Wi-Fi.");
                 throw ex;
             }
         }
         return http(path,body);
+    }
+    static String networkName(){
+        try{
+            NetworkCapabilities caps=ctx.getSystemService(ConnectivityManager.class).getNetworkCapabilities(wifi());
+            if(caps!=null)return caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)?"USB Ethernet":"Wi-Fi";
+        }catch(Exception ignored){}
+        return "";
     }
     static Network wifi()throws IOException{
         ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
