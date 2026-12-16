@@ -99,7 +99,7 @@ int main(){
     assert(broadScan());
     serviceStation();
     assert(!broadScan()&&info.rows==1);
-    Request join{Join,{"test","test-only",1},11};
+    Request join{Join,{"test","test-only",1,{}},11};
     apply(join);
     assert(broadScan());
     serviceStation();

@@ -136,7 +136,9 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   assert(await page.isDisabled('#rToggle'));
   assert.match(await page.textContent('#rTunnelNote'),/walk/);
   await page.route('**/rtk/state',()=>{});
-  await page.waitForFunction(()=>/stale|timed out/i.test(document.getElementById('rStatus').textContent),null,{timeout:5500});
+  // A correction frame can age out while the dashboard is still connected.
+  // Only loss of telemetry should disable the settings controls.
+  await page.waitForFunction(()=>/^(Telemetry stale|Rover timed out)/.test(document.getElementById('rStatus').textContent),null,{timeout:5500});
   assert(await page.isDisabled('#rSave'));
   await page.unroute('**/rtk/state');
   rtk.logging=0;
