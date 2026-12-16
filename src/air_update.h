@@ -1,5 +1,5 @@
 #include "update_key.h"
-constexpr uint32_t RELEASE_ID=623;
+constexpr uint32_t RELEASE_ID=624;
 struct Manifest {
     uint8_t magic[4]; uint32_t version,size;
     uint8_t digest[32],r[32],s[32];
@@ -133,9 +133,12 @@ esp_err_t otaPost(httpd_req_t *r){
        httpd_req_get_hdr_value_str(r,"X-Target",value,sizeof(value))!=ESP_OK||strlen(value)!=1||
        value[0]<'1'||value[0]>'3')return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Bad target");
     unsigned target=value[0]-'0';
-    if(lanRestart||updating()||tunnelActive||verifyAt||switching||waiting||runUntil||apAt||book->running||
+    // Public target numbers are absolute. The transfer engine uses bit 0
+    // for the peer and bit 1 for the local board, regardless of uploader.
+    if(master)target=((target&1)<<1)|((target&2)>>1);
+    if(lanRestart||updating()||tunnelActive||verifyAt||switching||waiting||trial||stationBusy()||runUntil||apAt||(!master&&book->running)||
        ((target&1)&&(!encrypted||!lastOk||millis()-lastOk>5000)))
-        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Stop tests and tunnel. Master needs encrypted link.");
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Stop tests and tunnel. Peer needs encrypted link.");
     // A direct relay temporarily suspends heartbeats while transferring.
     // Capture the requirement before reading a potentially long upload.
     const bool fromRelay=httpd_req_get_hdr_value_str(r,"X-Pair-Relay",value,sizeof(value))==ESP_OK&&!strcmp(value,"1");

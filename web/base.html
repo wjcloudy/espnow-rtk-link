@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Base · RangePair</title>
+<style>
+:root{color-scheme:dark;--bg:#101115;--panel:#1b1c22;--edge:#34363e;--text:#f3f4fa;--sub:#b4b7c4;--accent:#45dfa0;--blue:#85bdff}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#f5f6f8;--panel:white;--edge:#dddfe6;--text:#191a20;--sub:#555966;--accent:#087452;--blue:#115dac}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui;background:var(--bg);color:var(--text)}
+main,header div{max-width:970px;margin:auto;padding:18px}header{background:var(--panel);border-bottom:1px solid var(--edge)}
+header div,nav{display:flex;gap:16px;flex-wrap:wrap;align-items:center}header b{font-size:19px;letter-spacing:-.7px;margin-right:auto}
+small,nav{font-size:13px;color:var(--sub)}nav span:before{content:"";background:currentColor;display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:100%}
+[data-ok="1"]:before{background:var(--accent)}section,article,aside{border:1px solid var(--edge);background:var(--panel);border-radius:16px;padding:20px}
+h1,h2{margin:0;letter-spacing:-.7px}h1{font-size:26px;margin:8px 0 16px}h2{font-size:19px}
+p,label,output{font-size:14px;color:var(--sub);display:block}aside{border-color:#bd8e30;margin-bottom:15px}a,output{color:var(--blue)}a{font-weight:600}output{margin-top:10px}
+section{margin-bottom:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}article{min-width:0}
+input,select,button{font:inherit;display:block;width:100%;min-height:44px;padding:9px 11px;color:var(--text);border:1px solid var(--edge);border-radius:10px;background:var(--bg);margin-top:5px}
+input[type=file]{padding:9px;overflow:hidden}label,button{margin-top:14px}button{font-weight:650;cursor:pointer}button.primary{background:var(--text);color:var(--bg)}
+button:disabled{opacity:.45;cursor:default}progress{width:100%;accent-color:var(--accent)}[hidden]{display:none!important}
+@media(min-width:740px){section{display:flex;align-items:center;gap:18px}section button{flex:none;max-width:190px;margin:0}section div{flex:1}}
+@media(max-width:739px){.grid{grid-template-columns:1fr}header div,main{padding:14px}section,article{padding:16px}}
+</style></head><body>
+<header><div><b>RangePair</b><small id="ver">Base · Home Wi-Fi</small><nav><span id="link">Checking radio</span><span id="route">Tunnel</span></nav></div></header>
+<main><small id="addr"></small><h1>Base dashboard</h1>
+<aside id="warning" hidden><b>Default passwords are public</b><br>Change both passwords on the rover. The base uses the same login.</aside>
+<section><div><h2>IP tunnel</h2><p>Turn on for rover internet access and forwarded services. This page stays available with the tunnel off.</p>
+<a hidden id="rover" href="/" target="_blank" rel="noopener">Open rover dashboard ↗</a><output id="connection"></output></div>
+<button id="toggle" disabled>Start tunnel</button></section>
+<div class="grid"><article><h2>Radio settings</h2><p id="actual">Waiting for the base…</p>
+<label>ESP-NOW rate<select id="mode"><option>1 Mbit/s</option><option>6 Mbit/s</option><option>18 Mbit/s</option><option>LR 500 kbit/s</option><option>LR 250 kbit/s</option></select></label>
+<label>Transmit power limit<select id="power"><option>2 dBm</option><option>11 dBm</option><option>15 dBm</option><option>18 dBm</option></select></label>
+<label>Ping interval (ms)<input type="number" id="ms" required min="250" max="2000" value="1000"></label>
+<label>On restart<select id="save"><option>Keep previous settings</option><option>Use new settings</option></select></label>
+<button class="primary" id="apply" disabled>Apply to pair</button><output id="result"></output>
+<p>Power also affects base Wi-Fi. After four missed pings the previous settings return.</p></article>
+<article><h2>Wireless update</h2><p>The base receives a private .rpu file over Wi-Fi. Rover updates continue over ESP-NOW. Keep both boards powered.</p>
+<label>Update target<select id="target"><option value="1">Base only</option><option value="2">Rover only</option><option value="3">Both · rover first</option></select></label>
+<label>Pair package<input type="file" id="file" accept=".rpu"></label>
+<button class="primary" id="install" disabled>Review update</button>
+<output id="reason"></output><progress hidden id="bar" max="100"></progress><output id="report" role="status"></output>
+<p>Stop the tunnel and finish tests before updating. When done, restart the tunnel here.</p></article></div></main>
+<script>
+const $=id=>document.getElementById(id),set=(id,text)=>$(id).textContent=text;
+const ver=n=>'v'+Math.floor(n/100)+'.'+n%100;
+const selected=id=>$(id).selectedIndex;
+let last,dirty=false,working=false,watch=null;
+set('addr','HOME WI-FI  /  '+location.hostname);
+for(const key of ['mode','power','ms','save'])$(key).oninput=()=>dirty=true;
+function paint(s){
+ last=s;
+ const unavailable=!s||working||s.busy||s.waiting;
+ $('toggle').disabled=!!(unavailable||!s.enc||!s.link&&!s.on);
+ $('apply').disabled=!!(unavailable||!s.link);
+ const why=!s?'Base unavailable. Retrying…':s.on?'Stop the tunnel above to update.':unavailable?'Waiting for the base…':$('target').value!=='1'&&(!s.link||!s.enc)?'Connect the encrypted rover first.':!$('file').files.length?'Select your pair package.':'';
+ $('install').disabled=!!why;set('reason',why);
+ set('link',s?.link?'Radio linked':'No radio link');set('route',s?.on?'Tunnel on':s?'Tunnel off':'Unknown');
+ $('link').dataset.ok=s?.link||0;$('route').dataset.ok=s?.on||0;
+ $('rover').hidden=!s?.port;
+ if(!s){set('connection','Reconnecting to the base…');return}
+ if(s.port)$('rover').href='https://'+location.hostname+':'+s.port+'/rtk#diagram';
+ set('connection',s.waiting?'Waiting for the pair…':s.on&&!s.port?'No active dashboard forward.':'');
+ set('ver','Base · '+ver(s.rev));$('warning').hidden=!s.init;
+ set('toggle',s.on?'Stop tunnel':'Start tunnel');
+ if(!dirty){$('mode').selectedIndex=s.m;$('power').selectedIndex=s.p;$('ms').value=s.ms}
+ set('actual','CH '+s.ch+' · '+$('mode').options[s.m].text+' · '+$('power').options[s.p].text+' · '+s.ms+' ms');
+ set('result',!s.link?'Waiting for rover pings.':s.trial?'Testing new settings…':['','Applied','Applied and saved','Request failed. Check link.','Rolled back','Applied but save failed'][s.result]);
+ if(watch&&!working){
+  const progress=$('bar');progress.hidden=false;progress.value=s.pct;
+  if(watch.boot!==s.boot){
+   set('report',watch.dest!==2&&s.rev===watch.rev&&!s.busy?'Base restarted on '+ver(s.rev):'Checking restart…');
+   if(!s.busy){watch=null;progress.hidden=true}
+  }else if(s.ota===6||s.ota===7){
+   set('report',s.ota===6?'Rover verified on '+ver(watch.rev):'Update failed. Check the link.');progress.hidden=true;watch=null
+  }else set('report',(['Starting','Uploading','Sending to rover','Checking rover restart','Installing on base','Restarting base'][s.ota]||'Checking')+' · '+s.pct+'%')
+ }
+}
+async function poll(){
+ if(!working)try{let r=await fetch('/base');if(!r.ok)throw Error();let s=await r.json();paint(s.rev?s:null)}catch{paint(null)}
+ setTimeout(poll,1200)
+}
+async function submit(body,target=0){
+ working=true;paint(last);
+ const id=target?'report':'result',headers={'X-RangePair':'1'};
+ if(target)headers['X-Target']=String(target);
+ try{
+  const r=await fetch(target?'/update':'/base',{method:'POST',body,headers});
+  if(!r.ok)throw Error(await r.text());
+  if(!target){if(body.startsWith('1 '))dirty=false;set(id,'Checking…')}
+ }catch(e){watch=null;set(id,e.message||'Check the base connection.')}
+ finally{working=false}
+}
+$('toggle').onclick=()=>{if(confirm(last.on?'Stop forwarding and disconnect rover internet traffic?':'Share the base uplink and activate saved port forwards?'))submit('2 '+Number(!last.on)+' 0 0 0')};
+$('apply').onclick=()=>{if($('ms').reportValidity()&&confirm('Apply the radio settings to this pair? Traffic may pause briefly.'))submit([1,selected('mode'),selected('power'),Number($('ms').value),selected('save')].join(' '))};
+$('target').onchange=$('file').onchange=()=>paint(last);
+$('install').onclick=async()=>{
+ const f=$('file').files[0],dest=+$('target').value;
+ if(!f||!last)return;
+ const head=new DataView(await f.slice(0,12).arrayBuffer());
+ if(!last||head.byteLength!==12||head.getUint32(8,true)+108!==f.size||head.getUint32(4,true)<last.rev)return set('report','Invalid or older update package.');
+ const rev=head.getUint32(4,true);
+ if(confirm('Install '+ver(rev)+' on '+$('target').selectedOptions[0].text+'? Keep power connected.')){
+  watch={rev,dest,boot:last.boot};set('report','Uploading and verifying…');submit(f,dest)
+ }
+};
+poll();
+</script></body></html>

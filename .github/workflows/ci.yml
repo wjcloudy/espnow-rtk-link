@@ -33,6 +33,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/ui" --no-save --ignore-scripts playwright@1.56.1
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_PATH="$(command -v google-chrome)" node tests/setup.cjs
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_PATH="$(command -v google-chrome)" node tests/base.cjs
 
   firmware:
     runs-on: ubuntu-latest

@@ -308,7 +308,11 @@ void syncAccess(const Event& e){
         if(change.generation==h.seq&&validAccess(change)&&
            prefs.putBytes("access",&change,sizeof(change))==sizeof(change)){
             bool rotate=apMaster&&strcmp(accessConfig.wifi,change.wifi);
+#if RANGE_USB_NCM
+            if(management::homeIP)management::stop(&server);
+#endif
             accessConfig=change;
+            memcpy(management::expected,change.web,32);
             if(rotate&&!rekeyHotspot()){
                 logLineUSB("ERROR base hotspot key change, stopping tunnel");
                 setTunnelRequest(false);
@@ -334,7 +338,7 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=623 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=624 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -346,7 +350,7 @@ void heartbeat() {
     uint32_t start=micros();
     if (exchange(frame(PING,bootId,++seq,intervalMs),PONG,e)) {
         uint32_t elapsed=micros()-start;
-        successes++;
+        successes++;lastOk=millis();
         lights::ping(e.signal);
         int tx=lastRate;
         // Repeat the result on later confirmations in case the first is lost.
@@ -523,8 +527,9 @@ void benchmark(unsigned seconds,unsigned size) {
     nextPing=millis()+150;
 }
 #include "master.h"
+#include "home_console.h"
 void help() {
-    if(RANGE_USB_NCM)logLineUSB("lan usb | lan wifi (save and restart)");
+    if(RANGE_USB_NCM)logLineUSB("lan usb | lan wifi (save and restart) | homeweb on|off (base)");
     logLineUSB("wifi scan|pause|resume|forget | rtk | rtk set BASE_BAUD_OR_0 IP_KBPS [ROVER_BAUD] | rtk test COUNT | status | led (3s) | resetstats | hotspot on|off [save] | help");
     if (master) logLineUSB("mode 1m|6m|18m|lr500|lr250 | power low|normal|high|18\n"
         "low=2 normal=11 high=15 18=18 dBm caps. Check antenna gain and local limits.\n"
@@ -580,6 +585,12 @@ void command(char *line) {
     }
     if (!strcmp(cmd,"status")) {status(); return;}
     if(!strcmp(cmd,"rtk")){rtkCommand(arg,arg2,strtok(nullptr," \t"));return;}
+#if RANGE_USB_NCM
+    if(master&&!strcmp(cmd,"homeweb")){
+        logLineUSB(homeConsole::enable(arg)?"HOME saved":"HOME check uplink or use homeweb on|off");
+        return;
+    }
+#endif
     if(!strcmp(cmd,"relay")){
         if(!arg||!arg2||strcmp(arg,"confirm")||probing||directProbe||stationBusy()||setupAP||
            !startRadioCopy(arg2))logLineUSB("PROBE failed=check_signed_image_link_and_idle_state done=failed");
@@ -700,7 +711,7 @@ bool startBaseSetup(){
     esp_wifi_set_protocol(WIFI_IF_STA,BGN|WIFI_PROTOCOL_LR);
     configure(mode,powerIdx);
     httpd_uri_t routes[]={
-#if CONFIG_IDF_TARGET_ESP32C3
+#if CONFIG_IDF_TARGET_ESP32C3 || RANGE_USB_NCM
         {"/shell.js",HTTP_GET,shellScript,nullptr},
 #endif
         {"/layout.css",HTTP_GET,stylesheet,nullptr},{"/",HTTP_GET,correctionPage,nullptr},{"/rtk",HTTP_GET,correctionPage,nullptr},
@@ -857,12 +868,15 @@ void loop() {
     }
     bootCheck();otaTick();wan::tick();rtkTick();
     if(!directProbe)tunnelTick();
+#if RANGE_USB_NCM
+    if(master&&!setupAP)homeConsole::tick();
+#endif
     if (master) {
         Event req;
         if(nextEvent(req,0)&&!directProbe){
             if(!probing&&req.h.kind>=FW_BEGIN&&req.h.kind<=FW_STATUS)incomingOTA(req);
             else if(req.h.kind==IP_REQUEST)tunnelControl(req.h);
-            else if(!probing&&!updating()&&(!tunnelActive||req.h.kind==LED_REQ))remote(req.h);
+            else if(!probing&&!updating()&&(!tunnelActive||req.h.kind==LED_REQ||req.h.kind==REMOTE_SET))remote(req.h);
         }
         resolveChannel();
         if (!directProbe&&!broadScan()&&!updating()&&!isSecurity(alternate)&&due(nextPing)) heartbeat();

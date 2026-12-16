@@ -10,7 +10,7 @@ int main(){
     using namespace fieldPolicy;
     assert(!remoteBusy(8,false,true)&&remoteBusy(2,false,true));
     assert(remoteBusy(8,true,true));
-    assert(allowedInTunnel(4)&&allowedInTunnel(5)&&!allowedInTunnel(3));
+    assert(allowedInTunnel(1)&&allowedInTunnel(4)&&allowedInTunnel(5)&&!allowedInTunnel(3));
     assert(!allowRoute(true,true)&&allowRoute(false,true)&&allowRoute(true,false));
     IpFragments f;
     uint8_t p[1500]={0x45,0,0x05,0xdc};

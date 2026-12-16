@@ -41,7 +41,32 @@ inline bool browser(httpd_req_t *r){
     digest(auth,hash);
     return !mbedtls_ct_memcmp(hash,expected,sizeof(hash));
 }
+#if RANGE_USB_NCM
+static uint32_t homeIP,homeMask;
+inline uint32_t socketIP(int fd,bool remote){
+    sockaddr_storage addr{};socklen_t len=sizeof(addr);
+    auto* p=reinterpret_cast<sockaddr*>(&addr);
+    if(remote?getpeername(fd,p,&len):getsockname(fd,p,&len))return 0;
+    if(addr.ss_family==AF_INET)return reinterpret_cast<sockaddr_in*>(&addr)->sin_addr.s_addr;
+#if LWIP_IPV6
+    if(addr.ss_family==AF_INET6){
+        auto* v=&reinterpret_cast<sockaddr_in6*>(&addr)->sin6_addr;
+        if(IN6_IS_ADDR_V4MAPPED(v)){
+            uint32_t ip;memcpy(&ip,v->s6_addr+12,4);return ip;
+        }
+    }
+#endif
+    return 0;
+}
+#endif
 inline esp_err_t guard(httpd_req_t *r){
+#if RANGE_USB_NCM
+    if(homeIP){
+        int fd=httpd_req_to_sockfd(r);
+        uint32_t peerIP=socketIP(fd,true);
+        if(!homeMask||socketIP(fd,false)!=homeIP||!peerIP||((peerIP^homeIP)&homeMask))return ESP_FAIL;
+    }
+#endif
     char key[sizeof(device)]{};
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");
@@ -82,6 +107,9 @@ bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N],bool base){
             httpd_ssl_stop(*handle);*handle=nullptr;return false;
         }
     }
+#if RANGE_USB_NCM
+    if(homeIP)return true; // Direct base console is HTTPS only.
+#endif
     // Keep HTTPS reachable even if the optional redirect cannot bind.
     if(!redirector::start(base))log_e("HTTP redirect unavailable");
     return true;

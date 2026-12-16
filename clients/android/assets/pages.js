@@ -167,7 +167,7 @@ window.Pages=(()=>{
    status.classList.toggle('connected',online);
    bar.querySelector('[data-go=gps]').classList.toggle('running',!!window.gpsBusy);
    bar.querySelector('[data-go=rtk]').classList.toggle('running',!!(last&&online&&(last.tunnel||last.correcting)));
-   restriction.hidden=!(online&&last&&last.tunnel&&['radio','channel','security','walk','speed','connect','firmware'].includes(current));
+   restriction.hidden=!(online&&last&&last.tunnel&&['channel','security','walk','speed','connect','firmware'].includes(current));
    if(current==='diagnose')text('revision',online&&last&&last.rev?'Rover v'+Math.floor(last.rev/100)+'.'+last.rev%100+' · Base '+(last.baseRev&&last.age<5000?'v'+Math.floor(last.baseRev/100)+'.'+last.baseRev%100:'unconfirmed'):'');
    if(current==='tunnel'){
      if(last?.iptx==null)counts.textContent='';

@@ -1,0 +1,118 @@
+#pragma once
+#if RANGE_USB_NCM
+// Opt-in S3 base control plane. HTTPS uses the pair credentials. Only the
+// local station address and directly connected subnet pass management::guard.
+namespace homeConsole {
+static char network[33];
+static uint32_t refreshAt=0;
+static bool loaded=false;
+static portMUX_TYPE lock=portMUX_INITIALIZER_UNLOCKED;
+static char snapshot[352]="{}";
+static Job job{};
+static unsigned request=0,result=0;
+bool enable(const char* arg){
+    if(!arg||setupAP||updating())return false;
+    if(!strcmp(arg,"on")){
+        if(!uplink||stationBusy()||!wan::saved.ssid[0]||
+           !prefs.putString("homeWeb",wan::saved.ssid))return false;
+    }else if(!strcmp(arg,"off")){
+        if(prefs.isKey("homeWeb")&&!prefs.remove("homeWeb"))return false;
+    }else return false;
+    loaded=false;refreshAt=0;return true;
+}
+esp_err_t page(httpd_req_t* r){
+    httpd_resp_set_type(r,"text/html; charset=utf-8");
+    httpd_resp_set_hdr(r,"Content-Encoding","gzip");
+    return httpd_resp_send(r,(const char*)baseHomePage,sizeof(baseHomePage));
+}
+esp_err_t state(httpd_req_t* r){
+    char copy[sizeof(snapshot)];
+    portENTER_CRITICAL(&lock);
+    memcpy(copy,snapshot,sizeof(copy));
+    portEXIT_CRITICAL(&lock);
+    httpd_resp_set_type(r,"application/json");
+    return httpd_resp_sendstr(r,copy);
+}
+esp_err_t action(httpd_req_t* r){
+    char token[8],body[28]={},extra;
+    Job j{};
+    if(httpd_req_get_hdr_value_str(r,"X-RangePair",token,sizeof(token))!=ESP_OK||strcmp(token,"1")||
+       !r->content_len||r->content_len>=sizeof(body)||!receiveHttp(r,body,r->content_len)||
+       strspn(body,"0123456789 ")!=r->content_len||
+       sscanf(body,"%1d %1d %1d %4d %1d%c",&j.op,&j.a,&j.b,&j.c,&j.d,&extra)!=5||
+       !((j.op==1&&valid(j.a,j.b)&&j.c>=250&&j.c<=2000&&j.d<=1)||
+         (j.op==2&&j.a<=1&&!j.b&&!j.c&&!j.d)))
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Invalid control");
+    portENTER_CRITICAL(&lock);
+    bool ok=!job.op&&!updating();
+    if(ok)job=j;
+    portEXIT_CRITICAL(&lock);
+    if(!ok)return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Busy");
+    return httpd_resp_sendstr(r,"Queued");
+}
+void tick(){
+    if(refreshAt&&!due(refreshAt))return;
+    refreshAt=millis()+250;
+    if(!loaded){
+        memset(network,0,sizeof(network));
+        if(prefs.isKey("homeWeb"))prefs.getString("homeWeb",network,sizeof(network));
+        loaded=true;
+    }
+    // Removing or replacing the saved profile revokes the opt-in too.
+    if(network[0]&&strcmp(network,wan::saved.ssid)){
+        prefs.remove("homeWeb");
+        memset(network,0,sizeof(network));
+    }
+    bool on=network[0]&&uplink&&WiFi.status()==WL_CONNECTED;
+    uint32_t addr=on?uint32_t(WiFi.localIP()):0,mask=on?uint32_t(WiFi.subnetMask()):0;
+    if(!addr||!mask||addr!=management::homeIP||mask!=management::homeMask){
+        if(server)management::stop(&server);
+        management::homeIP=management::homeMask=0;
+        job={};
+        if(!addr||!mask)return;
+    }
+    Job j;
+    portENTER_CRITICAL(&lock);
+    j=job;job={};
+    portEXIT_CRITICAL(&lock);
+    bool live=lastOk&&millis()-lastOk<5500;
+    bool busy=trial||stationBusy()||updating()||probing||directProbe||switching||alternate||pendingBoot()||runUntil;
+    if(j.op){
+        result=0;request=0;
+        if(busy||(!live&&(j.op==1||j.a)))result=3;
+        else if(j.op==2)setTunnelRequest(j.a);
+        else{
+            request=esp_random()|1;
+            if(!beginRadioTrial(j.a,j.b,j.c,j.d,request)){request=0;result=3;}
+        }
+    }
+    if(request&&!trial){
+        result=baseInfo.request!=request?4:baseInfo.saved==2?5:baseInfo.saved?2:1;
+        request=0;
+    }
+    unsigned port=0;
+    for(unsigned i=0;i<forwards::slots;i++){
+        const auto &f=installed.list[i];
+        if((forwardMask&(1u<<i))&&f.proto==6&&f.host==1&&f.inside==443)port=f.outside;
+    }
+    char buf[sizeof(snapshot)];
+    snprintf(buf,sizeof(buf),
+      "{\"rev\":%u,\"boot\":%u,\"ch\":%u,\"m\":%u,\"p\":%u,\"ms\":%u,\"on\":%u,\"link\":%u,\"port\":%u,"
+      "\"enc\":%u,\"busy\":%u,\"result\":%u,\"ota\":%d,\"pct\":%u,\"trial\":%u,\"init\":%u,\"waiting\":%u}",
+      unsigned(RELEASE_ID),unsigned(bootId),CHANNEL,mode,powerIdx,intervalMs,int(tunnelActive),live,port,
+      int(encrypted),busy,result,phaseCode(),otaProgress(),trial,!accessConfig.generation&&!strcmp(PASS,setupWifi),requestTunnel);
+    portENTER_CRITICAL(&lock);
+    memcpy(snapshot,buf,sizeof(snapshot));
+    portEXIT_CRITICAL(&lock);
+    if(!server){
+        management::homeIP=addr;management::homeMask=mask;
+        httpd_uri_t routes[]={{"/",HTTP_GET,page,nullptr},{"/base",HTTP_GET,state,nullptr},
+            {"/base",HTTP_POST,action,nullptr},{"/update",HTTP_POST,otaPost,nullptr}};
+        if(!management::start(&server,routes,true)){
+            management::homeIP=management::homeMask=0;
+            refreshAt=millis()+7000;
+        }
+    }
+}
+}
+#endif

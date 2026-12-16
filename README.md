@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.23.0">v6.23 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.24.0">v6.24 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** takes RTCM3 corrections from a fixed GNSS receiver. The **rover** delivers them to a mobile receiver over serial or to a local TCP client on port 2101. An optional IPv4 tunnel shares the ESP-NOW radio link, with corrections taking priority.
 
@@ -96,6 +96,24 @@ For example, a rover phone at `192.168.4.2` can open a home service at `192.168.
 ### Can the rover use home DHCP?
 
 The base connects to the router as an ordinary Wi-Fi station. [Standard three-address Wi-Fi frames](https://help.mikrotik.com/docs/spaces/ROS/pages/122388518/Wireless%20Station%20Modes) cannot preserve the individual Ethernet source addresses of multiple devices behind that station. A true transparent bridge would need a compatible uplink at both ends, such as a wired bridge or four-address Wi-Fi. An IPv4 proxy could relay DHCP and answer ARP for rover clients, but it would have different broadcast and discovery behaviour. RangePair does not implement either mode. For access without router changes, use the base hotspot directly or forward selected ports.
+
+## S3 base dashboard on home Wi-Fi
+
+From v6.24, the base can host its own control page. It runs independently of the IP tunnel and serves only clients on the home Wi-Fi subnet. This is optional and off by default.
+
+1. Save a trusted router in **Base Wi-Fi**. Change the public default passwords on the rover and let the boards synchronise over encrypted ESP-NOW.
+2. Connect to the S3 base serial console at 115200 baud. Send `homeweb on`. The base remembers the choice for this Wi-Fi network. Send `homeweb off` to disable it. A saved forwarding rule is a separate setting.
+3. Use the base address shown under **Base Wi-Fi**, for example `https://192.168.10.20/`. Include `https://`. Check the pair’s certificate fingerprint before entering the same admin login as on the rover. A browser may warn because this address was assigned by your router.
+4. **Radio settings** sets the data rate, transmit power limit and ping interval. These work with the tunnel running on v6.24. A change may briefly interrupt traffic. Use the rover dashboard with the tunnel stopped for channel or encryption changes.
+5. **Wireless update** accepts the private `.rpu` for this pair. Stop the tunnel on the base page and choose **Base only**, **Rover only** or **Both**. The base receives the file over Wi-Fi. With **Both**, it sends the update to the rover over ESP-NOW and verifies the rover restart before updating itself. Keep power connected. Restart the tunnel here when the boards have rejoined.
+
+| Example URL | Served by | Available when |
+| --- | --- | --- |
+| `https://192.168.10.20/` | S3 base on home Wi-Fi | Direct base page enabled, even with the tunnel off |
+| `https://192.168.10.20:8443/` | Rover through the base | TCP 8443 forwarded to rover 443, tunnel and sharing active |
+| `https://192.168.4.1/` | Rover on local Ethernet or hotspot | Local control works without the tunnel |
+
+The base and rover share credentials and exchange status. The full diagram, walk, GPS and hardware settings are on the rover. Stopping the tunnel closes the forwarded session. If the router changes the base IP, use its new address for both home URLs.
 
 ## Access a rover device from home
 

@@ -1,3 +1,9 @@
+bool beginRadioTrial(uint8_t m,uint8_t power,uint16_t ms,bool save,uint32_t id){
+    prevMode=mode;prevPower=powerIdx;prevInterval=intervalMs;
+    if(!configure(m,power)){configure(prevMode,prevPower);return false;}
+    trialRequest=id;intervalMs=ms;storeTrial=save;trial=true;misses=0;
+    nextPing=millis()+50;attempts=successes=0;status();return true;
+}
 // Phone requests use the selected ESP-NOW mode. The master remains
 // authoritative, including the save action and rollback of unreachable rates.
 void remote(const Header &h){
@@ -35,10 +41,7 @@ void remote(const Header &h){
     if(!allowed)return;
     seen=h.id;
     if(settings){
-        prevMode=mode;prevPower=powerIdx;prevInterval=intervalMs;
-        if(!configure(h.mode,h.power)){configure(prevMode,prevPower);return;}
-        trialRequest=h.id;intervalMs=ms;storeTrial=h.count>>16;trial=true;misses=0;
-        nextPing=millis()+50;attempts=successes=0;status();
+        beginRadioTrial(h.mode,h.power,ms,h.count>>16,h.id);
     }else{
         delay(25);benchmark(h.count,h.seq);
     }
