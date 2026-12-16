@@ -37,6 +37,7 @@ export async function assemble(pair,meta,original,legacy=false){
  checkPair(pair);
  if(pair.target!==meta.target||await sha(original)!==meta.sha256)throw Error('Incorrect or damaged firmware template.');
  const factory=new Uint8Array(original).slice(),app=factory.subarray(65536);
+ if(app.length<1024||app.length>0x140000)throw Error('Application does not fit the update slot.');
  if(app[0]!==233||app[23]!==1||await sha(app.subarray(0,-32))!==hex(app.subarray(-32)))throw Error('Invalid ESP application digest.');
  if(new TextDecoder().decode(app.slice(meta.offset,meta.offset+27))!=='RangePairProvisioningAreaV1')throw Error('Missing provisioning slot.');
  if(await sha(der(pair.dashCert))!==pair.dashPin)throw Error('Incorrect dashboard fingerprint.');

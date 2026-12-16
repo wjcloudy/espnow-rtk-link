@@ -34,6 +34,9 @@ elif args.pack:
     out=root/'dist/templates'
     out.mkdir(parents=True,exist_ok=True)
     app=(build/'firmware.bin').read_bytes()
+    # ELF section totals can omit alignment padding in the final ESP image.
+    if not 1024<=len(app)<=0x140000:
+        parser.error(f"{target} image ({len(app)} bytes) outside the OTA size limits")
     factory=(build/'firmware.factory.bin').read_bytes()
     assert factory[65536:]==app and app.count(marker)==1
     assert app[23]==1 and app[-32:]==hashlib.sha256(app[:-32]).digest()
