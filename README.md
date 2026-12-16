@@ -89,9 +89,13 @@ The gateway addresses on the two boards are fixed. Client leases can change. Eac
 | Tunnel on, no home Wi-Fi | Base and rover clients can contact the opposite subnet by IPv4 address. Local access works in the field with no router. |
 | Tunnel on, base connected (**Shared**) | The same local access plus outbound IPv4 from the rover through the base. Saved port forwards can accept connections from the base’s home subnet. |
 
-For example, a rover phone at `192.168.4.2` can open a home service at `192.168.10.50`. The base translates the source address and port (NAT), so that service sees the base at `192.168.10.20`. Replies return over ESP-NOW automatically. The home router needs no route to `192.168.4.x` for this. The base hotspot is intended for traffic to the rover. Sharing applies to traffic arriving over the radio from the rover.
+For example, a rover phone at `192.168.4.2` can open a home service at `192.168.10.50`. The base translates the source address and port ([ESP lwIP NAT](https://github.com/espressif/esp-lwip/blob/2.1.3-esp/src/core/ipv4/ip4_napt.c)), so that service sees the base at `192.168.10.20`. Replies return over ESP-NOW automatically. The home router needs no route to `192.168.4.x` for this. The base hotspot is intended for traffic to the rover. Sharing applies to traffic arriving over the radio from the rover.
 
 **Will devices show up on my home LAN?** Only the base gets a lease there. RangePair routes IPv4 packets. It does not bridge Ethernet, relay home DHCP, carry IPv6 or repeat broadcast and multicast discovery such as mDNS. Use numeric addresses first. The rover has no DNS proxy and does not copy the router’s DNS settings to clients. If numeric IPs work but names fail, configure a reachable DNS resolver on the client, such as your home router if it serves DNS. A phone may prefer mobile data and a laptop may prefer another gateway. Disable the competing connection for the test.
+
+### Can the rover use home DHCP?
+
+The base connects to the router as an ordinary Wi-Fi station. [Standard three-address Wi-Fi frames](https://help.mikrotik.com/docs/spaces/ROS/pages/122388518/Wireless%20Station%20Modes) cannot preserve the individual Ethernet source addresses of multiple devices behind that station. A true transparent bridge would need a compatible uplink at both ends, such as a wired bridge or four-address Wi-Fi. An IPv4 proxy could relay DHCP and answer ARP for rover clients, but it would have different broadcast and discovery behaviour. RangePair does not implement either mode. For access without router changes, use the base hotspot directly or forward selected ports.
 
 ## Access a rover device from home
 

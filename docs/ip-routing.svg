@@ -17,7 +17,9 @@ text{font:18px system-ui,sans-serif;fill:#f4f5f9}
 <text class="ip gold" x="48" y="92">192.168.10.1</text>
 <text class="label gold" x="460" y="58">HOME WI-FI  /  EXAMPLE</text>
 <text class="sub" x="460" y="90">Only the base joins this network and gets a lease here.</text>
-<path stroke="#84c8ff" stroke-width="3" d="M208 122V178 M208 349V411 M824 349V411 M398 261H634" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<g stroke="#84c8ff" stroke-width="3" marker-start="url(#arrow)" marker-end="url(#arrow)">
+<path d="M208 122V178"/><path d="M208 349V411"/><path d="M824 349V411"/><path d="M398 261H634"/>
+</g>
 <text x="227" y="156" class="sub">2.4 GHz Wi-Fi</text>
 <rect x="24" y="184" width="368" height="159" rx="14" class="card"/>
 <rect x="640" y="184" width="368" height="159" rx="14" class="card"/>
