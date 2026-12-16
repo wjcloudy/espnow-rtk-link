@@ -35,7 +35,17 @@ elif args.pack:
     out.mkdir(parents=True,exist_ok=True)
     app=(build/'firmware.bin').read_bytes()
     # ELF section totals can omit alignment padding in the final ESP image.
-    if not 1024<=len(app)<=(0x640000 if target=="s3-n16r8" else 0x140000):
+    # Verify the actual partition table, including the second OTA slot.
+    import struct
+    table=(build/'partitions.bin').read_bytes()
+    capacity={"range":0x140000,"s3":0x330000,"s3-n16r8":0x640000}[target]
+    slots={}
+    for i in range(0,len(table)-31,32):
+        magic,kind,sub,offset,size=struct.unpack_from("<HBBII",table,i)
+        if magic==0x50aa and kind==0:slots[sub]=(offset,size)
+    if slots!={16:(0x10000,capacity),17:(0x10000+capacity,capacity)}:
+        parser.error(f"{target} OTA layout does not match the firmware limits")
+    if not 1024<=len(app)<=capacity:
         parser.error(f"{target} image ({len(app)} bytes) outside the OTA size limits")
     factory=(build/'firmware.factory.bin').read_bytes()
     assert factory[65536:]==app and app.count(marker)==1

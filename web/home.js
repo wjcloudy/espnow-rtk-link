@@ -9,7 +9,7 @@ window.baseStatus=s=>{
  });
  if(el('live')){
   const peer=el('roverPage');
-  peer.hidden=!s.forward;
+  peer.hidden=!s.tunnel||!s.forward;
   peer.href=remote+'/';
   const note=el('baseNote');
   if(location.hostname==='192.168.5.1'){note.textContent='Local base network. Use the tunnel to reach the rover.';return}
@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  const el=id=>document.getElementById(id);
  if(!el('live'))return;
  el('channel').parentNode.firstChild.data='Base · CH ';
- el('live').insertAdjacentHTML('beforeend','<article><div class="row"><h2>Base dashboard</h2><a id="roverPage" hidden>Open rover ↗</a></div><p id="baseNote"></p><a href="/rtk#diagram">View live link →</a></article>');
+ el('live').insertAdjacentHTML('beforeend','<article><div class="row"><h2>Base dashboard</h2><a id="roverPage" hidden>Open rover ↗</a></div><p id="baseNote"></p><a class="action" href="/rtk#diagram">View live link →</a></article>');
  el('walk').querySelector('h2').textContent='Range walk · base log';
  el('walkinfo').before(Object.assign(document.createElement('p'),{textContent:'These samples stay on the base. The rover and Android keep separate logs.'}));
  const o=el('target').options;

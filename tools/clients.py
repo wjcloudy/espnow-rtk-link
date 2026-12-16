@@ -96,7 +96,8 @@ for f in (root / "clients").rglob("*"):
 shutil.copy(src/"dashboard.h", stage/"src")
 import receivers
 with (stage/"android/assets/pages.css").open("a",encoding="utf8") as f:
-    f.write("\n"+(root/"web/layout.css").read_text("utf8"))
+    for name in ("layout.css","controls.css"):
+        f.write("\n"+(root/"web"/name).read_text("utf8"))
 pages = stage/"android/assets/pages.js"
 pages.write_text((root/"web/setup.js").read_text("utf8")+"\n"+(root/"web/status.js").read_text("utf8")+"\n"+pages.read_text("utf8"),encoding="utf8")
 if args.target=="s3-n16r8":

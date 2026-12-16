@@ -61,6 +61,8 @@ On an installed pair, open [Setup wizard](https://192.168.4.1/#setup) from the d
 
 ![Live diagram showing the base and rover, UARTs, Wi-Fi uplink and tunnel](docs/screens/link.png)
 
+[Preview the phone layout](docs/screens/link-mobile.png) · Tap **Ports** on the base or rover for wiring and network details.
+
 1. Choose **Link → Settings** on Android or [RTK + IP tunnel](https://192.168.4.1/rtk#rtk) in the rover dashboard. From Windows open **Tunnel + OTA → RTK + IP tunnel**.
 2. Set **Base RX** and **Rover TX** to their receivers’ serial speeds. Choose **Save on both boards**. Open **Rover output** for TCP-only delivery or USB injection on the rover.
 3. For internet access, configure **Base Wi-Fi** before starting the tunnel. You can skip this for local access between the two ends.
@@ -131,13 +133,13 @@ Home Wi-Fi ↔ base NAT          ├─ RTCM →  + IP ↔  Rover 3   192.168.7.
 
 1. Upgrade the original N16R8 pair together. Keep its private JSON. Leave encryption on. On the base, select **Rovers & caster**. Use the direct base dashboard for changes.
 2. In the matching browser installer, open **Set up your pair → Add a rover**. Select the original private backup, choose slot 2, 3 or 4, and connect only the new board's USB-to-serial port. The installer identifies its station MAC, derives independent radio keys locally, and generates a separate dashboard identity. Save the new JSON. Install on that rover only.
-3. In **IP routing** pause the tunnel. In **Rovers & caster → Add or change a rover** select the same slot and enter its station MAC. Optionally set a unique home HTTPS port. This exposes the new rover login to the home subnet when sharing is active. Set a private dashboard password on that rover before enabling forwarding. Saving restarts the base. Renew the USB Ethernet lease to get the extra subnet routes.
+3. In **IP routing** pause the tunnel. In **Rovers & caster → Rovers → Add or change a rover** select the same slot and enter its station MAC. Optionally set a unique home HTTPS port. This exposes the new rover login to the home subnet when sharing is active. Set a private dashboard password on that rover before enabling forwarding. Saving restarts the base. Renew the USB Ethernet lease to get the extra subnet routes.
 4. Check online status, RSSI, acknowledgements and drop counters for each rover. Choose **IP routing → On → Save on base**. Each rover network serves its own DHCP leases. Avoid overlaps with the home LAN. Field networks use 192.168.4.0/24 through 192.168.8.0/24. Direct Wi-Fi with USB Ethernet reserves 192.168.253.0/24.
 5. Configure the common UART rates on the base. Choose the GPS output and pin mapping locally at each rover. Check an actual correction count at each receiver before relying on the link. Turn off the tunnel to test RTCM alone.
 
 **Choose how to deliver corrections on ESP-NOW**
 
-From v6.30, **Rovers & caster → ESP-NOW correction delivery** defaults to **Shared encrypted broadcast**. With at least two synchronized rovers including the primary, the base sends each RTCM fragment once. It first gives each ready rover a temporary group key over that rover's encrypted connection and waits for key acknowledgements. It falls back to individual delivery while waiting or when shared delivery is unavailable. Check the delivery status and each rover's correction counters.
+From v6.30, **Rovers & caster → Rovers → Correction delivery** defaults to **Shared encrypted broadcast**. With at least two synchronized rovers including the primary, the base sends each RTCM fragment once. It first gives each ready rover a temporary group key over that rover's encrypted connection and waits for key acknowledgements. It falls back to individual delivery while waiting or when shared delivery is unavailable. Check the delivery status and each rover's correction counters.
 
 [ESP-NOW has no native encrypted broadcast](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/network/esp_now.html). RangePair protects shared correction and test frames with AES-256-GCM. Trust everyone with access to a group receiver, since a group key holder could also generate valid correction packets. IP traffic, commands and updates keep their separate per-rover keys. Keep each private backup.
 
@@ -149,11 +151,11 @@ All rovers follow the base radio settings and global routing preference. Each ha
 
 ### Where to find RTCM settings
 
-Open **Network → Link & corrections** in the web dashboard or tap **Link** on Android. **Settings** controls the correction stream, **Diagram** shows the path through the radio, and **Statistics** shows delivery and errors. Bookmarks to `/rtk` still open this page. From v6.32, the menu and stylesheet travel with the page so they load together over a weak radio link.
+Open **Network → Link & corrections** in the web dashboard or tap **Link** on Android. **Diagram** opens first. On phones, tap a board to expand its ports. Desktop starts with both boards expanded. **Settings** controls the correction stream, **Diagram** shows the path through the radio, and **Statistics** shows delivery and errors. Bookmarks to `/rtk` still open this page. From v6.32, the menu and stylesheet travel with the page so they load together over a weak radio link.
 
 ### MowgliNext NTRIP caster
 
-Select **Link & corrections** and set the input baud for the fixed receiver wired to base RX (default GPIO16, shared ground). Configure the receiver to produce RTCM3 with station position and observations. Then open **Rovers & caster**, set a mountpoint and a dedicated username and password, and choose **Enable and save**. The caster starts disabled. It distributes valid UART frames to up to four simultaneous clients. It excludes simulation packets and requires no external caster.
+Select **Link & corrections → Settings** and set the input baud for the fixed receiver wired to base RX (default GPIO16, shared ground). Configure the receiver to produce RTCM3 with station position and observations. Then open **Rovers & caster → Caster**, set a mountpoint and a dedicated username and password, and choose **Enable and save**. The caster starts disabled. It distributes valid UART frames to up to four simultaneous clients. It excludes simulation packets and requires no external caster.
 
 | MowgliNext NTRIP setting | Value |
 | --- | --- |
@@ -169,7 +171,7 @@ NTRIP v1 and v2 clients can request the source table at `/`. The stream requires
 
 On S3 N16R8 from v6.30, the saved link mode controls the radio between the boards. **IP routing** separately controls whether devices on their LANs can reach across that link. Leave routing off for corrections alone. The optional base NTRIP caster can run in either mode.
 
-1. Update the base and every registered rover to v6.31 while still on encrypted ESP-NOW. Power them all nearby. Open **Rovers & caster → Radio link** on the direct base dashboard.
+1. Update the base and every registered rover to v6.31 while still on encrypted ESP-NOW. Power them all nearby. Open **Rovers & caster → Link mode** on the direct base dashboard.
 2. Choose **Direct Wi-Fi** or **ESP-NOW** and press **Save link mode**. Confirm the change. Connections may drop briefly. Allow about a minute for all boards to verify the new link. Check the saved mode and each rover's status.
 3. The base waits for every registered rover to join before telling the rovers to save Wi-Fi. It saves its own setting after their confirmations. If the initial join fails the boards return to ESP-NOW. Once saved, Wi-Fi reconnects after restarts and temporary signal loss. Bring all rovers online before switching back.
 
@@ -179,7 +181,7 @@ Authenticated UDP carries RTCM, pings, control messages and routed IP packets. T
 
 #### Set the maximum direct Wi-Fi rate
 
-On the S3 N16R8 with v6.31, use the direct base dashboard and choose **Rovers & caster → Radio link → Maximum Wi-Fi rate → Save maximum**. On Windows with the base attached and direct Wi-Fi active, use **Wi-Fi maximum**. The base USB console also accepts `wifimax 0`, `wifimax 54` and `wifimax 11`.
+On the S3 N16R8 with v6.31, use the direct base dashboard and choose **Rovers & caster → Link mode → Maximum Wi-Fi rate → Save maximum**. On Windows with the base attached and direct Wi-Fi active, use **Wi-Fi maximum**. The base USB console also accepts `wifimax 0`, `wifimax 54` and `wifimax 11`.
 
 | Selection | Modes offered by the base access point | When to use it |
 | --- | --- | --- |
@@ -538,7 +540,7 @@ The [N16R8 module](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u
 | IP transmit queue, packets | 6 | 24 |
 | HTTPS client sessions | 1 | Up to 2 |
 
-The N16R8 layout has two 6.25 MiB application slots. Other builds retain the 1.25 MiB package limit. The boot console reports **expanded=1** when allocation succeeds. Otherwise the standard limits apply. A second TLS session requires at least 160 KiB of internal free memory and an 80 KiB contiguous block when the server starts. Extra buffering helps absorb bursts. The radio rate and the 1.5-second correction expiry remain unchanged.
+The N16R8 layout has two 6.25 MiB application slots. The 8 MB S3 can now use both full 3.1875 MiB slots. Use USB for the first upgrade from an older build if the application exceeds its previous 1.25 MiB limit. The original 4 MB ESP32 keeps two 1.25 MiB slots. The boot console reports **expanded=1** when allocation succeeds. Otherwise the standard limits apply. A second TLS session requires at least 160 KiB of internal free memory and an 80 KiB contiguous block when the server starts. Extra buffering helps absorb bursts. The radio rate and the 1.5-second correction expiry remain unchanged.
 
 ## Channel following
 

@@ -123,7 +123,6 @@ body.app68{background:var(--bg);color:var(--text)}
 .app68 .screen #rtkPanel article,.app68 .screen article{padding:15px}
 .app68 .screen #rtkPanel .rnums{grid-template-columns:repeat(2,minmax(0,1fr))}
 .app68 .screen #rtkPanel .metric{border-radius:10px;background:var(--bg)}
-.app68 #rtkPanel .gpTabs button{padding:9px 4px}
 .app68 #results th,.app68 #results td{color:var(--text)}
 .app68 .screen .row{flex-wrap:wrap}
 .app68 .screen :is(input,select,button){max-width:100%}

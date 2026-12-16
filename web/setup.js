@@ -112,7 +112,7 @@ function setupWizard(host,go,phone){
    pending={before:s,boot:s.boot,baseBoot:s.baseBoot,rate:i,save:remember.checked,end:Date.now()+12000};
    cmd(1,i,s.power,s.interval,+remember.checked);refresh();return;
   }
-  if(step===3){const dest=phone&&goal===0?'gps':key()==='both'?'rtk':key();
+  if(step===3){const dest=phone&&goal===0?'gps':['both','rtk'].includes(key())?'settings':key();
    go(dest);confirmed=null;step=0;goal=-1;picked=false;remember.checked=false;
    choices.forEach(b=>b.setAttribute('aria-pressed','false'));put(find('rateNote'),'');put(find('blocker'),'');show(0);return}
   show(step+1);

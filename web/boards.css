@@ -22,13 +22,23 @@
 .console .topline .tools{gap:6px}
 }
 
-#fleetPanel{display:grid;gap:16px;max-width:1080px}
+#fleetPanel{display:grid;gap:14px;grid-column:1/-1;width:100%;max-width:940px;margin-inline:auto}
+#roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;margin-bottom:20px}
+#fleetPanel #roster>div{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--bg)}
+#roster>div p{margin:8px 0 12px;white-space:pre-line;line-height:1.7}
+#fleetPanel #roster{margin-top:16px}
+#fleetPanel #saveGroup{margin-top:12px}
+#fleetPanel details{margin-top:16px}
+#fleetPanel :is(#unregister,#castStop){color:var(--danger)}
+#fleetFeedback:empty{display:none}
+#fleetPanel #casterPanel .form{margin-bottom:16px}
+@media(min-width:780px){#fleetPanel #casterPanel .form{grid-template-columns:1fr 1fr 1fr}}
 #fleetPanel[hidden]{display:none}
 #fleetPanel article{margin:0}
 #fleetPanel .form{align-items:end}
 #fleetPanel .form>*{min-width:0}
 #fleetPanel input{width:100%}
-#fleetPanel details,#roster>div{border-top:1px solid var(--line,#414145);padding:16px 0}
+#fleetPanel details{border-top:1px solid var(--line)}
 #roster p{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #fleetFeedback{margin:0 4px;font-weight:600}
 #fleetPanel summary{cursor:pointer;font-weight:650}

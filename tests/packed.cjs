@@ -20,7 +20,9 @@ const unpack=require('./pages.cjs');
    await p.waitForSelector('aside a[data-key="rtk"]');
    await p.click('aside a[data-key="rtk"]');
    await p.waitForSelector('body.console #rTabs');
-   for(const width of [1280,390]){
+   assert(await p.isVisible('#rWiring'));
+   for(const width of [1280,390,320]){
+
     await p.setViewportSize({width,height:800});
     await p.goto('https://test.invalid/rtk');
     await p.waitForSelector('#rTabs');
@@ -28,6 +30,14 @@ const unpack=require('./pages.cjs');
     assert.equal(await p.locator('aside a[aria-current]').innerText(),'Link & corrections');
     assert(await p.isHidden('#rtkBack'));
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert.equal(await p.getAttribute('#rTabs button:first-child','aria-pressed'),'true');
+    assert(await p.isVisible('#rWiring'));
+    await p.click('[data-view=settings]');
+    await p.waitForSelector('#rSettings');
+    await p.click('[data-view=stats]');
+    await p.waitForSelector('#rCounters');
+    await p.goBack();
+    await p.waitForSelector('#rSettings');
     await p.click('#theme');
     assert(await p.evaluate(()=>document.body.classList.contains('console')));
    }

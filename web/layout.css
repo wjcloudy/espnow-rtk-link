@@ -62,9 +62,6 @@ html:has(.console),body.console{max-width:none;margin:0;height:auto;overflow:vis
 .console #rtkPanel .rnums{gap:12px}
 .console #rtkPanel .rnums .metric-value{font-size:24px}
 #rtkPanel .rxCode,.console .rxCode{white-space:pre-wrap;overflow-wrap:anywhere;display:block;padding:15px;background:var(--bg);border-radius:10px;border:1px solid var(--line);color:var(--sky);font:600 15px/1.5 var(--mono);margin:12px 0}
-#rtkPanel .gpTabs{display:flex;gap:6px;margin:0 0 15px}
-#rtkPanel .gpTabs button{flex:1;padding:9px 4px;font-size:13px}
-#rtkPanel .gpTabs button[aria-pressed=true]{background:var(--text);color:var(--bg)}
 #rtkPanel output,.console output{display:block;color:var(--mint);overflow-wrap:anywhere;margin-top:12px}
 .console #rtkPanel label{display:block;margin-top:12px}
 .console #rtkPanel #rGps{max-width:790px}
@@ -89,8 +86,6 @@ html:has(.console),body.console{max-width:none;margin:0;height:auto;overflow:vis
 :is(.console,.app68) :is(a:not(aside a),.chip,#airMode,.deviceBadge span){color:var(--sky);background:var(--surface3)}
 :is(.console,.app68) :is(.chip,#airMode){font:650 13px/1.4 var(--mono);border-radius:8px;padding:5px 10px}
 :is(.console,.app68) #rtkPanel .wiring{--port:var(--bg);--edge:var(--line);--signal:var(--mint);--route:var(--sky)}
-:is(.console,.app68) #rtkPanel .gpTabs button{margin:0;background:var(--surface3);color:var(--dim);border:1px solid var(--line)}
-:is(.console,.app68) #rtkPanel .gpTabs button[aria-pressed=true]{background:var(--text);color:var(--bg)}
 :is(.console,.app68) #rtkPanel .rtop strong{color:var(--mint)}
 :is(.console,.app68) :is(input,select,button,a){transition:background-color .15s,border-color .15s}
 :is(.console,.app68) :is(button.danger,.error),.console #report.error{color:var(--danger)}
@@ -118,7 +113,6 @@ html:has(.console),body.console{max-width:none;margin:0;height:auto;overflow:vis
 .console .legend{color:var(--dim)}
 .console main>.line{margin-top:0}
 .console #rtkPanel .rnums .metric{background:var(--bg);border-radius:11px}
-.console #rtkPanel .gpTabs{max-width:620px}
 @media(max-width:760px){.console .steps{grid-template-columns:1fr;gap:16px}.console .topline h1{font-size:18px}.console #updatePanel .form{grid-template-columns:1fr}.console .hero .metric{padding:12px 10px}}
 @media(max-width:365px){.console .hero b{font-size:23px}.console .hero span{margin-left:3px}.console .topline{gap:6px}.console #crumb{font-size:9px}.console .topline h1{font-size:17px}}
 @media(prefers-reduced-motion:reduce){:is(.console,.app68) *{transition:none!important;animation:none!important}}
@@ -181,18 +175,16 @@ html:has(.app68){background:var(--bg)}
 .guide :is(#testLight,#extraTask,#secureLink){margin:10px 0}
 .guide #blocker{color:var(--amber)}
 .guide #rateNote{color:var(--mint)}
-:is(.app68,.console) #rtkPanel .gpTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:800px}
 #rtkPanel #rWifiBox h2{margin-top:16px}
 .console #rtkPanel :is(.board,.rnums .metric){border-radius:14px}
 .console[data-page=light] main,.console[data-page=diagnose] main,.console[data-page=tunnel] main,.console[data-page=walk] main,.console[data-page=speed] main{grid-template-columns:1fr;max-width:880px}
 @media(max-width:840px){.console .topline{min-height:62px}.console .launch{grid-template-columns:1fr 1fr;gap:8px}.console main .launch a{padding:12px;font-size:13px}.console.open aside{background:var(--card)}}
-@media(max-width:600px){:is(.app68,.console) #rtkPanel .gpTabs{grid-template-columns:1fr 1fr}.guide .goals{grid-template-columns:1fr;gap:8px}:is(.app68,.console) .guide .goals button[value]{min-height:60px;padding:11px 14px}.guide small{margin-top:3px}.guide ol{margin-bottom:18px}.app68 .guide .guideFoot button{width:auto}.app68 .guide .guideFoot{margin-top:15px}.app68 header strong svg{width:28px;height:28px;padding:4px}}
+@media(max-width:600px){.guide .goals{grid-template-columns:1fr;gap:8px}:is(.app68,.console) .guide .goals button[value]{min-height:60px;padding:11px 14px}.guide small{margin-top:3px}.guide ol{margin-bottom:18px}.app68 .guide .guideFoot button{width:auto}.app68 .guide .guideFoot{margin-top:15px}.app68 header strong svg{width:28px;height:28px;padding:4px}}
 @media(max-width:365px){.app68 .quickLinks svg,.console .launch svg{display:none}.console main .launch a{justify-content:center}.app68 .quickLinks button.item{text-align:center}.guide li{font-size:12px}}
 
 :is(.console,.app68) #rtkPanel .rnums .metric{padding:12px 14px;border:1px solid var(--line);background:var(--card)}
 .console #rtkPanel .metric-value{margin-top:5px;font:650 23px system-ui;letter-spacing:-.7px}
 .console #rtkPanel .metric-label{letter-spacing:.5px}
-.console #rtkPanel .gpTabs button,.app68 #rtkPanel .gpTabs button{min-height:44px}
 .console .hero .metric:first-child{background:var(--pane);border:1px solid var(--line)}
 .console main #live .launch a{background:var(--pane);color:var(--text)}
 .console main #live .launch a:hover{background:var(--surface3)}
@@ -206,9 +198,6 @@ html:has(.app68){background:var(--bg)}
 @media(min-width:750px){.app68 main{display:block}}
 
 /* Shared link workspace */
-:is(.app68,.console) #rtkPanel #rTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border-radius:14px;padding:4px;margin:0 0 14px;background:var(--pane);border:1px solid var(--line);max-width:100%}
-:is(.app68,.console) #rtkPanel #rTabs button{font:600 14px system-ui;border:0;border-radius:10px;background:transparent;color:var(--dim);margin:0;padding:5px 2px;min-height:40px}
-:is(.app68,.console) #rtkPanel #rTabs button[aria-pressed=true]{color:var(--text);background:var(--surface3);box-shadow:inset 0 0 0 1px var(--line)}
 #rtkPanel .linkStrip{display:grid;grid-template-columns:1.2fr 1fr;margin:0 0 15px;padding:2px 4px;gap:10px}
 #rtkPanel .linkStrip div+div{border-left:1px solid var(--line);padding-left:18px}
 #rtkPanel .linkStrip strong{display:block;font-size:17px;font-weight:650;letter-spacing:-.3px;overflow-wrap:anywhere}
@@ -268,7 +257,7 @@ html:has(.app68){background:var(--bg)}
 
 /* Keep the link strip independent from the old page and bottom-tab nav rules. */
 #linkHealth:not([hidden]){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:10px 26px;background:var(--glass);border-bottom:1px solid var(--line);align-items:center}
-body #linkHealth a[data-state]{background:none;color:var(--text2);display:flex;align-items:center;justify-content:center;text-align:center;gap:7px;font:550 12px/1.35 system-ui;min-width:0;min-height:30px;padding:3px;border-radius:9px;letter-spacing:-.15px;text-decoration:none}
+body #linkHealth a[data-state]{background:none;color:var(--text2);display:flex;align-items:center;justify-content:center;text-align:center;gap:7px;font:550 12px/1.35 system-ui;min-width:0;min-height:36px;padding:3px;border-radius:9px;letter-spacing:-.15px;text-decoration:none}
 body #linkHealth a[data-state]:hover{background:var(--surface3);color:var(--text)}
 #linkHealth a:before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--dim);opacity:.5}
 #linkHealth [data-state=ok]:before{background:#24c98b;opacity:1;box-shadow:0 0 0 3px #22ba8b14}

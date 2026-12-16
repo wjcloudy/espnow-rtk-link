@@ -14,7 +14,7 @@ def asset(source, name):
 # Include layout and navigation in each document. A weak link or a busy
 # single TLS socket should never leave the user with only the raw form.
 shell = web("status.js")+"\n"+web("shell.js")
-layout = web("layout.css")
+layout = web("layout.css")+"\n"+web("controls.css")
 def pack(page, name, script, css):
     assert "</script" not in script.lower()
     page = page.replace("</head>", "<style>"+css+"</style></head>")

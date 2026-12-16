@@ -41,7 +41,7 @@ if not (1024 <= len(image) <= 0x640000 and image[0] == 0xe9):
 marker = b"RANGEPAIR_BOARD=" + args.target.encode("ascii") + b"\0"
 if struct.unpack_from("<H", image, 12)[0] != chip or marker not in image:
     parser.error("The firmware chip or build target does not match --target")
-if args.target!="s3-n16r8" and len(image)>0x140000:
+if len(image)>{"range":0x140000,"s3":0x330000,"s3-n16r8":0x640000}[args.target]:
     parser.error("Image exceeds the target OTA slot")
 digest = hashlib.sha256(image).digest()
 header = struct.pack("<4sII", magic, version, len(image)) + digest

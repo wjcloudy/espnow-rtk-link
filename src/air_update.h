@@ -1,5 +1,5 @@
 #include "update_key.h"
-constexpr uint32_t RELEASE_ID=632;
+constexpr uint32_t RELEASE_ID=633;
 struct Manifest {
     uint8_t magic[4]; uint32_t version,size;
     uint8_t digest[32],r[32],s[32];
@@ -8,8 +8,16 @@ static_assert(sizeof(Manifest)==108);
 #ifndef RANGE_N16R8
 #define RANGE_N16R8 0
 #endif
+// Application sizes from the PlatformIO partition tables, excluding the manifest.
+#if RANGE_N16R8
+constexpr uint32_t OTA_CAPACITY=0x640000;
+#elif CONFIG_IDF_TARGET_ESP32S3
+constexpr uint32_t OTA_CAPACITY=0x330000;
+#else
+constexpr uint32_t OTA_CAPACITY=0x140000;
+#endif
 bool trusted(const Manifest& m){
-    if(memcmp(m.magic,RP_MAGIC,4)||m.version<RELEASE_ID||m.size<1024||m.size>(RANGE_N16R8?0x640000:0x140000))return false;
+    if(memcmp(m.magic,RP_MAGIC,4)||m.version<RELEASE_ID||m.size<1024||m.size>OTA_CAPACITY)return false;
     // New packages authenticate with the existing pair secret. Keep the
     // P-256 verifier for the transition from a signed-only installation.
     if(!memcmp(m.s,"RP2",3)){

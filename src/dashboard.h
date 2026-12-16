@@ -73,11 +73,11 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <button id="switchEnc" class="wide" disabled>Change encryption</button>
 <p id="encNote" role="status"></p></article>
 <article><div class="row"><h2>IP tunnel</h2><strong class="sky" id="airMode">—</strong></div>
-<p>Turn on to reach devices across ESP-NOW or share the base’s home Wi-Fi with the rover. RTCM corrections have priority.</p>
-<p>Leave off for serial, local setup, RTCM alone or range walks. Stopping cuts off forwarded connections.</p>
+<p>Turn on to reach the other board’s network or share the base’s internet connection. Corrections have priority.</p>
+<p>Corrections and range walks work with routing off. Pausing disconnects remote clients.</p>
 <p id="airInfo">Requires v6 on both boards. Use encrypted mode.</p>
 <button class="wide" id="airSwitch" disabled>Start tunnel</button>
-<p>From the base USB Ethernet port or RangePair-Base hotspot, open the rover dashboard at 192.168.4.1 through the tunnel. The base at 192.168.5.1 offers TCP and UDP echo on port 5090. Its home Wi-Fi address is separate.</p>
+<p id="ipHelp">From the base USB Ethernet port or RangePair-Base hotspot, open the rover dashboard at 192.168.4.1 through the tunnel. The base at 192.168.5.1 offers TCP and UDP echo on port 5090. Its home Wi-Fi address is separate.</p>
 <p id="airCounts"></p></article>
 <article><h2>2.4 GHz channel</h2>
 <p id="channelInfo">Waiting for rover</p>
@@ -91,7 +91,7 @@ footer{text-align:center;color:var(--dim);font-size:12px;padding:12px}
 <p>To turn Wi-Fi back on, hold BOOT on the running rover for 2 seconds, then release. Holding for 10 seconds resets this board on release. You can also use the Windows app.</p></article>
 <article><h2>Diagnostics</h2><p id="details"></p><button id="blink" class="wide">Light rover LED for 3 s</button>
 <p>Confirmed shows full round trips since startup. Gaps are counted when the next ping arrives. Download before restarting.</p></article>
-</div></main><footer>RangePair 6.32 · Local connection · No internet required</footer>
+</div></main><footer>RangePair 6.33 · Local connection · No internet required</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), text=(k,v)=>$(k).textContent=v, modes=['1M','6M','18M','LR500','LR250','Wi-Fi'];
@@ -138,7 +138,7 @@ function update(s){
  text('down',ok?s.down:'—');text('up',ok?s.up:'—');text('rtt',ok?(s.us/1000).toFixed(2):'—');
  text('quality',s.ok+s.miss?(100*s.ok/(s.ok+s.miss)).toFixed(1):'—');
  text('age',s.age>4000000000?'No replies':(s.age/1000).toFixed(1)+' s ago');
- text('totals',s.ok+' confirmed   ·   '+s.miss+' unconfirmed');text('number','#'+s.seq);
+ text('totals',s.ok+' confirmed   ·   '+s.miss+' unconfirmed');text('number',s.seq==null?'':'#'+s.seq);
  text('count',(s.logging?'● ':'')+Math.min(1024,s.count)+' samples');
  text('walkinfo',(s.logging?'Recording · Marker '+s.mark+'. ':'')+'Keeps the latest 1,024 received pings in RAM, even with your screen locked.'+(s.count>1024?' Older rows overwritten.':''));
  text('record',s.logging?'Finish walk':'Start walk');$('mark').disabled=!s.logging;
@@ -159,8 +159,8 @@ function update(s){
  for(const id of ['off','saveoff','saveon','record','blink'])$(id).disabled=false;
  const upgrading=[1,2,3,4,5,8].includes(s.ota);
  text('airMode',s.tunnel?'On':'Off');text('airSwitch',s.tunnel?'Stop tunnel':'Start tunnel');
- text('airCounts',s.fw===6?'IP packets · '+s.iptx+' sent / '+s.iprx+' received / '+s.ipdrop+' dropped':'');
- text('airInfo',s.fw!==6?'Update both boards to v6.':!s.enc?'Enable ESP-NOW encryption first.':s.tunnel?(s.wShare?'Base Wi-Fi shared · Check internet access on your device.':'Local networks linked · Connect the base to Wi-Fi for internet.'):s.note&&s.note.toLowerCase().includes('tunnel')?s.note:'Transport for TCP, UDP and ping between the two local networks.');
+ text('airCounts',s.fw===6&&s.iptx!=null?'IP packets · '+s.iptx+' sent / '+s.iprx+' received / '+s.ipdrop+' dropped':'');
+ text('airInfo',s.fw!==6?'Update both boards to v6.':!s.enc?'Enable ESP-NOW encryption first.':s.tunnel?(s.wShare?'Base Wi-Fi shared · Check internet access on your device.':'Local networks linked · Connect the base to Wi-Fi for internet.'):s.note&&s.note.toLowerCase().includes('tunnel')?s.note:'');
  $('airSwitch').classList.toggle('primary',!s.tunnel);$('airSwitch').classList.toggle('danger',!!s.tunnel);
  $('airSwitch').disabled=s.fw!==6||upgrading||s.busy||s.pending||s.logging||!s.enc||(!live&&!s.tunnel);
  if(upgrading||(s.tunnel&&(!(s.rev>=624)||!(s.baseRev>=624))))$('apply').disabled=true;

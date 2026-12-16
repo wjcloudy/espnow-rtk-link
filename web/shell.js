@@ -37,7 +37,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.32</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.33</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 // A local HTTPS page must work even if the browser blocks site storage.
 const root=document.documentElement.classList;
 try{root.toggle('light',localStorage.getItem('rpTheme')==='light')}catch{}
@@ -49,12 +49,13 @@ el('theme').onclick=()=>{
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
 const menu=open=>{body.classList.toggle('open',open);el('menuButton').setAttribute('aria-expanded',open);if(open)document.querySelector('aside a[aria-current]')?.focus()};
 el('menuButton').onclick=()=>menu(true);
+matchMedia('(max-width:840px)').addEventListener('change',()=>menu(false));
 document.querySelector('aside').addEventListener('keydown',e=>{
  if(e.key!=='Tab'||!body.classList.contains('open'))return;
  const links=[...document.querySelectorAll('aside a')],i=links.indexOf(document.activeElement);
  if((i===0&&e.shiftKey)||(i===links.length-1&&!e.shiftKey)){e.preventDefault();links[e.shiftKey?links.length-1:0].focus()}
 });el('shade').onclick=()=>menu(false);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){menu(false);el('menuButton').focus()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&body.classList.contains('open')){menu(false);el('menuButton').focus()}});
 document.querySelector('aside').onclick=()=>menu(false);
 const card=id=>el(id).closest('article'),main=document.querySelector('main');
 let views;
@@ -64,7 +65,7 @@ window.showSecurity=s=>{
  const parent=rtk?el('rtkPanel'):main;
  if(!parent||!s)return;
  if(!el('publicAccess')&&s.factoryAccess)parent.insertAdjacentHTML('afterbegin',
-  '<div id="publicAccess" role="status"><div><b>Default passwords are public</b><span>Change the admin and hotspot passwords before using this pair outside a trusted area.</span></div><a href="/access">Change passwords ↗</a></div>');
+  '<div id="publicAccess" role="status"><div><b>Default passwords are public</b><span>Protect the dashboard and hotspot before sharing access.</span></div><a href="/access">Change passwords ↗</a></div>');
  if(el('publicAccess'))el('publicAccess').hidden=!s.factoryAccess;
  window.baseStatus?.(s);
  if(!rtk){
@@ -97,8 +98,11 @@ if(!rtk){
   </article>
  </section>`);
  const setup=document.createElement('section');setup.id='setupPanel';
- setupWizard(setup,k=>{location.href=(['rtk','pins','wifi'].includes(k)?'/rtk':'/')+'#'+k},false);
+ setupWizard(setup,k=>{location.href=(['rtk','settings','pins','wifi'].includes(k)?'/rtk':'/')+'#'+k},false);
  el('live').insertAdjacentHTML('beforeend','<div class="launch">'+['hotspot','setup','rtk','walk'].map(k=>'<a href="'+(k==='rtk'?'/rtk':'/')+'#'+k+'">'+icon(k)+labels[k][1]+'</a>').join('')+'</div>');
+ const addresses=document.createElement('details');
+ addresses.innerHTML='<summary>Addresses and test ports</summary>';
+ el('ipHelp').before(addresses);addresses.append(el('ipHelp'));
  card('airSwitch').insertAdjacentHTML('beforeend','<a class="action" href="/rtk#diagram">View live link →</a>');
  const net=card('saveon');
  const routes=document.createElement('article');
@@ -122,10 +126,11 @@ if(!rtk){
   el('file').disabled=el('target').disabled=lock;
   el('install').disabled=lock||!file;
  }
+ const slotSize=()=>last?.board==='s3-n16r8'?0x640000:last?.board==='s3'?0x330000:0x140000;
  async function select(f){
   file=null;controls(last);
   if(!f)return msg('Waiting for an update package.');
-  if(f.size<1132||f.size>(last?.board==='s3-n16r8'?0x640000:0x140000)+108)return msg('Select a RangePair .rpu package.',true);
+  if(f.size<1132||f.size>slotSize()+108)return msg('Select a RangePair .rpu package.',true);
   const h=new DataView(await f.slice(0,12).arrayBuffer()),v=h.getUint32(4,true);
   if(h.getUint32(8,true)+108!==f.size||!v||v<last?.rev)return msg('Invalid package or older firmware.',true);
   file={body:f,v};controls(last);
@@ -143,7 +148,7 @@ if(!rtk){
    receiving=true;controls(last);msg('Opening the update for this pair…');
    try{
     const {iv,data}=e.data;
-    if(!(iv instanceof Uint8Array)||iv.length!==12||!(data instanceof ArrayBuffer)||data.byteLength>(last?.board==='s3-n16r8'?0x640000:0x140000)+124)throw Error();
+    if(!(iv instanceof Uint8Array)||iv.length!==12||!(data instanceof ArrayBuffer)||data.byteLength>slotSize()+124)throw Error();
     const r=await fetch('/transfer',{method:'POST',headers:{'X-RangePair':'1'},cache:'no-store',redirect:'error'});
     if(!r.ok)throw Error();
     const key=await crypto.subtle.importKey('raw',await r.arrayBuffer(),'AES-GCM',false,['decrypt']);
@@ -205,10 +210,11 @@ if(!rtk){
 function show(){
  let key=location.hash.slice(1);
  if(key==='light'){location.replace('/rtk#indicators');return}
+ if(base&&!rtk&&['medium','caster'].includes(key))key='fleet';
  if(rtk){
-  if(!['receiver','pins','indicators','wifi','diagram','stats'].includes(key))key='rtk';
+  if(!['receiver','pins','indicators','wifi','diagram','settings','stats'].includes(key))key='rtk';
   window.openReceiver?.(key);
-  if(['diagram','stats'].includes(key))key='rtk';
+  if(['diagram','settings','stats'].includes(key))key='rtk';
  }
  else {if(!Object.prototype.hasOwnProperty.call(views,key))key='live';for(const [k,nodes] of Object.entries(views))for(const n of nodes)n.hidden=k!==key;requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))}
  const recovery=rtk&&!base&&location.hostname==='192.168.5.1';

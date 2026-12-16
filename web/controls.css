@@ -1,0 +1,57 @@
+/* Shared by both board dashboards and the Android WebView. */
+:is(.app68,.console) :is(main,#rtkPanel) .viewSwitch {
+ display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+ padding:4px;gap:3px;border:1px solid var(--line);border-radius:14px;background:var(--pane)
+}
+#rtkPanel .viewSwitch{margin-bottom:14px}
+:is(.app68,.console) :is(main,#rtkPanel) .viewSwitch button[data-view] {
+ margin:0;padding:6px 2px;min-height:44px;border:0;border-radius:10px;
+ font:600 14px/1.25 system-ui;background:transparent;color:var(--dim);cursor:pointer
+}
+:is(.app68,.console) :is(main,#rtkPanel) .viewSwitch button[aria-pressed=true] {
+ background:var(--surface3);color:var(--text);box-shadow:inset 0 0 0 1px var(--line),0 1px 3px #0002
+}
+:is(.console,.app68) :is(a,button,summary,input,select):focus-visible {
+ outline:2px solid var(--sky);outline-offset:3px;scroll-margin-block:90px
+}
+:is(.console,.app68) main summary,#rtkPanel summary {
+ cursor:pointer;min-height:44px;line-height:1.5;padding-block:11px
+}
+:is(.console,.app68) #rtkPanel .advanced {
+ margin:10px 0 0;padding:0;border-top:1px solid var(--line)
+}
+:is(.console,.app68) #rtkPanel .advanced summary{padding-block:11px;color:var(--text);font-weight:600}
+:is(.console,.app68) summary::marker{color:var(--dim)}
+:is(.console,.app68) output:empty{display:none}
+.console #radio{display:grid;gap:16px}
+.console #radio article{margin:0}
+.console :is(#radio,.form,.row)>*{min-width:0}
+.console .form{align-items:end}
+.console .form button{margin-block:0}
+.console .row{flex-wrap:wrap}
+.console .row h2{margin-block:0}
+.console .row:has(h2){margin-bottom:12px}
+.console #rtkPanel #rGps{margin-inline:auto}
+@media(max-width:840px){
+ .console .topline button,.console .topline #boardButton,.console aside a{min-height:44px}
+ .console .topline :is(#theme,#menuButton){width:44px}
+ .console #publicAccess{padding:6px 12px;gap:0 10px;font-size:13px}
+ .console #publicAccess span{display:none}
+ .console #publicAccess a{display:flex;align-items:center;min-height:40px}
+ .console .form button{min-height:44px}
+ :is(.console,.app68) :is(main,#rtkPanel) :is(input:not([type=checkbox]),select){font-size:16px;min-height:44px}
+}
+
+/* Hash routes share IDs with some sections. Leave room for the fixed header. */
+.console main>section:target{scroll-margin-top:320px}
+.console #live .launch+article{margin-top:16px}
+.console #live #baseNote{margin-bottom:14px}
+.console :is(#live,#routes) a.action{min-height:44px}
+.console #rtkPanel #rWiring .rtop h2{margin:0}
+.console :is(#live,#radio,#fleetPanel) a.action{min-height:44px}
+.console #fleetPanel .row{gap:10px}
+.console #fleetPanel .form label{margin:0}
+.console #fleetPanel .form button{min-height:44px}
+.console #rtkPanel #rHardware{margin-top:10px}
+.console #rtkPanel #rWiring .board .portsLabel{white-space:nowrap}
+@media(min-width:1081px){.console[data-page=radio] main{grid-template-columns:1.12fr 1fr}}

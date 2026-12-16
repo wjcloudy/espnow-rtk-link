@@ -60,7 +60,28 @@ h1{font-size:26px;margin:24px 0 15px}
 #rtkPanel .socket small:before{content:"";height:6px;width:6px;border-radius:50%;background:currentColor}
 #rtkPanel .socket[data-on="1"] :is(i,small){color:var(--signal)}
 #rtkPanel .connectors button{margin:0;width:100%;font-size:13px;min-height:38px;padding:7px 12px}
-#rtkPanel .boardHead{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+#rtkPanel .wiring .board{padding:0 12px;align-self:center}
+#rtkPanel .board details{padding:0;margin:0;border:0;background:none}
+#rtkPanel .board details[open]{padding-bottom:12px}
+#rtkPanel .board .boardHead{display:flex;align-items:center;gap:8px;list-style:none;color:var(--rfg);padding:10px 0}
+#rtkPanel .boardHead::-webkit-details-marker{display:none}
+#rtkPanel .boardHead .portsLabel{margin:0 3px 0 7px;display:flex;align-items:center;gap:8px;color:var(--sky)}
+#rtkPanel .portsLabel:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+#rtkPanel [open] .portsLabel:after{transform:rotate(225deg)}
+#rtkPanel #rSummary{font-size:13px;text-align:center;margin:12px 0 0}
+@media(max-width:899px){
+ #rtkPanel .wiring .wire:before,#rtkPanel .wiring .wire:after{height:14px}
+ #rtkPanel .wiring .linkHead{padding:6px}
+ #rtkPanel .wiring .airStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;padding:9px 12px}
+ #rtkPanel .wiring .airStats span{display:grid;justify-content:stretch;line-height:1.25;gap:1px;text-align:center}
+ #rtkPanel .wiring .airStats strong{text-align:center;font-size:14px}
+ #rtkPanel .traffic>div{display:grid;grid-template-columns:12px 1fr;align-content:start;padding:9px}
+ #rtkPanel .traffic>div i{grid-row:1/4;grid-column:1;height:32px;width:2px;align-self:center;transform:none}
+ #rtkPanel .traffic>div i:after{bottom:0;top:auto;left:-3px;transform:rotate(135deg)}
+ #rtkPanel .traffic #rRoute i:before{top:0;left:-3px;transform:rotate(-45deg)}
+ #rtkPanel .traffic>div :is(b,small,span){grid-column:2}
+}
+@media(max-width:360px){#rtkPanel .boardHead svg{display:none}}
 #rtkPanel .boardHead b{font-size:17px;letter-spacing:-.3px}
 #rtkPanel .boardHead svg{height:21px;width:21px;fill:none;stroke:currentColor;stroke-width:1.6}
 #rtkPanel .board[data-on="1"] .boardHead svg{color:var(--signal)}
@@ -97,6 +118,8 @@ h1{font-size:26px;margin:24px 0 15px}
 @media(min-width:900px){
  #rtkPanel .wiring{grid-template-columns:minmax(0,1fr) clamp(214px,21vw,276px) minmax(0,1fr)}
  #rtkPanel .wire{flex-direction:row}
+ #rtkPanel .wiring .boardHead{flex-wrap:wrap}
+ #rtkPanel .board .ports{grid-template-columns:repeat(auto-fit,minmax(min(100%,114px),1fr))}
  #rtkPanel .wire:before,#rtkPanel .wire:after{width:auto;height:2px;flex:1}
  #rtkPanel .linkPayload{width:84%}
  #rtkPanel .traffic{grid-template-columns:1fr}
@@ -120,7 +143,11 @@ h1{font-size:26px;margin:24px 0 15px}
 
 #rtkPanel .rcols{display:grid;gap:0 15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 </style>
-<div class="gpTabs" id="rTabs" role="group" aria-label="Link views"><button data-view="rtk">Settings</button><button data-view="diagram">Diagram</button><button data-view="stats">Statistics</button></div>
+<div class="viewSwitch" id="rTabs" role="group" aria-label="Link views">
+<button data-view="diagram" aria-controls="rWiring">Diagram</button>
+<button data-view="settings" aria-controls="rSettings rHardware">Settings</button>
+<button data-view="stats" aria-controls="rCounters">Statistics</button>
+</div>
 <article class="dash-box compact" id="rGps" hidden>
 <label id="rTarget">Apply changes to<select id="rSide"><option value="0">Base board</option><option value="1">Rover board</option></select></label>
 <p id="rConnection"></p>
@@ -168,7 +195,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="serialPair"><label>GPS input · RX<select id="rPinRx"></select></label><label>GPS output · TX<select id="rPinTx"></select></label></div>
 <label>Single LED · PWM<select id="rPinLed"></select></label><p id="rConflict"></p>
 <button id="rSavePins" class="gpwide primary" disabled>Save pins on this board</button>
-<div class="linkActions"><button data-link="indicators">Status LEDs</button><button data-link="rtk">Link setup</button></div>
+<div class="linkActions"><button data-link="indicators">Status LEDs</button><button data-link="settings">Link setup</button></div>
 <div id="rNative" hidden style="border-top:1px solid var(--line);padding-top:18px;margin-top:20px">
 <h2>Native USB · ESP32-S3</h2>
 <p id="rUsbState"></p>
@@ -180,7 +207,7 @@ h1{font-size:26px;margin:24px 0 15px}
 </div><output id="rResult" role="status"></output></article>
 <div id="rNormal">
 <div id="rOverview">
-<div class="linkStrip">
+<div class="linkStrip" id="rLinkStrip">
 <div><small>RTK corrections</small><strong id="rStatus" role="status">Checking…</strong></div>
 <div><small>IP tunnel</small><strong id="rNetwork">Checking…</strong></div>
 </div>
@@ -198,7 +225,8 @@ h1{font-size:26px;margin:24px 0 15px}
 <label>Destination<select id="rIo"><option value="1">GPS serial + TCP</option><option value="0">TCP only</option><option value="2">USB ↔ GPS + RTCM + TCP</option></select></label>
 <p>Connect rover TX to GPS RX. USB injection also needs GPS TX connected to rover RX. Injection takes over the USB console until switched off or restarted.</p>
 <button id="rApply" disabled>Apply output</button><output id="rApplied" role="status"></output>
-</details></article>
+</details>
+<div id="rHardware" class="linkActions"><button data-link="pins">Pins &amp; USB</button><button data-link="receiver">GPS receiver</button></div></article>
 <article class="dash-box compact">
 <h2>IP tunnel</h2>
 <p>Enable to open the rover dashboard from the base or share the base’s home Wi-Fi with rover devices. Leave off for RTCM alone, local setup and range walks. Stopping disconnects remote clients.</p>
@@ -212,12 +240,12 @@ h1{font-size:26px;margin:24px 0 15px}
 <p>RTCM is also available to one read-only TCP client on each rover LAN. Use the rover’s local IP on port 2101.</p></details>
 </article>
 </div>
-<div id="rHardware" class="linkActions"><button data-link="pins">Pins &amp; USB</button><button data-link="receiver">GPS receiver</button></div>
+
 <article class="dash-box compact" id="rWiring" hidden>
 <div class="rtop"><h2>Base to rover</h2><small id="rRadio"></small></div>
 <div id="rDiagram" class="wiring" hidden aria-label="Base and rover connections">
 <div class="board" id="rBase">
-<div class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Base</b><span id="rBaseSignal"></span></div>
+<details id="rBasePorts"><summary class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Base</b><span id="rBaseSignal"></span><span class="portsLabel">Ports</span></summary>
 <div class="ports"><div><div class="portName"><span id="rBasePin">RTCM in</span></div><em id="rInput"></em><span id="rInputBytes"></span>
 </div>
 <div id="rBaseNet"><div class="portName">Wi-Fi · Base</div><em>192.168.5.1</em><span id="rBaseCount"></span><div class="portName">TCP / UDP</div><em id="rBaseEcho"></em></div></div>
@@ -225,7 +253,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <div class="socket" id="rBaseOtg" hidden><i></i><div><b>USB / OTG</b><span id="rBaseMode"></span></div><small id="rBaseHost"></small></div>
 <div class="socket" id="rBaseBridge"><i></i><div><b>UART / USB</b><span id="rBaseSerial"></span></div><small id="rBaseActivity"></small></div>
 <button type="button" id="rBaseUsbSettings">Pins &amp; USB ↗</button></div>
-<div class="uplinkPort" id="rWanPort"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8Q12 -1 22 8M5 12Q12 5 19 12M8 16Q12 12 16 16M12 20h.1"/></svg><div><b id="rWanTitle">Wi-Fi uplink</b><span id="rWanPath">Checking base…</span><span id="rHomeUrl"></span></div></div></div>
+<div class="uplinkPort" id="rWanPort"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8Q12 -1 22 8M5 12Q12 5 19 12M8 16Q12 12 16 16M12 20h.1"/></svg><div><b id="rWanTitle">Wi-Fi uplink</b><span id="rWanPath">Checking base…</span><span id="rHomeUrl"></span></div></div></details></div>
 <div class="wire" id="rAir">
 <div class="linkPayload">
 <div class="linkHead"><b id="rMedium">ESP-NOW</b><span id="rAirText"></span></div>
@@ -240,17 +268,19 @@ h1{font-size:26px;margin:24px 0 15px}
 <div id="rRoute"><b>IP tunnel</b><i></i><small>Both directions</small><span id="rRouteText"></span></div>
 </div></div></div>
 <div class="board" id="rRover">
-<div class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Rover</b><span id="rRoverSignal"></span></div>
+<details id="rRoverPorts"><summary class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Rover</b><span id="rRoverSignal"></span><span class="portsLabel">Ports</span></summary>
 <div class="ports"><div><div class="portName"><span id="rRoverPin">RTCM out</span></div><em id="rOutput"></em><span id="rOutputBytes"></span>
 </div>
 <div id="rRoverNet"><div class="portName">Wi-Fi · Rover</div><em>192.168.4.1</em><span id="rRoverCount"></span>
 <div class="portName">Network ports</div><em id="rRoverEcho"></em><span>443 · HTTPS dashboard</span><span id="rRtcmClient"></span></div></div><div class="connectors">
 <div class="socket" id="rRoverOtg" hidden><i></i><div><b>USB / OTG</b><span id="rRoverMode"></span></div><small id="rRoverHost"></small></div>
 <div class="socket" id="rRoverBridge"><i></i><div><b>UART / USB</b><span id="rRoverSerial"></span></div><small id="rRoverActivity"></small></div>
-<button type="button" id="rRoverUsbSettings">Pins &amp; USB ↗</button></div></div>
+<button type="button" id="rRoverUsbSettings">Pins &amp; USB ↗</button></div></details></div>
 </div>
-<p class="connectorNote">Set the Wi-Fi maximum on the base under Rovers & caster. Live speeds include link traffic and headers. USB / OTG shows an active host. Sleep and unplugging can look the same. UART shows input in the last 10 seconds and cannot detect an idle cable.</p>
-<p id="rSummary"></p></article>
+<p id="rSummary"></p>
+<details class="advanced"><summary>How to read the diagram</summary>
+<p>Both streams share one radio. Live rates include headers. Open either board to inspect its ports or change its pins.</p>
+<p>USB / OTG detects an active host. A sleeping device can look disconnected. UART shows input from the last 10 seconds.</p></details></article>
 <div id="rCounters" hidden>
 <div class="rnums">
 <div class="metric"><span class="metric-label">Last RTCM</span><span class="metric-value" id="rAge">—</span></div>
@@ -268,7 +298,7 @@ h1{font-size:26px;margin:24px 0 15px}
 <button id="rFinish">Finish setup and restart</button></div>
 <div id="rWifiBox" hidden>
 <h2>Base Wi-Fi connection</h2>
-<p id="rWanInfo"></p><button id="rToLink" data-link="rtk" hidden>Manage IP tunnel</button>
+<p id="rWanInfo"></p><button id="rToLink" data-link="settings" hidden>Manage IP tunnel</button>
 <button id="rScan" disabled>Scan at the base</button>
 <p>Scanning briefly pauses corrections. If the channel differs, confirm the move and reconnect to the hotspot.</p>
 <label>Networks seen by the base<select id="rAccess"><option value="">Select a network</option></select></label>
@@ -344,7 +374,7 @@ function diagram(s){
  const speed=i=>joined&&dt>0&&dt<10000?(((v[i]-p[i])>>>0)*8/dt).toFixed(1)+' kbit/s':'—';
  set('ToRover',speed(2));set('ToBase',speed(3));
  set('PingTime',joined&&v?.[6]?(v[6]/1000).toFixed(1)+' ms':'—');
- set('PingRate',v?.[5]?(100*v[4]/v[5]).toFixed(1)+'%':'—');
+ set('PingRate',joined&&v?.[5]?(100*v[4]/v[5]).toFixed(1)+'%':'—');
  on('Stream',joined&&(fresh||sim),prev&&(prev.output!==s.output||prev.testOut!==s.testOut));
  set('StreamText',!joined?'Unavailable':sim?'Test · '+s.testOut+' received':!s.baud?'Off':fresh?s.outBps+' B/s':s.age<0?'Waiting':'Stale');
  on('Route',ip,prev&&(prev.ipTx!==s.ipTx||prev.ipRx!==s.ipRx));
@@ -566,7 +596,7 @@ function render(s){
  get('Status').style.color=s.sync&&s.baud&&s.age>=0&&s.age<=3000?'#23b88d':'var(--rfg)';
  set('Radio',s.paired?(s.enc?'Encrypted':'Open'):'Offline');
  set('Age',s.age<0?'—':(s.age/1000).toFixed(1)+' s');set('Type',s.type||'—');set('Sats',s.sats<0?'—':s.sats);set('Rate',s.outBps);
- set('Summary',(s.baud?s.baud+' → '+s.roverBaud+' baud':'Serial off')+' · '+label(s.io)+' · '+(s.limit?s.limit+' kbit/s IP limit':'IP uncapped'));
+ set('Summary',(s.baud?s.baud+' → '+s.roverBaud+' baud · '+label(s.io):'RTCM input off')+(s.tunnel?' · '+(s.limit?s.limit+' kbit/s IP limit':'IP uncapped'):''));
  rows('Stats',[['Base / rover frames',(s.paired?s.input:'—')+' / '+s.output],['UART frames queued to driver',s.uartFrames],['UART pending / dropped',(s.uartQueue||0)+' / '+(s.uartDrop||0)],['Base queue',s.paired?s.queue+' / '+(s.radioSlots||8):'—'],['Invalid / dropped',s.bad+' / '+s.drop],['Radio retries',s.retries],['Last acknowledgement',s.acks?s.rtt+' ms':'—'],['USB → GPS bytes',s.hostBytes],['GPS → USB bytes',s.gpsBytes],['Setup errors',s.errors],['Test frames in / out',s.testIn+' / '+s.testOut]]);
  rows('IP',[['RTCM client',s.tcp?'Connected':s.baud?'Listening':'Off'],['TCP frames / errors',s.netFrames+' / '+s.netDrop],['IP sent / received',s.ipTx+' / '+s.ipRx],['IP drops',s.ipDrop]]);
  if(want&&(s.sync||s.isBase)&&!s.pending&&s.baud===want[0]&&s.limit===want[1]&&s.roverBaud===want[2]){if(want.limitOnly)limitDirty=false;else dirty=false;
@@ -636,7 +666,7 @@ get('Apply').onclick=async()=>{
 };
 
 const recipes=/*RECIPES*/[];
-let tab='rtk',device='',pending=null;
+let tab='diagram',device='',pending=null;
 const selected=()=>Number(get('Side').value);
 const sideName=()=>selected()?'Rover':'Base';
 const preset=get('Preset');
@@ -801,16 +831,18 @@ get('Model').onchange=buildChoices;
 for(const k of ['PinRx','PinTx','PinLed','Recipe'])get(k).onchange=updateGps;
 get('Send').onclick=()=>submitGps(false);get('SavePins').onclick=()=>submitGps(true);
 window.openReceiver=key=>{
+ if(key==='rtk')key='diagram';
  const wifi=key==='wifi'||panel.classList.contains('setup');
  if(tab==='wifi'&&!wifi)get('Key').value='';
  if(tab!==key&&!pending)set('Result','');
  tab=key;
- const link=['rtk','diagram','stats'].includes(key)&&!wifi;
+ const link=['settings','diagram','stats'].includes(key)&&!wifi;
  get('Normal').hidden=!(link||wifi);get('Gps').hidden=link||wifi;
  get('Result').hidden=get('Connection').hidden=key==='indicators';
  get('Lights').hidden=key!=='indicators';get('Config').hidden=key!=='receiver';get('Pins').hidden=key!=='pins';
  get('Overview').hidden=get('Tabs').hidden=!link;
- get('Settings').hidden=get('Hardware').hidden=!link||key!=='rtk';
+ get('LinkStrip').hidden=key==='diagram';
+ get('Settings').hidden=get('Hardware').hidden=!link||key!=='settings';
  get('Wiring').hidden=!link||key!=='diagram';get('Counters').hidden=!link||key!=='stats';
  get('Wireless').hidden=get('WifiBox').hidden=!wifi;
  for(const b of get('Tabs').children)b.setAttribute('aria-pressed',String(b.dataset.view===key));
@@ -823,7 +855,14 @@ function jump(key){
 }
 if(!app)get('Checks').textContent='IP routing';
 for(const b of panel.querySelectorAll('[data-link],[data-view]'))b.onclick=()=>jump(b.dataset.view||b.dataset.link);
-buildChoices();window.openReceiver('rtk');
+// A phone opens on the complete radio path. Expand either end for its ports.
+const wide=matchMedia('(min-width:900px)');
+function portLayout(){
+ for(const side of ['Base','Rover'])get(side+'Ports').open=wide.matches;
+}
+portLayout();
+wide.addEventListener('change',portLayout);
+buildChoices();window.openReceiver('diagram');
 
 let receivedAt=0;
 function stale(reason){
