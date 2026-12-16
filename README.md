@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.12.0">v6.12 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.13.0">v6.13 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** ESP32 reads RTCM3 corrections from a fixed GNSS receiver and sends them over ESP-NOW to the **rover** ESP32. The rover delivers the corrections to a mobile GNSS receiver over serial, or to a local TCP client on port 2101.
 
@@ -20,7 +20,7 @@ The **TCP/IP tunnel** shares the same ESP-NOW link, with priority given to RTK c
 
 ![RTK diagram showing the base and rover, radio path, UARTs, Wi-Fi uplink and tunnel](docs/screens/link.png)
 
-**Updating to v6.12?** [Check both board versions first](#choose-the-right-update-path). Upgrade both for confirmed rate changes. If an older base does not report its revision to Android, check it over USB and use the appropriate update file. The bundled installer stays disabled for unverified targets.
+**Updating to v6.13?** [Check both board versions first](#choose-the-right-update-path). Upgrade both for confirmed rate changes. If an older base does not report its revision to Android, check it over USB and use the appropriate update file. The bundled installer stays disabled for unverified targets.
 
 **Start with the browser installer** for a new pair. The rover hosts its own dashboard, so no app or home Wi-Fi is required. Public Android and Windows downloads are demos. [Private app builds](#configuration-apps) use your pair’s credentials.
 
@@ -40,10 +40,18 @@ The **TCP/IP tunnel** shares the same ESP-NOW link, with priority given to RTK c
 
 On an installed pair, open [Setup wizard](https://192.168.4.1/#setup) from the dashboard or choose **Menu → Setup wizard** on Android. The wizard is optional and can be reopened at any time.
 
-- **Task** — choose a range walk, speed test, RTK corrections or IP tunnel.
+- **Task** — choose **RTK + IP tunnel** for both services, or start with corrections, the tunnel, a range walk or a speed test.
 - **Link** — check for a recent base reply. If you have a status LED, try **Blink rover LED**. RTK and tunnelling require encryption.
 - **Radio** — keep the current rate or choose a different one. **Apply rate** asks for confirmation. Select **Use this rate after restart** to save it with the current power and ping interval.
-- **Review** — check the live rate, channel and encryption, then open the chosen tool. Start recording, routing or sending corrections from that tool.
+- **Review** — check the live rate, channel and encryption, then open the chosen tool. For simultaneous operation choose **Set up both**.
+
+### Run corrections and IP traffic together
+
+1. Choose **Link → Setup** on Android or [RTK + IP tunnel](https://192.168.4.1/rtk#rtk) in the rover dashboard. From Windows open **Tunnel + OTA → RTK + IP tunnel**.
+2. Set **Base RX** and **Rover TX** to their receivers’ serial speeds. Choose **Save on both boards**. Open **Rover output** for TCP-only delivery or USB injection on the rover.
+3. For internet access, configure **Base Wi-Fi** before starting the tunnel. You can skip this for local access between the two ends.
+4. Choose **Start IP tunnel** and confirm. The RTK status and IP status are independent. You can change baud rates with the tunnel running. To change the radio rate or join a different Wi-Fi network, stop the tunnel first.
+5. On Android or web, check **Diagram** for the live path and **Statistics** for frame counts and packet drops. **IP bandwidth limit** under the tunnel has its own save button. Corrections retain priority.
 
 On Windows, **Setup wizard** lets you select the base COM port, checks the rover reply and opens the relevant monitor, RTK or tunnel controls. Apply radio changes in **Monitor**.
 
@@ -57,10 +65,10 @@ Open the dashboard directly over the rover hotspot or S3 USB Ethernet. With the 
 | Record pings without phone GPS | [Range walk](https://192.168.4.1/#walk) or Android → Rover walk |
 | Log position, signal and distance | [Android → Map](#map-a-walk-offline-on-android) |
 | Measure ESP-NOW payload throughput | [Speed test](https://192.168.4.1/#speed) |
-| View both ends and set serial speeds | [RTK corrections](https://192.168.4.1/rtk#rtk) → Correction settings |
+| View both ends and set serial speeds | [RTK + IP tunnel](https://192.168.4.1/rtk#rtk) → Setup |
 | Connect the base to a router | [Base Wi-Fi](https://192.168.4.1/rtk#wifi) |
 | Manage the rover’s local Wi-Fi | [Rover hotspot](https://192.168.4.1/#hotspot) |
-| Route traffic between networks | [IP tunnel](https://192.168.4.1/#tunnel) |
+| Route traffic between networks | [RTK + IP tunnel](https://192.168.4.1/rtk#rtk) |
 | Change rate, power, channel or encryption | [Radio settings](https://192.168.4.1/#radio) |
 | Preview commands for an RTK1010 or UM960 | [GPS receiver](https://192.168.4.1/rtk#receiver) |
 | Select GPS and LED pins or enable S3 Ethernet | [Pins & USB](https://192.168.4.1/rtk#pins) |
@@ -79,7 +87,7 @@ For a first walk, leave the base stationary and choose **Range walk → Start wa
 
 For a raw radio test, stop walks and the tunnel, switch off RTCM, then set the duration and packet size in **Speed test**. Pings pause during a transfer. Compare delivered kilobits per second and packet loss at the same locations. Try **LR 250 kbps** for distance and a faster mode at short range.
 
-Finish any rover walk before enabling the tunnel. To measure raw ESP-NOW throughput, pause RTCM first. For routed throughput, start **IP tunnel**, then use **TCP echo** or **UDP echo** in Android **Tunnel** or Windows **Tunnel + OTA**. These five-second checks use 480-byte messages. [Check both networks](#configure-the-base-from-either-end) before interpreting the results.
+Finish any rover walk before enabling the tunnel. To measure raw ESP-NOW throughput, pause RTCM first. For routed throughput, start **IP tunnel**, then use **TCP echo** or **UDP echo** in Android **Link → IP tests** or Windows **Tunnel + OTA**. These five-second checks use 480-byte messages. [Check both networks](#configure-the-base-from-either-end) before interpreting the results.
 
 ## Browser setup and updates
 
@@ -119,7 +127,7 @@ To use a tagged installer offline, extract `RangePair-installer.zip`, open a ter
 
 ## GPS receiver and pin assignments
 
-Select **GPS receiver** in the web menu or **Menu → GPS receiver** on Android. On Windows open **Tunnel + OTA → RTK + Wi-Fi → GPS receiver & pins**. Choose base or rover, receiver model and current baud. Check the command preview and destination, then choose **Review and send**. **Pins & USB** controls GPS RX, GPS TX and the PWM LED separately on each board. Disable corrections before editing pins. Physical BOOT, serial console, USB and memory pins are reserved. Use the available pins for the selected module and avoid other attached hardware.
+Select **GPS receiver** in the web menu or **Menu → GPS receiver** on Android. On Windows open **Tunnel + OTA → RTK + IP tunnel → GPS receiver & pins**. Choose base or rover, receiver model and current baud. Check the command preview and destination, then choose **Review and send**. **Pins & USB** controls GPS RX, GPS TX and the PWM LED separately on each board. Disable corrections before editing pins. Physical BOOT, serial console, USB and memory pins are reserved. Use the available pins for the selected module and avoid other attached hardware.
 
 Connect ESP TX to receiver RX as well as receiver TX to ESP RX for commands and replies. Select the correct current baud when corrections are off. An active stream uses its configured baud. Stop USB injection before sending. The paired control path authenticates requests, rejects stale requests and reports UART delivery separately from the first matching reply. A receiver may ignore a command. Verify the actual receiver state before relying on it.
 
@@ -208,7 +216,7 @@ On loss of the saved network, the base first checks the current channel. If miss
 3. Choose the desired scan result. Use an upstream subnet that does not overlap 192.168.4.0/24 or 192.168.5.0/24.
 4. Enter the password and select **Join and save**. If the channel differs, select **Move, join and save**, confirm the move and reconnect after the hotspot restarts. The master checks the network and local address before replacing its single saved profile. The diagram reports association, IP, RSSI and sharing status. Association alone does not guarantee internet access. Automatic retries back off up to 60 seconds. **Pause** persists across reboot, **Reconnect** re-enables retries, and **Forget** clears the stored profile. Pause the uplink for direct Wi-Fi OTA and client tests.
 5. Start the encrypted tunnel to provide outbound IPv4 access through the base. The base AP is separate from its upstream station. Turning the tunnel off leaves the upstream station connected. While the uplink is unavailable the two local networks can still communicate. The master uses IPv4 address translation. Unsolicited connections from a home LAN to rover clients are not provided.
-6. Join the rover hotspot, keep the phone on Wi-Fi despite any no-internet prompt, then run **Tunnel → Check both IPs** and the echo tests. To test forwarding separately, open a known service by its numeric home LAN address. If Android chooses mobile data, temporarily disable it for this check. Confirm the service allows LAN clients.
+6. Join the rover hotspot, keep the phone on Wi-Fi despite any no-internet prompt, then run **Link → IP tests → Check both IPs** and the echo tests. To test forwarding separately, open a known service by its numeric home LAN address. If Android chooses mobile data, temporarily disable it for this check. Confirm the service allows LAN clients.
 
 Credentials travel over the local USB connection or pinned HTTPS in the app or browser HTTPS on the password-protected hotspot, then over the paired encrypted and authenticated radio link. Use trusted clients. SSIDs may be visible in diagnostics. The password is never included in telemetry. The base uses the ESP32 Preferences namespace in NVS. The standard build does not enable flash encryption. Keep physical access controlled. The Windows join QR is generated locally at build time from the provisioned pair settings. Never deploy old binaries to a newly provisioned pair.
 
@@ -234,7 +242,7 @@ Use a 3.3 V UART and a common ground at each end. Check the receiver's actual CO
 | Rover, optional | GPIO16, UART2 RX | GNSS COM2 TX for USB replies |
 | Both | GPIO2 | Optional external LED with series resistor |
 
-Open the rover hotspot dashboard at [192.168.4.1/rtk](https://192.168.4.1/rtk), or use **Menu → RTK link & GPS** in Android. Windows users can connect the base by USB and open **Tunnel + OTA → RTK + Wi-Fi**. Under **Correction settings**, set the base and rover baud rates independently and choose **Save on both boards**. The base stores the pair settings and advertises them to the rover, which confirms and saves the applied values. RTCM starts off. Rates range from 9600 through 1000000 baud, 8N1. A fast UART can overwhelm the radio. Filter the base output to the required corrections.
+Open the rover hotspot dashboard at [192.168.4.1/rtk](https://192.168.4.1/rtk), or use **Link → Setup** in Android. Windows users can connect the base by USB and open **Tunnel + OTA → RTK + IP tunnel**. Under **RTK corrections**, set the base and rover baud rates independently and choose **Save on both boards**. The base stores the pair settings and advertises them to the rover, which confirms and saves the applied values. RTCM starts off. Rates range from 9600 through 1000000 baud, 8N1. A fast UART can overwhelm the radio. Filter the base output to the required corrections.
 
 ### Rover destinations
 
@@ -251,7 +259,7 @@ The live diagram shows the two endpoints, ESP-NOW signal, the one-way correction
 * Correction input has a 16 KiB UART driver buffer. The base queues 8 complete frames, or 24 in the expanded N16R8 profile. Overflow replaces the oldest. The rover has a 4-frame output queue (12 with expanded buffers) and a 4 KiB UART TX buffer. Frames older than 1.5 seconds are discarded before dispatch. Age on the rover page measures time since local CRC validation, independent of GNSS epoch time.
 * The decoder checks sync, reserved bits, length and CRC-24Q. Frames up to 1029 bytes travel in signed fragments carrying up to 212 RTCM bytes. The rover verifies the assembled frame again. The acknowledgement timer includes queueing and return transit. Acknowledgements cover reassembly, not physical serial delivery.
 * Under sustained correction load the base offers the IP queue one send after four correction fragments. Idle correction slots are available to IP. This policy assigns opportunities, with no guaranteed bandwidth ratio. Each direction has its own 6-packet IP queue (24 with expanded buffers). The optional IP limit paces 208-byte slices per direction, including small packets at a full slot cost. Zero disables the cap. Return traffic, acknowledgements, radio retransmissions and both Wi-Fi APs share the same channel.
-* Start or stop routing under **IP tunnel** on the web, **Tunnel** on Android or **Tunnel + OTA** on Windows. The base AP is 192.168.5.1 and the rover AP is 192.168.4.1. TCP/UDP echo runs on port 5090 while routing. The local rover dashboard uses HTTPS on port 443. The tunnel joins the two LANs. Use trusted clients and keep the pair password private. Turning off ESP-NOW encryption suspends corrections and routing. Raw benchmarks require RTCM and the tunnel off. Firmware updates interrupt radio service.
+* Start or stop routing under **IP tunnel** on the web, **Link → Setup** on Android or **Tunnel + OTA** on Windows. The base AP is 192.168.5.1 and the rover AP is 192.168.4.1. TCP/UDP echo runs on port 5090 while routing. The local rover dashboard uses HTTPS on port 443. The tunnel joins the two LANs. Use trusted clients and keep the pair password private. Turning off ESP-NOW encryption suspends corrections and routing. Raw benchmarks require RTCM and the tunnel off. Firmware updates interrupt radio service.
 * The rover reports the UART backlog, UART drops and frames accepted by the driver separately. Radio ACKs confirm frame reassembly. Only the receiver can confirm correction use and an RTK fix.
 * Counters are per boot. The base and rover can restart independently. Compare deltas across a test window. Simulation counters are separate from real data. The drop count covers local queue, transmit and assembly failures. Check both frame totals too.
 

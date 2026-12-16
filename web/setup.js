@@ -3,14 +3,15 @@ function setupWizard(host,go,phone){
  const goals=[
   ['walk','Range walk',phone?'Record signal and GPS on the phone':'Log radio samples on the rover'],
   ['speed','Speed test','Measure ESP-NOW throughput'],
-  ['rtk','RTK corrections','Route GPS data between serial ports'],
-  ['tunnel','IP tunnel','Connect two local networks']
+  ['rtk','RTK corrections','Set GPS ports and baud rates'],
+  ['tunnel','IP tunnel','Connect the two local networks'],
+  ['both','RTK + IP tunnel','Send GPS corrections and network traffic together']
  ];
  host.innerHTML=`<article class="guide">
  <ol aria-label="Setup progress"><li>Task</li><li>Link</li><li>Radio</li><li>Review</li></ol>
- <div><h2 tabindex="-1">What do you want to do?</h2>
- <div class="goals">${goals.map(([,label,detail],i)=>'<button aria-pressed="false" type="button" value="'+i+'"><b>'+label+'</b><small>'+detail+'</small></button>').join('')}</div>
- <p>Already have a working pair? You can leave setup at any time. Changes you confirm stay applied.</p></div>
+ <div><h2 tabindex="-1">What are you setting up?</h2>
+ <div class="goals">${[4,2,3,0,1].map(i=>{const [,label,detail]=goals[i];return '<button aria-pressed="false" type="button" value="'+i+'"><b>'+label+'</b><small>'+detail+'</small></button>'}).join('')}</div>
+ <p>Choose a starting point. You can run RTK and the tunnel together at any time.</p></div>
  <div hidden><h2 tabindex="-1">Check both boards</h2>
  <p>Power both boards with antennas attached. Keep them close together until you see a fresh radio reply.</p>
  <dl><dt>Rover</dt><dd></dd><dt>Base</dt><dd></dd><dt>Encryption</dt><dd></dd></dl>
@@ -32,14 +33,14 @@ function setupWizard(host,go,phone){
  rate.innerHTML=$('mode').innerHTML;
  let step=0,goal=-1,pending=null,confirmed=null,picked=false;
  const put=(n,t)=>{if(n.textContent!==t)n.textContent=t};
- const key=()=>goals[goal]?.[0], needsKey=()=>['rtk','tunnel'].includes(key());
+ const key=()=>goals[goal]?.[0], needsKey=()=>['rtk','tunnel','both'].includes(key());
  const label=()=>key()==='walk'&&phone?'GPS map':goals[goal]?.[1];
  function ready(){
   const s=last;
   if(!online||!s)return phone?'Connect the rover by USB or join its hotspot.':'Join the rover hotspot and reopen this page.';
   if(s.busy||s.logging||window.gpsBusy||s.bootPending||[1,2,3,4,5,8].includes(s.ota)||window.uploadingNow?.())return 'Finish the active test, walk or update first.';
   if(key()==='speed'&&s.correcting)return 'Pause RTCM in RTK corrections for a raw speed test, or use TCP or UDP echo in the tunnel to keep corrections running.';
-  if(s.tunnel&&key()!=='tunnel')return 'Stop the IP tunnel before configuring this task.';
+  if(s.tunnel&&!needsKey()&&!(phone&&key()==='walk'))return 'Stop the IP tunnel before configuring this task.';
   if(busy||s.pending)return 'Waiting for the boards…';
   if(!(s.age>=0&&s.age<=Math.max(1300,s.interval*2.5)))return 'Waiting for a fresh reply from the base.';
   if(needsKey()&&!s.enc)return 'This task needs encryption. Enable it in the link check.';
@@ -54,7 +55,7 @@ function setupWizard(host,go,phone){
   find('secureLink').hidden=!s||!!s.enc;
   find('secureLink').disabled=$('switchEnc').disabled||!!busy;
   find('testLight').disabled=!s||!!busy||$('blink').disabled||!s.lamp;
-  put(find('linkHelp'),s&&!s.lamp?'The LED is off. You can adjust brightness in Device settings.':'The optional LED check flashes for three seconds.');
+  put(find('linkHelp'),s&&!s.lamp?'The LED is off. Adjust it under LED brightness.':'The optional LED check flashes for three seconds.');
   const matches=p=>s&&s.boot===p.boot&&s.baseBoot===p.baseBoot&&s.mode===p.rate&&s.power===p.before.power&&s.interval===p.before.interval;
   if(confirmed&&s&&!matches(confirmed)){
    confirmed=null;put(find('rateNote'),'The radio settings changed or a board restarted. Check the current rate.');
@@ -72,28 +73,28 @@ function setupWizard(host,go,phone){
   const changed=!!s&&rate.selectedIndex!==s.mode;
   rate.disabled=!!pending||!s||!!s.tunnel;
   remember.disabled=!changed||rate.disabled;
-  put(find('kept'),s?'Current rate · '+rate.options[s.mode]?.textContent+' · '+s.cap/4+' dBm · '+s.interval+' ms. Power and ping interval stay unchanged.'+(s.tunnel?' Stop the tunnel to change rate.':''):'');
+  put(find('kept'),s?.tunnel?'The tunnel is running. Keep the current rate to continue with both services.':s?'Current rate · '+rate.options[s.mode]?.textContent+' · '+s.cap/4+' dBm · '+s.interval+' ms. Power and ping interval stay unchanged.'+(s.tunnel?' Stop the tunnel to change rate.':''):'');
   const conflict=step===2&&changed&&(s.tunnel||dirty);
   put(find('blocker'),pending?'Checking the new rate…':why||(conflict?'Resolve pending radio edits or stop the tunnel before changing rate.':''));
   next.disabled=!!(pending||why||conflict||goal<0);
-  put(next,step===3?'Open '+label():step===2&&changed?'Apply rate':'Continue');
+  put(next,step===3?(key()==='both'?'Set up both':'Open '+label()):step===2&&changed?'Apply rate':'Continue');
  }
  function show(n){
   step=n;steps.forEach((e,i)=>e.hidden=i!==n);
   host.querySelectorAll('li').forEach((e,i)=>{if(i===n)e.setAttribute('aria-current','step');else e.removeAttribute('aria-current');e.classList.toggle('done',i<n)});
-  if(n===2)put(find('rateHelp'),['For distance try LR 250 kbps. A lower rate trades throughput for range.','Try 6 or 18 Mbps at short range. Test each rate separately.','Start with 1 Mbps. Allow enough capacity for corrections and network traffic.','Start with 6 Mbps at short range. Long range modes have less capacity for IP traffic.'][goal]);
+  if(n===2)put(find('rateHelp'),['For distance try LR 250 kbps. A lower rate trades throughput for range.','Try 6 or 18 Mbps at short range. Test each rate separately.','Start with 1 Mbps. Allow enough capacity for corrections and network traffic.','Start with 6 Mbps at short range. Long range modes have less capacity for IP traffic.','Both services share one radio. Corrections get priority. Try 1 Mbps first, or 6 Mbps at short range.'][goal]);
   if(n===3){
    put(steps[3].querySelector('h2'),label());
-   put(find('nextHelp'),[phone?'Allow location access. Start a GPS walk outside or use the rover log without GPS.':'Start a walk, mark points along the route and export the CSV before restarting the rover.','Choose the duration and packet size, then run the test. Pings pause during transfer.','Check both UART pin assignments and set each baud rate to match its receiver. Enable corrections and check the output counters.','Optional home network access needs a base Wi-Fi connection. In IP tunnel, confirm routing and test the connection.'][goal]);
+   put(find('nextHelp'),[phone?'Allow location access. Start a GPS walk outside or use the rover log without GPS.':'Start a walk, mark points along the route and export the CSV before restarting the rover.','Choose the duration and packet size, then run the test. Pings pause during transfer.','Check both UART pin assignments and set each baud rate to match its receiver. Enable corrections and check the output counters.','Start the tunnel to reach the rover from the base. Base Wi-Fi is optional for internet access.','Save the GPS baud rates, then start the IP tunnel. Each has its own control. The live diagram shows both over one link.'][goal]);
    const extra=find('extraTask');extra.hidden=goal<2&&!(phone&&goal===0);
-   put(extra,goal===2?'Check receiver pins':goal===3?'Set up base Wi-Fi':'Use rover log');
-   extra.onclick=()=>go(goal===2?'pins':goal===3?'wifi':'walk');
+   put(extra,goal===2||goal===4?'Check receiver pins':goal===3?'Set up base Wi-Fi':'Use rover log');
+   extra.onclick=()=>go(goal===2||goal===4?'pins':goal===3?'wifi':'walk');
   }
   put(find('prevStep'),n?'Back':'Exit');refresh();
   if(n&&host.getClientRects().length){window.scrollTo(0,0);steps[n].querySelector('h2').focus({preventScroll:true})}
  }
  choices.forEach((b,i)=>b.onclick=()=>{
-  goal=i;choices.forEach(c=>c.setAttribute('aria-pressed',String(c===b)));refresh();
+  goal=Number(b.value);choices.forEach(c=>c.setAttribute('aria-pressed',String(c===b)));refresh();
  });
  rate.onchange=()=>{confirmed=null;picked=true;remember.checked=false;put(find('rateNote'),'');refresh()};
  find('testLight').onclick=()=>{if(online&&last?.lamp)$('blink').click()};
@@ -111,7 +112,7 @@ function setupWizard(host,go,phone){
    pending={before:s,boot:s.boot,baseBoot:s.baseBoot,rate:i,save:remember.checked,end:Date.now()+12000};
    cmd(1,i,s.power,s.interval,+remember.checked);refresh();return;
   }
-  if(step===3){const dest=phone&&goal===0?'gps':key();
+  if(step===3){const dest=phone&&goal===0?'gps':key()==='both'?'rtk':key();
    go(dest);confirmed=null;step=0;goal=-1;picked=false;remember.checked=false;
    choices.forEach(b=>b.setAttribute('aria-pressed','false'));put(find('rateNote'),'');put(find('blocker'),'');show(0);return}
   show(step+1);

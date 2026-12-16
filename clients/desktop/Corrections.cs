@@ -8,15 +8,18 @@ partial class Dashboard {
     void Corrections(){
         using(var window=new Form())
         using(var poll=new Timer{Interval=1200}){
-            window.Text="RangePair 6.8   /   RTK corrections";
+            window.Text="RangePair   /   RTK + IP tunnel";
             window.BackColor=Style.bg;window.ClientSize=new Size(772,475);
             window.StartPosition=FormStartPosition.CenterParent;
             window.FormBorderStyle=FormBorderStyle.FixedDialog;window.MaximizeBox=false;
-            L(window,"RTK corrections",20,10,230,38,22,Style.ink,true);
-            window.ClientSize=new Size(772,535);
-            var wan=L(window,"Waiting for uplink",20,471,352,40,14,Style.dim);
-            B(window,"GPS receiver & pins",384,474,190,Receiver);
-            B(window,"Base Wi-Fi",590,474,162,NetworkSettings);
+            L(window,"RTK + IP tunnel",20,10,300,38,22,Style.ink,true);
+            window.ClientSize=new Size(772,590);
+            var route=B(window,"Start IP tunnel",20,405,230,()=>ChangeRoute(!routing));
+            var routeHelp=L(window,"Checking tunnel…",265,404,488,40,14,Style.dim);
+            route.Enabled=false;
+            var wan=L(window,"Waiting for uplink",20,526,352,40,14,Style.dim);
+            B(window,"GPS receiver & pins",384,530,190,Receiver);
+            B(window,"Base Wi-Fi",590,530,162,NetworkSettings);
             var state=L(window,"Waiting for USB master",320,12,430,34,15,Style.mint,true);
             state.TextAlign=ContentAlignment.MiddleRight;
             var left=L(window,"Base",20,58,222,183,14,Style.ink);
@@ -39,9 +42,9 @@ partial class Dashboard {
                 Send("rtk set "+rx+" "+limit.Value+" "+(rx=="0"?"0":b.Text));
                 note.Text="Waiting for both radios to confirm…";
             },true);
-            var test=B(window,"Send 20 test frames",20,410,221,()=>Send("rtk test 20"));
-            L(window,"Tests require RTCM off. Synthetic frames never reach the GPS.",256,409,496,32,14,Style.dim);
-            save.Enabled=test.Enabled=false;
+            var test=B(window,"Send 20 test frames",20,464,230,()=>Send("rtk test 20"));
+            L(window,"Tests require RTCM off. Synthetic frames never reach the GPS.",265,458,488,32,14,Style.dim);
+            route.Enabled=save.Enabled=test.Enabled=false;
             bool init=false;
             DateTime seen=DateTime.MinValue;
             correctionsUpdate=s=>{
@@ -49,6 +52,11 @@ partial class Dashboard {
                 if(v("roverBaud")=="")return;
                 seen=DateTime.Now;
                 wan.Text=WifiSummary(s);
+                route.Text=routing?"Stop IP tunnel":"Start IP tunnel";
+                route.Enabled=routing?airOff.Enabled:airOn.Enabled;
+                routeHelp.Text=DateTime.Now<routePending?"Waiting for the pair…":
+                    v("enc")!="1"?"Enable encryption to use the tunnel.":
+                    routing?"Tunnel on. Stop it here without turning off corrections.":"Use IP traffic alongside RTK. Corrections have priority.";
                 bool linked=v("paired")=="1",sync=v("sync")=="1",off=v("baud")=="0";
                 if(!init){
                     a.SelectedItem=off?"Off":v("baud");if(!off)b.SelectedItem=v("roverBaud");
@@ -67,7 +75,7 @@ partial class Dashboard {
             poll.Tick+=(o,e)=>{
                 if(!usb.IsOpen||(DateTime.Now-seen).TotalSeconds>4){
                     wan.Text="Waiting for uplink";state.Text="Waiting for USB master";left.Text="Base";right.Text="Rover";path.Text=stats.Text="";
-                    save.Enabled=test.Enabled=false;
+                    route.Enabled=save.Enabled=test.Enabled=false;
                 }
                 if(ready&&!probing&&!testing&&wifiUpdate==null)Send("rtk");
             };

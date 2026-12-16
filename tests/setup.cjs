@@ -3,12 +3,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 const read=f=>fs.readFileSync(f,'utf8');
 const home=read('src/dashboard.h').split('R"RP(')[1].split(')RP";')[0];
 const phone=process.env.RANGEPAIR_TEST_ASSETS;
-const state={fw:6,rev:612,boot:111,baseBoot:222,baseRev:612,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
+const state={fw:6,rev:613,boot:111,baseBoot:222,baseRev:613,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
 const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'lr250',ch:6,baseRSSI:-65,roverRSSI:-62,baud:0,roverBaud:115200,io:1,wan:1,wRows:[],gps0:[123,0,1,16,17,2,0,''],gps1:[124,0,1,16,17,2,0,'']};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
  try{
  for(const app of phone?[false,true]:[false]){
+ Object.assign(state,{tunnel:0,correcting:0});
+ Object.assign(rtk,{tunnel:0,logging:0,baud:0,baseIP:0,roverIP:0,limit:0,inBps:0,wState:0});
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const errors=[];page.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
  page.setDefaultTimeout(4000);
@@ -73,7 +75,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  await page.waitForSelector(app?'#gps':'#walk');
  for(const width of [320,390,768,1024,1440]){
   await page.setViewportSize({width,height:820});
-  for(const key of (app?'menu live setup connect radio channel light security rtk pins wifi tunnel firmware walk speed':'live walk speed setup radio light tunnel hotspot update diagnose').split(' ')){
+  for(const key of (app?'menu live setup connect radio channel light security rtk diagram stats receiver pins wifi tunnel firmware walk speed':'live walk speed setup radio light tunnel hotspot update diagnose').split(' ')){
    await open(key);await page.waitForTimeout(32);
    const over=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
    assert(over<2,[app,width,key,over].join(' '));
@@ -97,15 +99,15 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('transition'));
   assert(await page.isDisabled('#otaStart'));
   assert(await page.isEnabled('#updateFile'));
-  await page.evaluate(()=>update({...last,rev:612,baseRev:0}));
+  await page.evaluate(()=>update({...last,rev:613,baseRev:0}));
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('unknown'));
-  await page.evaluate(()=>update({...last,baseRev:612}));
+  await page.evaluate(()=>update({...last,baseRev:613}));
   await page.waitForFunction(()=>!document.querySelector('#otaStart').disabled);
  }
  if(!app){
   await open('update');
   await page.route('**/update',route=>route.fulfill({body:'ok'}));
-  const data=Buffer.alloc(1132);data.writeUInt32LE(612,4);data.writeUInt32LE(1024,8);
+  const data=Buffer.alloc(1132);data.writeUInt32LE(613,4);data.writeUInt32LE(1024,8);
   await page.setInputFiles('#file',{name:'mock.rpu',mimeType:'application/octet-stream',buffer:data});
   await click('#install');
   await page.waitForFunction(()=>document.querySelector('#report').textContent.includes('Waiting for the selected'));
@@ -120,7 +122,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForSelector('#rWifiBox');
   for(const width of [320,390,768,1024,1440]){
    await page.setViewportSize({width,height:840});
-   for(const key of ['wifi','rtk','receiver','pins']){
+   for(const key of ['wifi','rtk','stats','diagram','receiver','pins']){
     await open(key);await page.waitForTimeout(50);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+' '+key);
    }
@@ -139,6 +141,79 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   rtk.logging=0;
   await page.waitForFunction(()=>!document.getElementById('rToggle').disabled,null,{timeout:5800});
  }
+ // Set up RTK while leaving an existing tunnel running. Navigation must
+ // never issue a stop, radio change, or implicit serial reconfiguration.
+ if(!app){
+  Object.assign(state,{tunnel:1,correcting:1});
+  Object.assign(rtk,{logging:0,tunnel:1,baseIP:1,roverIP:1});
+  await page.goto('https://example.invalid/#setup');
+ }else{
+  await page.evaluate(s=>{
+   update({...last,tunnel:1,correcting:1});
+   Phone.rtkState=()=>JSON.stringify({...s,tunnel:1,baseIP:1,roverIP:1});
+  },rtk);
+  await open('setup');
+ }
+ await page.setViewportSize({width:390,height:844});
+ await page.waitForSelector('.goals');
+ await page.evaluate(()=>window.posts=[]);
+ await click('.goals button[value="4"]');
+ await next();await next();
+ assert(await page.isDisabled('#pickRate'));
+ await next();
+ assert.equal(await page.textContent('#nextStep'),'Set up both');
+ await next();
+ await page.waitForSelector('#rSettings');
+ await page.waitForFunction(()=>document.querySelector('#rNetwork').textContent==='Active');
+ for(const id of ['rBaud','rRb','rToggle','rSave'])assert(await page.isVisible('#'+id),id);
+ assert.equal(await page.textContent('#rToggle'),'Stop IP tunnel');
+ assert(await page.isEnabled('#rSave'));
+ assert(!await page.isVisible('#rDiagram'));
+ // Each card must submit the other card's applied value, never a draft.
+ await page.evaluate(()=>{
+  window.settingsPosts=[];
+  window.snapshot={paired:1,enc:1,sync:1,tunnel:1,baseIP:1,roverIP:1,mode:'1m',ch:6,
+   baud:115200,roverBaud:9600,io:1,limit:10,age:100,uartFrames:2,wan:1,wState:0,wRows:[]};
+  const save=body=>{
+   settingsPosts.push(body);
+   [snapshot.baud,snapshot.limit,snapshot.roverBaud]=body.split(' ').map(Number);
+   return true;
+  };
+  if(window.Phone){
+   Phone.rtkState=()=>JSON.stringify(snapshot);Phone.rtkSet=save;
+  }else{
+   const original=window.fetch;
+   window.fetch=(path,init)=>path==='/rtk/state'?Promise.resolve(Response.json(snapshot)):
+    path==='/rtk'?Promise.resolve(new Response(String(save(init.body)))):original(path,init);
+  }
+ });
+ await page.waitForFunction(()=>document.querySelector('#rLimit').value==='10');
+ await click('#rSettings details:has(#rLimit) summary');
+ await page.fill('#rLimit','60');
+ await page.selectOption('#rBaud','230400');
+ await click('#rSave');
+ await page.waitForFunction(()=>document.querySelector('#rSaved').textContent.includes('Confirmed'));
+ assert.equal(await page.inputValue('#rLimit'),'60');
+ await page.selectOption('#rBaud','460800');
+ await click('#rSaveLimit');
+ await page.waitForFunction(()=>document.querySelector('#rLimitNote').textContent.includes('Confirmed'));
+ assert.equal(await page.inputValue('#rBaud'),'460800');
+ assert.deepEqual(await page.evaluate(()=>settingsPosts),['230400 10 9600','230400 60 9600']);
+ await click('#rTabs [data-view="diagram"]');
+ await page.waitForSelector('#rDiagram');
+ assert(!await page.isVisible('#rSave'));
+ await click('#rTabs [data-view="stats"]');
+ await page.waitForSelector('#rStats');
+ await click('#rTabs [data-view="rtk"]');
+ await click('#rManage');
+ await page.waitForSelector('#rWifiBox');
+ assert(!await page.isVisible('#rSettings'));
+ if(app){
+  assert.equal(await page.textContent('.pageTitle h1'),'Base Wi-Fi');
+  await click('#pageBack');
+  await page.waitForSelector('#rSettings');
+  assert.deepEqual(await page.evaluate(()=>posts),[]);
+ }
  assert.deepEqual(errors,[]);
  await page.close();console.log((app?'Android':'Web')+' wizard, link checks, save confirmation and layouts passed');
  }
@@ -149,7 +224,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  const appCode=read('flash/app.js').replace(/^import .*$/gm,'');
  await installer.route('**/app.js',route=>route.fulfill({contentType:'application/javascript',body:[
    'const createPair=async target=>({target,dashAuth:"Basic ",dashPin:"00"});',
-   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:612})});',
+   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:613})});',
    appCode,
    'window.identify=()=>{boards=["one","two"];draw()};'
  ].join('\n')}));

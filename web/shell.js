@@ -20,7 +20,7 @@ icons.wifi=icons.hotspot;
 const groups=[
  ['Overview',['live','Dashboard'],['setup','Setup wizard']],
  ['Field tests',['walk','Range walk'],['speed','Speed test']],
- ['Connections',['rtk','RTK corrections'],['tunnel','IP tunnel'],['wifi','Base Wi-Fi'],['hotspot','Rover hotspot']],
+ ['Connections',['rtk','RTK + IP tunnel'],['tunnel','Tunnel details'],['wifi','Base Wi-Fi'],['hotspot','Rover hotspot']],
  ['Hardware',['radio','Radio settings'],['receiver','GPS receiver'],['pins','Pins & USB'],['light','LED brightness']],
  ['System',['diagnose','Diagnostics'],['update','Firmware']]
 ];
@@ -33,7 +33,7 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.12</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.13</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
 const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
 theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
@@ -72,7 +72,8 @@ if(!rtk){
  </section>`);
  const setup=document.createElement('section');setup.id='setupPanel';
  setupWizard(setup,k=>{location.href=(['rtk','pins','wifi'].includes(k)?'/rtk':'/')+'#'+k},false);
- el('live').insertAdjacentHTML('beforeend','<div class="launch">'+['setup','walk','speed','rtk'].map(k=>'<a href="'+(k==='rtk'?'/rtk':'/')+'#'+k+'">'+icon(k)+labels[k][1]+'</a>').join('')+'</div>');
+ el('live').insertAdjacentHTML('beforeend','<div class="launch">'+['setup','rtk','walk','speed'].map(k=>'<a href="'+(k==='rtk'?'/rtk':'/')+'#'+k+'">'+icon(k)+labels[k][1]+'</a>').join('')+'</div>');
+ card('airSwitch').insertAdjacentHTML('beforeend','<a class="action" href="/rtk#rtk">RTK + IP tunnel settings →</a>');
  const net=card('saveon');
  net.insertAdjacentHTML('afterend','<article id="homeWifi"><h2>Base Wi-Fi</h2><p>Connect the base to your home network. Both boards must use the same 2.4 GHz channel.</p><a href="/rtk#wifi">Set up base Wi-Fi →</a></article>');
  views={setup:[setup],live:[el('live')],walk:[el('walk')],speed:[el('speed')],radio:[el('radio'),card('move'),card('switchEnc')],light:[card('lamp')],tunnel:[card('airSwitch')],hotspot:[net,el('homeWifi')],diagnose:[card('details')],update:[el('updatePanel')]};
@@ -166,7 +167,11 @@ if(!rtk){
 }
 function show(){
  let key=location.hash.slice(1);
- if(rtk){if(!['receiver','pins','wifi'].includes(key))key='rtk';window.openReceiver?.(key);}
+ if(rtk){
+  if(!['receiver','pins','wifi','diagram','stats'].includes(key))key='rtk';
+  window.openReceiver?.(key);
+  if(['diagram','stats'].includes(key))key='rtk';
+ }
  else {if(!Object.prototype.hasOwnProperty.call(views,key))key='live';for(const [k,nodes] of Object.entries(views))for(const n of nodes)n.hidden=k!==key;requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))}
  const recovery=rtk&&location.hostname==='192.168.5.1';
  body.classList.toggle('recovery',recovery);

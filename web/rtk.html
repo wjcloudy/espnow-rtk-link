@@ -9,7 +9,7 @@ h1{font-size:26px;margin:24px 0 15px}
 .dash-box.compact{padding:18px;margin:0 0 15px}
 </style></head><body>
 <a id="rtkBack" href="/#radio">← RangePair</a>
-<h1>RTK corrections</h1>
+<h1>RTK + IP tunnel</h1>
 <!-- PANEL -->
 <div id="rtkPanel">
 <style>
@@ -90,9 +90,9 @@ h1{font-size:26px;margin:24px 0 15px}
 
 #rtkPanel .rcols{display:grid;gap:0 15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
 </style>
-<div class="gpTabs" id="rTabs"><button data-view="rtk">RTK link</button><button data-view="receiver">GPS receiver</button><button data-view="pins">Pins &amp; USB</button><button data-view="wifi">Base Wi-Fi</button></div>
+<div class="gpTabs" id="rTabs" role="group" aria-label="Link views"><button data-view="rtk">Setup</button><button data-view="diagram">Diagram</button><button data-view="stats">Statistics</button></div>
 <article class="dash-box compact" id="rGps" hidden>
-<label>Connected to<select id="rSide"><option value="0">Base board</option><option value="1">Rover board</option></select></label>
+<label>Configure this board<select id="rSide"><option value="0">Base board</option><option value="1">Rover board</option></select></label>
 <p id="rConnection"></p>
 <div id="rConfig">
 <div class="gpgrid"><label>Receiver model<select id="rModel"><option>RTK1010</option><option>UM960 family</option></select></label>
@@ -117,9 +117,42 @@ h1{font-size:26px;margin:24px 0 15px}
 </div>
 </div><output id="rResult" role="status"></output></article>
 <div id="rNormal">
+<div id="rOverview">
+<div class="linkStrip">
+<div><small>RTK corrections</small><strong id="rStatus" role="status">Checking…</strong></div>
+<div><small>IP tunnel</small><strong id="rNetwork">Checking…</strong></div>
+</div>
+<div id="rOffline">Waiting for the rover…</div>
+</div>
+<div id="rSettings" class="rcols">
 <article class="dash-box compact">
-<div class="rtop"><strong id="rStatus" role="status">Connecting…</strong><small id="rRadio"></small></div>
-<div id="rOffline">Waiting for live port data…</div>
+<h2>RTK corrections</h2>
+<p>Match each baud rate to its GPS receiver.</p>
+<div class="serialPair"><label>Base RX · baud<select id="rBaud"><option value="0">Off</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option>460800</option><option>500000</option><option>921600</option><option>1000000</option></select></label>
+<label>Rover TX · baud<select id="rRb"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option>460800</option><option>500000</option><option>921600</option><option>1000000</option></select></label>
+</div>
+<button id="rSave" disabled>Save on both boards</button><output id="rSaved" role="status"></output>
+<details class="advanced" id="rOutputOptions"><summary>Rover output · <span id="rOutputMode">Checking…</span></summary>
+<label>Destination<select id="rIo"><option value="1">GPS serial + TCP</option><option value="0">TCP only</option><option value="2">USB ↔ GPS + RTCM + TCP</option></select></label>
+<p>Connect rover TX to GPS RX. USB injection also needs GPS TX connected to rover RX. Injection takes over the USB console until switched off or restarted.</p>
+<button id="rApply" disabled>Apply output</button><output id="rApplied" role="status"></output>
+</details></article>
+<article class="dash-box compact">
+<h2>IP tunnel</h2>
+<p>Reach the rover from the base while RTCM continues. For internet, connect the base to Wi-Fi first.</p>
+<button id="rToggle" disabled>Start IP tunnel</button><output id="rTunnelNote" role="status"></output>
+<div class="linkActions"><button id="rManage" data-link="wifi">Base Wi-Fi</button><button id="rChecks" data-link="tunnel">IP tests</button></div>
+<details class="advanced"><summary>IP bandwidth limit</summary>
+<label>Network speed limit · kbit/s each way<input id="rLimit" type="number" inputmode="numeric" min="0" max="2000" value="0"></label>
+<p>Corrections have priority. Set 0 for no IP limit.</p><button id="rSaveLimit" disabled>Save IP limit</button><output id="rLimitNote" role="status"></output></details>
+<details class="advanced"><summary>Addresses and ports</summary>
+<p>Join RangePair-Base and open https://192.168.4.1 for the rover dashboard. TCP and UDP echo use 192.168.5.1 port 5090.</p>
+<p>RTCM is also available to one read-only TCP client on the rover LAN at 192.168.4.1 port 2101.</p></details>
+</article>
+</div>
+<div id="rHardware" class="linkActions"><button data-link="pins">Pins &amp; USB</button><button data-link="receiver">GPS receiver</button></div>
+<article class="dash-box compact" id="rWiring" hidden>
+<div class="rtop"><h2>Base to rover</h2><small id="rRadio"></small></div>
 <div id="rDiagram" class="wiring" hidden aria-label="Base and rover connections">
 <div class="board" id="rBase">
 <div class="boardHead"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM8 2v3m4-3v3m4-3v3M8 19v3m4-3v3m4-3v3M2 8h3m-3 4h3m-3 4h3M19 8h3m-3 4h3m-3 4h3"/></svg><b>Base</b><span id="rBaseSignal"></span></div>
@@ -139,66 +172,47 @@ h1{font-size:26px;margin:24px 0 15px}
 <div id="rRoverNet"><div class="portName">Wi-Fi · Rover</div><em>192.168.4.1</em><span id="rRoverCount"></span>
 <div class="portName">Network ports</div><em id="rRoverEcho"></em><span>443 · HTTPS dashboard</span><span id="rRtcmClient"></span></div></div></div>
 </div>
+<p id="rSummary"></p></article>
+<div id="rCounters" hidden>
 <div class="rnums">
 <div class="metric"><span class="metric-label">Last RTCM</span><span class="metric-value" id="rAge">—</span></div>
 <div class="metric"><span class="metric-label">Rover · B/s</span><span class="metric-value" id="rRate">—</span></div>
 <div class="metric"><span class="metric-label">Message type</span><span class="metric-value" id="rType">—</span></div>
 <div class="metric"><span class="metric-label">MSM satellites</span><span class="metric-value" id="rSats">—</span></div>
 </div>
-<p id="rSummary"></p>
-<button id="rManage" aria-expanded="false" aria-controls="rWifiBox">Configure base Wi-Fi</button>
+<div class="rcols">
+<article class="dash-box compact"><h2>Correction stream</h2><dl id="rStats"></dl>
+<p>Age measures time since the last valid frame. Acknowledgement time includes radio and queue delay.</p></article>
+<article class="dash-box compact"><h2>Network traffic</h2><dl id="rIP"></dl></article>
+</div></div>
+<article class="dash-box compact" id="rWireless" hidden>
 <div id="rRecovery" hidden><p>Base recovery · RangePair-Base</p><p>The base was reset. Configure Wi-Fi here or finish with no uplink. If the rover uses a different channel, restore both boards to the same channel before starting a tunnel.</p>
 <button id="rFinish">Finish setup and restart</button></div>
 <div id="rWifiBox" hidden>
 <h2>Base Wi-Fi connection</h2>
-<p id="rWanInfo"></p>
+<p id="rWanInfo"></p><button id="rToLink" data-link="rtk" hidden>Manage IP tunnel</button>
 <button id="rScan" disabled>Scan at the base</button>
-<p>Scanning briefly pauses radio traffic and corrections. Select a scan result to move both radios when joining. A saved network follows channel changes automatically. Moving briefly interrupts corrections, the hotspot and the tunnel.</p>
+<p>Scanning briefly pauses corrections. If the channel differs, confirm the move and reconnect to the hotspot.</p>
 <label>Networks seen by the base<select id="rAccess"><option value="">Select a network</option></select></label>
 <button id="rMove" hidden>Move both radios</button>
 <label>Network name<input id="rName" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="32"></label>
 <label>Password<input id="rKey" type="password" autocomplete="new-password" maxlength="63" placeholder="8–63 bytes"></label>
 <button id="rJoin" disabled>Join and save</button>
-<div class="wActions"><button id="rResume" disabled>Reconnect</button><button id="rPause" disabled>Pause</button><button id="rForget" disabled>Forget</button></div>
+<div class="wActions" id="rProfile"><button id="rResume" disabled>Reconnect</button><button id="rPause" disabled>Pause</button><button id="rForget" disabled>Forget</button></div>
 <output id="rWanNote" aria-live="polite"></output>
-<p>Join saves one WPA personal network on the base after a successful connection. It retries automatically after a restart or signal loss. Pause keeps the saved network. Forget removes it.</p>
-<p>Use a trusted connection. Browser settings travel over local HTTPS. Start the IP tunnel separately to share access with the rover.</p>
+<details class="advanced"><summary>Reconnection and sharing</summary><p>The base saves one network and follows channel changes automatically. Pause keeps the network. Forget removes it.</p>
+<p>Use a trusted connection. Browser settings travel over local HTTPS. Start the IP tunnel separately to share access with the rover.</p></details>
 <details><summary>Reset a board</summary><p>To reset one board, hold BOOT for 10 seconds while it is running, then release. Its saved settings and Wi-Fi profile are cleared. The base opens RangePair-Base at 192.168.5.1. The rover opens its normal hotspot at 192.168.4.1.</p></details>
 </div>
 </article>
-<div class="rcols">
-<div><article class="dash-box compact">
-<h2>Correction link</h2>
-<dl id="rStats"></dl>
-<p>Age measures time since the rover received a valid frame. Acknowledgement time includes the radio round trip and queue delay.</p>
-</article>
-<article class="dash-box compact">
-<h2>Network</h2><dl id="rIP"></dl>
-<button id="rToggle" disabled>IP tunnel</button><output id="rTunnelNote"></output>
-<p>RTCM runs independently. Stop the tunnel to free airtime for corrections. The rover LAN and GPS output stay available.</p>
-<p>Connect a raw TCP client to <b>192.168.4.1:2101</b> on the rover LAN. One read-only client can listen while the UART runs. No NTRIP login or mountpoint.</p>
-</article></div>
-<div><article class="dash-box compact">
-<h2>Correction settings</h2>
-<label>Base input · baud, 8N1<select id="rBaud"><option value="0">RTCM off</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option>460800</option><option>500000</option><option>921600</option><option>1000000</option></select></label>
-<label>Rover output · baud, 8N1<select id="rRb"><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option><option>230400</option><option>460800</option><option>500000</option><option>921600</option><option>1000000</option></select></label>
-<label>Network speed limit · kbit/s each way<input id="rLimit" type="number" inputmode="numeric" min="0" max="2000" value="0"></label>
-<p>0 leaves IP traffic uncapped. A busy base offers one IP fragment after four correction fragments. Corrections expire after 1.5 seconds. The base reads RTCM3 on the base RX pin. Use a shared ground and 3.3 V logic. UART speed can exceed link capacity. Send only the RTCM messages you need.</p>
-<button id="rSave" disabled>Save on both boards</button><output id="rSaved"></output>
-</article>
-<article class="dash-box compact">
-<h2>Rover output</h2>
-<label>Destination<select id="rIo"><option value="1">GPS serial + TCP</option><option value="0">TCP only</option><option value="2">USB ↔ GPS + RTCM + TCP</option></select></label>
-<p>Wire rover TX to GPS RX. For USB injection, also wire GPS TX to rover RX. On the S3 use the native USB serial connector. Other boards use the UART bridge at 115200. Keep GPS replies below that rate. Injection takes over the USB console until you switch back or restart.</p>
-<button id="rApply" disabled>Apply output</button><output id="rApplied"></output>
-</article></div></div></div></div>
+</div></div>
 <!-- END PANEL -->
 <script>
 /* RTK SCRIPT */
 (()=>{
 const get=id=>document.getElementById('r'+id),set=(id,t)=>get(id).textContent=t;
 const app=typeof Phone!=='undefined',panel=get('tkPanel');
-let dirty=false,dirtyOut=false,latest=null,want=null,desired=-1,until=0,outUntil=0;
+let dirty=false,limitDirty=false,dirtyOut=false,latest=null,want=null,desired=-1,until=0,outUntil=0;
 const label=x=>['TCP only','GPS serial + TCP','USB injection + TCP'][x];
 function rows(id,items){
  const dl=get(id);dl.replaceChildren();
@@ -217,7 +231,7 @@ function diagram(s){
  set('BaseSignal',joined&&s.baseRSSI?s.baseRSSI+' dBm':'No telemetry');
  set('RoverSignal',joined&&s.roverRSSI?s.roverRSSI+' dBm':'Local');
  set('Input',!joined?'Unknown':!s.sync?'Syncing…':s.baud?s.baud+' baud':'Off');
- set('InputBytes',joined&&s.baud?s.inBps+' B/s valid':'GNSS → base');
+ set('InputBytes',joined&&s.baud?(s.inBps??'—')+' B/s valid':'GNSS → base');
  set('Output',s.baud&&s.io?s.roverBaud+' baud':'Off');
  set('OutputBytes',s.baud&&s.io?s.uartFrames+' to UART':'Rover → GNSS');
  const rx=s.roverRx||16,tx=s.roverTx||17;
@@ -236,7 +250,7 @@ function diagram(s){
   document.getElementById('r'+role+'Net').querySelector('.portName').textContent=
    (known?(usb?'USB Ethernet':'Wi-Fi'):'LAN')+' · '+role;
   on(role+'Net',known&&(usb?usb===2:active));
-  set(role+'Count',!known?'Unknown':usb?(usb===2?'USB connected':'Awaiting USB host'):active?n+' client'+(n===1?'':'s'):'Off');
+  set(role+'Count',!known?'Unknown':usb?(usb===2?'USB connected':'Awaiting USB host'):active?(n??0)+' client'+(n===1?'':'s'):'Off');
   set(role+'Echo',!known?'5090 · unknown':tunnel?'5090 · echo':'5090 · off');
  }
  ap('Base',joined,s.baseAP,s.baseClients,s.baseIP);ap('Rover',true,s.roverAP,s.roverClients,s.roverIP);
@@ -249,7 +263,7 @@ let scanKey='',choice=null,waitingWifi=0,scanStart=-1,scanWait=false;
 const reasons=['','Stop the tunnel and wait for other operations.','Network not found on this channel.','Join or scan failed. Check the password and signal.','Use a different subnet from 192.168.4.x and 192.168.5.x.','Could not save the profile.','Channel move failed. Check that both boards are in range and idle.','No reply from the base.','Requires a supported personal Wi-Fi network.'];
 function refreshWan(s){
  const live=!!s?.wan&&!!(s?.paired||s?.setup),online=live&&s.wState===3,name=live?fromHex(s.wName):'';
- const state=!live?'Unavailable':['Off','Searching','Joining','Connected','Paused','Retry scheduled'][s.wState];
+ const state=!live?'Unavailable':['Off','Searching','Joining','Connected','Paused','Retry scheduled'][s.wState]||'Unknown';
  get('WanPort').dataset.on=online?'1':'0';
  set('WanTitle','Uplink · '+state+(name?' · '+name:''));
  set('WanPath',online?s.wIP+' · '+s.wRSSI+' dBm · '+(s.wShare?'Shared':'Base only'):!live?'Waiting for encrypted telemetry':s.wAuto?'Auto reconnect on':s.wSaved?'Saved profile':'No saved network');
@@ -261,8 +275,9 @@ function refreshWan(s){
   waitingWifi=0;scanWait=false;
  }
  const block=!live||s.tunnel||s.wPending||waitingWifi>0||!s.enc;
+ get('ToLink').hidden=!s?.tunnel||s?.setup;
  const working=live&&[1,2].includes(s.wState);
- set('WanInfo',!live?'Connect to both v6.5 boards with encryption enabled.':s.tunnel?'Stop the IP tunnel to change Wi-Fi.':s.wPending||scanWait?'Waiting for the base…':state+(name?' · '+name:'')+' · CH '+s.ch+(s.wResult?' · '+reasons[s.wResult]:''));
+ set('WanInfo',!live?'Connect both boards and enable encryption.':s.tunnel?'Stop the IP tunnel to change Wi-Fi.':s.wPending||scanWait?'Waiting for the base…':state+(name?' · '+name:'')+' · CH '+s.ch+(s.wResult?' · '+reasons[s.wResult]:''));
  const key=JSON.stringify(live?s.wRows:[]);
  if(key!==scanKey){
   scanKey=key;const list=get('Access'),was=list.value;
@@ -278,20 +293,15 @@ function refreshWan(s){
  get('Move').hidden=!move;
  if(move)set('Move',(s.setup?'Set base to channel ':'Move pair to channel ')+choice[1]);
  get('Move').disabled=block||working||online||!!s?.wAuto;
- if(move&&!s.setup)set('WanInfo','Joining will move both radios to channel '+choice[1]+'.');
+ if(move&&!s.setup&&!s.tunnel)set('WanInfo','Joining will move both radios to channel '+choice[1]+'.');
  get('Scan').disabled=get('Access').disabled=!!(block||working);
  get('Join').disabled=!!(block||working||(move&&s.setup));
  set('Join',move&&!s.setup?'Move, join and save':'Join and save');
+ get('Profile').hidden=!s?.wSaved&&!working;
  get('Resume').disabled=!!(block||working||online||!s?.wSaved);
  get('Pause').disabled=!!(block||(!s?.wAuto&&!working));
  get('Forget').disabled=!!(block||!s?.wSaved);
 }
-get('Manage').onclick=()=>{
- const box=get('WifiBox');box.hidden=!box.hidden;
- get('Manage').setAttribute('aria-expanded',String(!box.hidden));
- set('Manage',box.hidden?'Configure base Wi-Fi':'Close Wi-Fi settings');
- if(box.hidden)get('Key').value='';else box.scrollIntoView({block:'start'});
-};
 get('Access').onchange=()=>{
  choice=get('Access').selectedOptions[0].row||null;
  get('Name').value=choice?fromHex(choice[0]):'';get('Key').value='';
@@ -340,7 +350,7 @@ function render(s){
  if(!s||!('uartFrames' in s))throw Error('Install v6.5 on the rover');
  latest=s;receivedAt=performance.now();diagram(s);refreshWan(s);updateGps();
  if(s.setup){
-  get("Tabs").hidden=true;get("Normal").hidden=false;get("Gps").hidden=true;panel.classList.add('setup');get('Recovery').hidden=get('WifiBox').hidden=false;
+  panel.classList.add('setup');window.openReceiver('wifi');get('Recovery').hidden=false;
   document.querySelector('h1').textContent='Base recovery';
   if(get('tkBack'))get('tkBack').hidden=true;
   set('Status',get('WanTitle').textContent);
@@ -350,6 +360,10 @@ function render(s){
  if(tunnelWant!==null&&(s.tunnel===tunnelWant||Date.now()>tunnelUntil)){
    set('TunnelNote',s.tunnel===tunnelWant?'Confirmed.':'Check the link and retry.');tunnelWant=null;
  }
+ set('Network',!s.enc?'Encryption off':s.tunnel?(s.paired&&s.baseIP&&s.roverIP?'Active':s.paired?'Starting…':'Link lost'):tunnelWant===1?'Starting…':'Off');
+ get('Network').dataset.state=s.tunnel&&s.paired&&s.baseIP&&s.roverIP?'on':'idle';
+ set('OutputMode',label(s.io));
+ get('Toggle').classList.toggle('stopRoute',!!s.tunnel);
  set('Toggle',s.tunnel?'Stop IP tunnel':'Start IP tunnel');
  const walking=!!s.logging&&!s.tunnel;
  if(walking)set('TunnelNote','Finish the rover walk before starting the tunnel.');
@@ -362,13 +376,19 @@ function render(s){
  set('Summary',(s.baud?s.baud+' → '+s.roverBaud+' baud':'Serial off')+' · '+label(s.io)+' · '+(s.limit?s.limit+' kbit/s IP limit':'IP uncapped'));
  rows('Stats',[['Base / rover frames',(s.paired?s.input:'—')+' / '+s.output],['UART frames queued to driver',s.uartFrames],['UART pending / dropped',(s.uartQueue||0)+' / '+(s.uartDrop||0)],['Base queue',s.paired?s.queue+' / '+(s.radioSlots||8):'—'],['Invalid / dropped',s.bad+' / '+s.drop],['Radio retries',s.retries],['Last acknowledgement',s.acks?s.rtt+' ms':'—'],['USB → GPS bytes',s.hostBytes],['GPS → USB bytes',s.gpsBytes],['Setup errors',s.errors],['Test frames in / out',s.testIn+' / '+s.testOut]]);
  rows('IP',[['RTCM client',s.tcp?'Connected':s.baud?'Listening':'Off'],['TCP frames / errors',s.netFrames+' / '+s.netDrop],['IP sent / received',s.ipTx+' / '+s.ipRx],['IP drops',s.ipDrop]]);
- if(want&&s.sync&&!s.pending&&s.baud===want[0]&&s.limit===want[1]&&s.roverBaud===want[2]){want=null;dirty=false;set('Saved','Confirmed on both boards.')}
- if(want&&Date.now()>until){want=null;set('Saved','No confirmation. Check the base and retry.')}
+ if(want&&s.sync&&!s.pending&&s.baud===want[0]&&s.limit===want[1]&&s.roverBaud===want[2]){if(want.limitOnly)limitDirty=false;else dirty=false;
+  set(want.limitOnly?'LimitNote':'Saved','Confirmed on both boards.');want=null;}
+ if(want&&Date.now()>until){set(want.limitOnly?'LimitNote':'Saved','No confirmation. Check the base and retry.');want=null}
  if(desired===s.io){desired=-1;dirtyOut=false;set('Applied',s.io===2?'Active until restart.':'Output saved.')}
  if(desired>=0&&Date.now()>outUntil){desired=-1;set('Applied','Output unchanged. Enable RTCM and check the link.')}
- if(!dirty){get('Baud').value=s.baud;get('Rb').value=s.roverBaud||115200;get('Limit').value=s.limit}
+ if(!dirty){get('Baud').value=s.baud;get('Rb').value=s.roverBaud||115200}
+ if(!limitDirty)get('Limit').value=s.limit||0;
+ get('Rb').disabled=!+get('Baud').value;
  if(!dirtyOut)get('Io').value=s.io;
- get('Save').disabled=!s.paired||!!s.pending||!!want;
+ get('SaveLimit').disabled=get('Save').disabled=!s.enc||!s.paired||!!s.pending||!!want;
+ get('SaveLimit').disabled||=!s.sync;
+ get('Baud').disabled=get('Limit').disabled=!!want;
+ get('Rb').disabled||=!!want;
  get('Apply').disabled=desired>=0||!s.enc;
 }
 async function request(body){
@@ -384,7 +404,8 @@ async function request(body){
  }catch(e){if(ac.signal.aborted)throw Error('Rover timed out. Reconnecting…');throw e}
  finally{clearTimeout(timer)}
 }
-get('Baud').onchange=get('Rb').onchange=get('Limit').oninput=()=>{dirty=true;set('Saved','')};
+get('Limit').oninput=()=>{limitDirty=true;set('LimitNote','')};
+get('Baud').onchange=get('Rb').onchange=()=>{get('Rb').disabled=!+get('Baud').value;dirty=true;set('Saved','')};
 get('Io').onchange=()=>{dirtyOut=true;set('Applied','')};
 get('Toggle').onclick=async()=>{
  if(!latest||(!latest.tunnel&&!confirm('Connect both local networks over the encrypted IP tunnel?')))return;
@@ -395,12 +416,24 @@ get('Toggle').onclick=async()=>{
    else if(!(await fetch('/cmd',{method:'POST',headers:{'X-RangePair':'1'},body})).ok)throw Error();
  }catch(e){tunnelWant=null;set('TunnelNote','Command failed. Check the rover.')}
 };
-get('Save').onclick=async()=>{
- const b=+get('Baud').value,k=+get('Limit').value;
- if(!get('Limit').value||!Number.isInteger(k)||k<0||k>2000){set('Saved','Enter 0 to 2000 kbit/s.');return}
- const rb=b?+get('Rb').value:0;want=[b,k,rb];until=Date.now()+10000;get('Save').disabled=true;set('Saved','Waiting for confirmation…');
- try{await request(b+' '+k+' '+rb)}catch(e){want=null;set('Saved',e.message)}
-};
+// Both fields share one firmware command. Preserve the live value of the
+// other card, even if the operator has unsaved edits on that card.
+async function saveSettings(limitOnly){
+ if(!latest||want)return;
+ const b=limitOnly?latest.baud:+get('Baud').value;
+ const rb=b?(limitOnly?latest.roverBaud:+get('Rb').value):0;
+ const k=limitOnly?+get('Limit').value:latest.limit||0;
+ const note=limitOnly?'LimitNote':'Saved';
+ if(limitOnly&&(!get('Limit').value||!Number.isInteger(k)||k<0||k>2000)){
+  set(note,'Enter 0 to 2000 kbit/s.');return;
+ }
+ want=[b,k,rb];want.limitOnly=limitOnly;until=Date.now()+10000;
+ for(const id of ['Save','SaveLimit','Baud','Rb','Limit'])get(id).disabled=true;
+ set(note,'Waiting for confirmation…');
+ try{await request(b+' '+k+' '+rb)}catch(e){want=null;set(note,e.message)}
+}
+get('Save').onclick=()=>saveSettings(false);
+get('SaveLimit').onclick=()=>saveSettings(true);
 get('Apply').onclick=async()=>{
  const io=+get('Io').value;
  if(io===2&&(!latest?.baud||!latest.sync)){set('Applied','Enable RTCM on both boards first.');return}
@@ -451,7 +484,7 @@ function updateGps(){
  set('Preview',chosen?.[2]||'Choose a command');
  set('Advice',chosen?.[2].startsWith('CONFIG COM')?'This changes the receiver port speed. Match the ESP baud rate afterwards.':chosen?.[0]==='RTK1010'?'Commands take effect on the receiver. Saving to flash on this model may require a separate power cycle.':'COM1, COM2 and COM3 refer to receiver ports. Use Save receiver settings separately to make changes permanent.');
  const clash=new Set(pinValues()).size!==3;
- set('Conflict',clash?'Choose three different pins.':s?.baud?'Turn off corrections in RTK link before saving pins.':'Power off before rewiring. Avoid pins used by other hardware.');
+ set('Conflict',clash?'Choose three different pins.':s?.baud?'In Link setup, set Base RX to Off and save before changing pins.':'Power off before rewiring. Avoid pins used by other hardware.');
  get('Send').disabled=!live||!chosen||!!pending||s.io===2;
  get('SavePins').disabled=!live||!!pending||clash||!!s.baud||s.io===2;
 }
@@ -479,23 +512,33 @@ get('Model').onchange=buildChoices;
 for(const k of ['PinRx','PinTx','PinLed','Recipe'])get(k).onchange=updateGps;
 get('Send').onclick=()=>submitGps(false);get('SavePins').onclick=()=>submitGps(true);
 window.openReceiver=key=>{
- panel.classList.toggle('wifiOnly',key==='wifi');if(tab==='wifi'&&key!=='wifi'&&!panel.classList.contains('setup')){
-  get('WifiBox').hidden=true;get('Key').value='';set('Manage','Configure base Wi-Fi');get('Manage').setAttribute('aria-expanded','false')
- }
- tab=key;const normal=key==='rtk'||key==='wifi';
- get('Normal').hidden=!normal;get('Gps').hidden=normal;get('Config').hidden=key==='pins';get('Pins').hidden=key!=='pins';
+ const wifi=key==='wifi'||panel.classList.contains('setup');
+ if(tab==='wifi'&&!wifi)get('Key').value='';
+ tab=key;
+ const link=['rtk','diagram','stats'].includes(key)&&!wifi;
+ get('Normal').hidden=!(link||wifi);get('Gps').hidden=link||wifi;
+ get('Config').hidden=key==='pins';get('Pins').hidden=key!=='pins';
+ get('Overview').hidden=get('Tabs').hidden=!link;
+ get('Settings').hidden=get('Hardware').hidden=!link||key!=='rtk';
+ get('Wiring').hidden=!link||key!=='diagram';get('Counters').hidden=!link||key!=='stats';
+ get('Wireless').hidden=get('WifiBox').hidden=!wifi;
  for(const b of get('Tabs').children)b.setAttribute('aria-pressed',String(b.dataset.view===key));
- if(key==='wifi'&&get('WifiBox').hidden){get('WifiBox').hidden=false;get('Manage').setAttribute('aria-expanded','true')}
  updateGps();
 };
-for(const b of get('Tabs').children)b.onclick=()=>{if(app)window.openReceiver(b.dataset.view);else location.hash=b.dataset.view};
+function jump(key){
+ if(app)window.Pages.go(key);
+ else if(key==='tunnel')location.href='/#tunnel';
+ else location.hash=key;
+}
+if(!app)get('Checks').textContent='Tunnel details';
+for(const b of panel.querySelectorAll('[data-link],[data-view]'))b.onclick=()=>jump(b.dataset.view||b.dataset.link);
 buildChoices();window.openReceiver('rtk');
 
 let receivedAt=0;
 function stale(reason){
  get('Diagram').hidden=true;get('Offline').hidden=false;latest=prev=null;refreshWan(null);updateGps();
- set('Status',reason);get('Status').style.color='var(--rfg)';
- for(const id of ['Toggle','Save','Apply','Finish'])get(id).disabled=true;
+ set('Network','Unknown');get('Network').dataset.state='idle';set('OutputMode','Unknown');set('Status',reason);get('Status').style.color='var(--rfg)';
+ for(const id of ['Toggle','Save','SaveLimit','Apply','Finish'])get(id).disabled=true;
  ['Rate','Age','Radio','Type','Sats','Summary','Stats','IP'].forEach(id=>set(id,'—'));
 }
 setInterval(()=>{

@@ -7,13 +7,15 @@
 <article><div class="row"><h2>Throughput</h2><small>5 s · 480 B</small></div>
 <div class="flex"><button id="tcpProbe" disabled>TCP echo</button><button id="udpProbe" disabled>UDP echo</button></div>
 <p class="mint" id="echoNote"></p></article>
-<article><h2>Wireless firmware update</h2>
-<p>While online, prepare a pair update using your private backup. Then join the rover hotspot. You can also install the version included with this app.</p>
-<button id="installer" class="wide">GitHub updates ↗</button>
-<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over ESP-NOW</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.12</button></div>
+<article><h2>Update over Wi-Fi</h2>
+<p>Join the rover hotspot. The rover can update the base over ESP-NOW.</p>
+<div class="form updateChoice"><label>Update target<select id="updateTarget"><option value="1">Base over ESP-NOW</option><option value="2">Rover</option><option value="3">Both · base first</option></select></label><button id="otaStart" disabled class="primary" style="align-self:end">Install v6.13</button></div>
 <button class="wide" id="updateFile" disabled>Choose a private .rpu file</button>
 <progress id="radioPct" value="0" max="100" style="width:100%;accent-color:var(--mint)" hidden></progress>
-<p id="otaNote"></p>
+<p id="otaNote" role="status"></p>
+<details class="tip"><summary>Get a newer version</summary>
+<p>With internet access, use the pair backup to prepare a private .rpu file. Rejoin the rover hotspot to install it.</p>
+<button id="installer" class="wide">GitHub updates ↗</button></details>
 <script>
 (function(){
  const el=k=>document.getElementById(k);
@@ -47,7 +49,7 @@
    const bundle=!(r.rev>=610)||needsMaster&&r.baseRev>0&&r.baseRev<610?
     'For v6.9 or earlier, choose a transition .rpu from GitHub updates or use USB.':
     needsMaster&&!r.baseRev?'Base version unknown. Check it by USB. Use a compatible .rpu file or update over USB.':
-    r.rev>612||needsMaster&&r.baseRev>612?'A board is newer than this app. Choose a current .rpu file.':'';
+    r.rev>613||needsMaster&&r.baseRev>613?'A board is newer than this app. Choose a current .rpu file.':'';
    el('updateFile').disabled=!can||active||!!reason||!!r.bootPending;
    el('otaStart').disabled=other||el('updateFile').disabled||!!bundle;
    const labels=['Ready','Uploading','Relaying to master','Waiting for master to reboot','Installing rover','Rover restarting','Master verified after reboot','Transfer failed. Check the link and retry.','Receiving from base'];
@@ -57,7 +59,7 @@
  },500)
 })();
 </script></article>
-<article><div class="row"><h2>USB firmware update</h2><small class="mint">WROOM v6.12</small></div>
+<article><div class="row"><h2>Update by USB</h2><small class="mint">WROOM v6.13</small></div>
 <p>Connect the master or rover to this phone with a USB data cable. Update one board at a time. No Wi-Fi or internet needed.</p>
 <button id="usbFlash" class="primary wide">Identify and flash board</button>
 <progress id="usbPct" value="0" max="100" style="width:100%;margin-top:12px;accent-color:var(--mint)" hidden></progress>

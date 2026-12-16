@@ -182,8 +182,6 @@ html:has(.app68){background:var(--bg)}
 .guide #blocker{color:var(--amber)}
 .guide #rateNote{color:var(--mint)}
 :is(.app68,.console) #rtkPanel .gpTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:800px}
-#rtkPanel.wifiOnly:not(.setup) :is(#rDiagram,#rSummary,#rManage,.rcols,#rOffline){display:none}
-#rtkPanel.wifiOnly #rNormal{max-width:780px}
 #rtkPanel #rWifiBox h2{margin-top:16px}
 .console #rtkPanel :is(.board,.rnums .metric){border-radius:14px}
 .console[data-page=light] main,.console[data-page=diagnose] main,.console[data-page=tunnel] main,.console[data-page=walk] main,.console[data-page=speed] main{grid-template-columns:1fr;max-width:880px}
@@ -191,7 +189,6 @@ html:has(.app68){background:var(--bg)}
 @media(max-width:600px){:is(.app68,.console) #rtkPanel .gpTabs{grid-template-columns:1fr 1fr}.guide .goals{grid-template-columns:1fr;gap:8px}:is(.app68,.console) .guide .goals button[value]{min-height:60px;padding:11px 14px}.guide small{margin-top:3px}.guide ol{margin-bottom:18px}.app68 .guide .guideFoot button{width:auto}.app68 .guide .guideFoot{margin-top:15px}.app68 header strong svg{width:28px;height:28px;padding:4px}}
 @media(max-width:365px){.app68 .quickLinks svg,.console .launch svg{display:none}.console main .launch a{justify-content:center}.app68 .quickLinks button.item{text-align:center}.guide li{font-size:12px}}
 
-#rtkPanel.wifiOnly .rnums{display:none}
 :is(.console,.app68) #rtkPanel .rnums .metric{padding:12px 14px;border:1px solid var(--line);background:var(--card)}
 .console #rtkPanel .metric-value{margin-top:5px;font:650 23px system-ui;letter-spacing:-.7px}
 .console #rtkPanel .metric-label{letter-spacing:.5px}
@@ -207,3 +204,58 @@ html:has(.app68){background:var(--bg)}
 .app68 .screen[data-page=setup] .guide h2{margin-bottom:14px}
 .app68 .screen[data-page=setup] .guide label{font-size:14px}
 @media(min-width:750px){.app68 main{display:block}}
+
+/* Shared link workspace */
+:is(.app68,.console) #rtkPanel #rTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border-radius:14px;padding:4px;margin:0 0 14px;background:var(--pane);border:1px solid var(--line);max-width:100%}
+:is(.app68,.console) #rtkPanel #rTabs button{font:600 14px system-ui;border:0;border-radius:10px;background:transparent;color:var(--dim);margin:0;padding:5px 2px;min-height:40px}
+:is(.app68,.console) #rtkPanel #rTabs button[aria-pressed=true]{color:var(--text);background:var(--surface3);box-shadow:inset 0 0 0 1px var(--line)}
+#rtkPanel .linkStrip{display:grid;grid-template-columns:1.2fr 1fr;margin:0 0 15px;padding:2px 4px;gap:10px}
+#rtkPanel .linkStrip div+div{border-left:1px solid var(--line);padding-left:18px}
+#rtkPanel .linkStrip strong{display:block;font-size:17px;font-weight:650;letter-spacing:-.3px;overflow-wrap:anywhere}
+#rtkPanel #rNetwork[data-state=on]{color:var(--sky)}
+#rtkPanel .linkStrip small{display:block;font:600 11px/1.5 var(--mono);letter-spacing:.7px;text-transform:uppercase;margin-bottom:2px}
+#rtkPanel .linkActions,#rtkPanel .serialPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+#rtkPanel :is(.linkActions,.serialPair)>*{min-width:0}
+#rtkPanel .linkActions button{background:var(--surface3);color:var(--text);font:600 14px system-ui;border:1px solid var(--line);padding:8px 5px;margin-top:10px}
+#rtkPanel #rHardware button{margin:0}
+#rtkPanel .advanced{margin:12px 0 0;padding:0;border:none;background:none;color:var(--dim);font-size:14px}
+#rtkPanel .advanced summary{font-weight:550;color:var(--sky);padding:6px 0;cursor:pointer}
+#rtkPanel .advanced[open]{border-top:1px solid var(--line);padding-top:8px}
+#rtkPanel :is(#rSettings,#rCounters) h2{margin:0 0 6px}
+#rtkPanel #rSettings p{margin:6px 0 9px}
+#rtkPanel #rSettings :is(#rToggle,#rSave,#rApply){background:var(--text);color:var(--bg);font-size:15px}
+#rtkPanel #rSettings #rToggle.stopRoute{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--danger) 28%,transparent)}
+#rtkPanel output:empty{display:none}
+#rtkPanel #rCounters .rnums{margin:0 0 14px}
+#rtkPanel #rWireless,#rtkPanel #rGps{max-width:760px;margin-left:auto;margin-right:auto}
+#rtkPanel #rWireless #rWifiBox h2{margin-top:0}
+#rtkPanel #rSettings .serialPair select{padding:7px;font-size:15px}
+#rtkPanel #rSettings .serialPair label{font-size:13px}
+#rtkPanel #rSettings .serialPair label+label{margin-top:0}
+#rtkPanel .rcols{align-items:start}
+:is(.console,.app68) .guide .goals button[value="4"]{grid-column:1/-1;border-color:color-mix(in srgb,var(--sky) 38%,var(--line));background:linear-gradient(105deg,color-mix(in srgb,var(--sky) 12%,var(--card)),var(--card))}
+:is(.console,.app68) .guide .goals button[value="4"] b{color:var(--sky)}
+:is(.console,.app68) .guide .goals button[value][aria-pressed=true]{border-color:var(--sky);box-shadow:inset 0 0 0 1px var(--sky)}
+:is(.console,.app68) .guide .goals button[value]{white-space:normal;line-height:1.25}
+:is(.console,.app68) .guide .goals small{line-height:1.4}
+.guide #blocker:empty,.guide #rateNote:empty{display:none}
+@media(max-width:600px){
+ #rtkPanel #rNormal .linkStrip strong{font-size:15px}
+ #rtkPanel #rSettings .serialPair label{font-size:12px}
+ #rtkPanel #rSettings article{padding:16px}
+ :is(.app68,.console) .guide .goals button[value]{min-height:54px;padding:10px 13px}
+ :is(.app68,.console) .guide .goals{gap:7px;margin:12px 0}
+ :is(.app68,.console) .guide .goals small{margin-top:2px}
+ .guide .guideFoot{padding-top:12px}
+ .guide .guideFoot button{min-width:0;font-size:14px}
+}
+
+#rtkPanel #rSettings #rSaveLimit{background:var(--text);color:var(--bg)}
+#rtkPanel #rSettings{align-items:stretch}
+#rtkPanel #rSettings .serialPair{margin:10px 0 0}
+#rtkPanel #rSettings .serialPair label{margin-top:0}
+#rtkPanel #rNormal .linkStrip{align-items:start}
+#rtkPanel #rNormal .rnums .metric-value{font-size:21px}
+#rtkPanel #rCounters dd{overflow-wrap:anywhere}
+#rtkPanel #rCounters dl{grid-template-columns:minmax(0,1fr) minmax(60px,auto)}
+#rtkPanel .wActions[hidden]{display:none!important}

@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.12.0.0")]
-[assembly: AssemblyFileVersion("6.12.0.0")]
+[assembly: AssemblyVersion("6.13.0.0")]
+[assembly: AssemblyFileVersion("6.13.0.0")]
 sealed class ConsoleButton:Button {
     protected override void OnPaint(PaintEventArgs e){
         if(Enabled){base.OnPaint(e);return;}
@@ -138,7 +138,7 @@ partial class Dashboard:Form {
         return number;
     }
     public Dashboard() {
-        Text="RangePair 6.12  /  ESP-NOW field console";
+        Text="RangePair 6.13  /  ESP-NOW field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -146,7 +146,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,119,45,22,Style.ink,true);
-        L(this,"v6.12",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.13",135,17,38,24,12,Style.dim,true);
         B(this,"Setup wizard",433,14,110,SetupWizard);
         usbState=L(this,"Disconnected",550,13,134,34,14,Style.dim,true);
         ports=C(this,new string[0],689,18,107);
@@ -436,8 +436,8 @@ partial class Dashboard:Form {
             int step=0;
             var count=L(dialog,"",24,16,450,24,13,Style.dim,true);
             var title=L(dialog,"",24,46,460,40,22,Style.ink,true);
-            var task=C(dialog,new[]{"Range walk","Speed test","RTK corrections","IP tunnel"},24,104,460);
-            task.SelectedIndex=0;
+            var task=C(dialog,new[]{"Range walk","Speed test","RTK corrections","IP tunnel","RTK + IP tunnel"},24,104,460);
+            task.SelectedIndex=4;
             var serial=C(dialog,new string[0],24,173,169);
             Action scanPorts=()=>{
                 if(!usb.IsOpen)RefreshPorts();
@@ -458,7 +458,7 @@ partial class Dashboard:Form {
             var back=B(dialog,"Exit",24,268,104,delegate {});
             Action draw=()=>{
                 bool live=ready && (DateTime.Now-lastPing).TotalSeconds<5 && link.ForeColor==Style.mint && ap!="";
-                bool allowed=live&&!testing&&!probing&&!installing&&!recording&&(!routing||task.SelectedIndex==3);
+                bool allowed=live&&!testing&&!probing&&!installing&&!recording&&(!routing||task.SelectedIndex>=2);
                 count.Text="SETUP    /    "+(step+1)+" of 3";
                 title.Text=step==0?"Choose a task":step==1?"Check the radio link":task.Text;
                 task.Visible=step==0;
@@ -470,12 +470,13 @@ partial class Dashboard:Form {
                     new[]{"For distance, try Long range 250 kbps. Set the rate under Radio settings, then start a range log.",
                     "Select the packet size and duration under Data rate. Compare rates with a sweep.",
                     "Check the receiver pins and baud rates at each end before enabling corrections.",
-                    "Enable encryption on the pair. Start the tunnel and check both endpoints."}[task.SelectedIndex];
+                    "Enable encryption on the pair. Start the tunnel and check both endpoints.",
+                    "Match the GPS baud rates and save. Start the IP tunnel in the same window. Corrections have priority and stay active."}[task.SelectedIndex];
                 state.Text=!ready?(usb.IsOpen?"Waiting for the master on "+usb.PortName:"Choose the master USB port in the link check."):!live?"Waiting for a confirmed rover ping…":
                     !allowed?"Finish the active operation or stop the tunnel first.":"Rover confirmed    /    "+mode.ToUpperInvariant()+"    /    "+lat.Text;
                 state.ForeColor=allowed?Style.mint:Style.amber;
                 next.Enabled=step==0||allowed;
-                next.Text=step<2?"Continue":new[]{"Open monitor","Open data rate","Open RTK settings","Open tunnel"}[task.SelectedIndex];
+                next.Text=step<2?"Continue":new[]{"Open monitor","Open data rate","Open RTK settings","Open tunnel","Set up both"}[task.SelectedIndex];
                 back.Text=step==0?"Exit":"Back";
             };
             int open=-1;
@@ -484,7 +485,7 @@ partial class Dashboard:Form {
             refresh.Tick+=(o,e)=>draw();draw();refresh.Start();dialog.ShowDialog(this);refresh.Stop();
             if(open<0)return;
             SelectPage(open>=2);
-            if(open==2)Corrections();else if(open==0)walk.Focus();else if(open==1)seconds.Focus();
+            if(open==2||open==4)Corrections();else if(open==0)walk.Focus();else if(open==1)seconds.Focus();
         }
     }
     void ApplyRadio(){ApplySettings();}
