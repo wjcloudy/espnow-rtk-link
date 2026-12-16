@@ -41,6 +41,14 @@ inline bool parse(const char *s,uint8_t &slot,Rule &out){
     out={uint16_t(values[2]),uint16_t(values[4]),uint8_t(values[1]),uint8_t(values[3])};
     return out.valid();
 }
+inline bool viaRadio(bool base,bool sharing,uint8_t a,uint8_t b,uint8_t c,uint8_t d){
+    if(a==192&&b==168){
+        if(c==(base?5:4))return false;
+        if(c==(base?4:5))return d!=0&&d!=255;
+    }
+    // Keep DHCP, multicast, link-local and loopback on their usual paths.
+    return !base&&sharing&&a&&a<224&&a!=127&&!(a==169&&b==254);
+}
 inline bool local(uint32_t src,uint32_t addr,uint32_t mask){
     return addr&&mask&&((src&mask)==(addr&mask));
 }

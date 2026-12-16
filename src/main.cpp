@@ -136,6 +136,9 @@ constexpr unsigned PWM_HZ=5000, PWM_BITS=10;
 bool localLamp=false;
 uint16_t brightness=50; // per mille
 unsigned ledDuty(){return min(1023u,(brightness*1024u+500u)/1000u);}
+// ESP-NOW frame bytes including RangePair headers and authentication.
+std::atomic<uint32_t> radioReceived{0};
+uint32_t radioDelivered=0;
 int lastRate=-1;
 const char *rateName(int actual) {
     for (const Mode &m : modes) if (int(m.rate)==actual) return m.name;
@@ -158,7 +161,7 @@ void received(const esp_now_recv_info_t *info, const uint8_t *buf, int len) {
         if(e.length<16)return;
         memcpy(e.tag,buf+sizeof(Header),e.length);
     }
-    xQueueSend(inbox,&e,0);
+    if(xQueueSend(inbox,&e,0)==pdTRUE)radioReceived.fetch_add(len,std::memory_order_relaxed);
 }
 bool nextEvent(Event& e,TickType_t ticks){
     if(!xQueueReceive(inbox,&e,ticks)||e.h.magic!=linkMagic())return false;
@@ -225,6 +228,7 @@ bool sendFrame(Header h, unsigned length=0,const void* extra=nullptr) {
         return false;
     }
     lastRate=s.rate;
+    if(s.ack)radioDelivered+=sizeof(h)+length;
     return s.ack;
 }
 bool exchange(Header request,Kind reply,Event &out,unsigned ms=180) {
@@ -330,7 +334,7 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=621 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=623 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi");
@@ -876,14 +880,15 @@ void loop() {
 
 
 
-// Preserve ESP-IDF source routing everywhere except replies and probes between
-// our two hotspot subnets. Bound AP sockets must send to the peer over ESP-NOW.
+// ESP-IDF normally pins a local reply to its source interface, even if
+// the default route is the radio. Forwarded HTTPS connections from the
+// home subnet must also reply through the radio to reverse the base NAT.
 extern "C" struct netif* __real_ip4_route_src_hook(const ip4_addr_t*,const ip4_addr_t*);
 extern "C" struct netif* __wrap_ip4_route_src_hook(const ip4_addr_t* src,const ip4_addr_t* dst){
     if(tunnelActive && src && dst &&
         ip4_addr1(src)==192 && ip4_addr2(src)==168 && ip4_addr3(src)==(master?5:4) && ip4_addr4(src)==1 &&
-        ip4_addr1(dst)==192 && ip4_addr2(dst)==168 && ip4_addr3(dst)==(master?4:5) &&
-        ip4_addr4(dst)!=0 && ip4_addr4(dst)!=255 && netif_is_up(&air))return &air;
+        netif_is_up(&air)&&forwards::viaRadio(master,shared,ip4_addr1(dst),ip4_addr2(dst),ip4_addr3(dst),ip4_addr4(dst)))
+        return &air;
     return __real_ip4_route_src_hook(src,dst);
 }
 

@@ -24,8 +24,19 @@ const nodes = new Map([...page.matchAll(/id="(r\w+)"/g)].map(([,id])=>{
 const document = {getElementById(id){assert(nodes.has(id),id);return nodes.get(id)}}
 const source = page.slice(page.indexOf('const get=id=>'),page.indexOf('const utf8='))
 const diagram = vm.runInNewContext(source+'\ndiagram',{document,window:{},pending:null})
-const snapshot = {paired:1,enc:1,mode:'lr250',baseNative:1,baseUsb:2,roverUsb:1,baseRx:4,roverTx:5,baud:9600}
+const snapshot = {paired:1,enc:1,mode:'lr250',ch:6,baseNative:1,baseUsb:2,roverUsb:1,baseRx:4,roverTx:5,baud:9600}
 diagram(snapshot)
+assert.equal(nodes.get('rAirText').textContent,'LR 250 kbit/s · CH 6')
+assert.equal(nodes.get('rToBase').textContent,'—')
+diagram({...snapshot,air:[10,1000,100,0xfffffff0,18,20,4900]})
+diagram({...snapshot,air:[10,2000,1100,109,19,20,4600]})
+assert.equal(nodes.get('rToRover').textContent,'8.0 kbit/s')
+assert.equal(nodes.get('rToBase').textContent,'1.0 kbit/s')
+assert.equal(nodes.get('rPingTime').textContent,'4.6 ms')
+assert.equal(nodes.get('rPingRate').textContent,'95.0%')
+diagram({...snapshot,air:[11,3000,1100,209,0,0,0]})
+assert.equal(nodes.get('rToBase').textContent,'—')
+assert.equal(nodes.get('rPingTime').textContent,'—')
 assert.equal(nodes.get('rBaseSerial').textContent,'Console & flashing · 115200')
 assert.equal(nodes.get('rRoverSerial').textContent,'Console & flashing · 115200')
 assert.equal(nodes.get('rBaseHost').textContent,'USB active')

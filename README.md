@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
 </p>
 
-<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.21.0">v6.21 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
+<p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.23.0">v6.23 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
 
 The **base** takes RTCM3 corrections from a fixed GNSS receiver. The **rover** delivers them to a mobile receiver over serial or to a local TCP client on port 2101. An optional IPv4 tunnel shares the ESP-NOW radio link, with corrections taking priority.
 
@@ -111,8 +111,11 @@ The base connects to the router as an ordinary Wi-Fi station. [Standard three-ad
 
 | Example | Connect from home | Destination on the rover side |
 | --- | --- | --- |
+| Rover dashboard | HTTPS `192.168.10.20:8443` | TCP `192.168.4.1:443` |
 | Web server on a field computer | TCP `192.168.10.20:8080` | `192.168.4.20:80` |
 | UDP telemetry endpoint | UDP `192.168.10.20:6000` | `192.168.4.20:5000` |
+
+For the **rover dashboard**, use v6.22 or newer on both ends. Choose **TCP**, enter **8443**, **192.168.4.1** and **443**, then start the tunnel. Open HTTPS on the base’s home address and port 8443. The live diagram shows the home URL when the rule is active. The browser still talks to the rover. Stopping the tunnel or losing the radio link interrupts that session. Use the rover network or the base console to make changes to the uplink.
 
 Only forward services you trust. **Any device on the same home subnet can use an active rule.** Forwarding adds no login or application encryption. The base port can be 1024–49151 except 5090. For each protocol, use each base port and destination IP/port combination once. The rover board itself only accepts a rule for TCP 443. Its certificate identifies the rover address, so a browser opening the base IP may warn about a name mismatch. Verify the fingerprint or use the direct dashboard path. Port 2101 is for local rover clients.
 
@@ -292,7 +295,9 @@ Android uses the dashboard's light and dark themes. Use the sun or moon in the h
 
 The preview apps use synthetic board addresses and disposable identities. They cannot authenticate to a real pair. The Android preview has a separate package name and an ephemeral signing key. Remove only the previous **RangePair Demo** before installing a newer demo. To control your boards, [build a private copy](#provision-a-new-pair) with their own keys. Keep the Android signing key for in-place upgrades.
 
-Both Android builds use the rover hotspot. The WROOM build also supports a CP210x USB bridge. Connect one board at a time over USB. Serial control alone does not provide an IP route for tunnel tests. Use the rover hotspot or a supported S3 USB Ethernet connection for those tests. Windows uses the base COM port.
+**S3 phone setup and walks** — Connect the phone to the rover’s **USB / OTG** port using one data cable and enable USB Ethernet in **Pins & USB**. Android must support the NCM adapter. The phone powers the rover, reads live signal data and provides GPS. The second UART port is optional for console access or recovery. The Android app accepts a local Ethernet lease without a default gateway from v6.22. Use **Signal map** to log phone GPS, with the tunnel on or off. Stop the tunnel for a standalone **Rover walk** or radio speed test.
+
+Both Android builds can use the rover hotspot. The WROOM build also supports a CP210x USB bridge. Connect one board at a time over USB. Serial control alone does not provide an IP route for tunnel tests. Use the rover hotspot or a supported S3 USB Ethernet connection for those tests. Windows uses the base COM port.
 
 The source build tools create a new identity when you run `tools/provision.py`. They do not import an installer JSON backup. Use the rover web dashboard for a browser-provisioned pair. If you need paired native apps, [provision from source](#provision-a-new-pair) and build the firmware and apps with the same private headers.
 
@@ -351,7 +356,9 @@ On a DUBEUYEW N16R8, with the antenna up and USB sockets facing you, the **left 
 
 The full dashboard runs on the rover. **192.168.5.1** is the base’s local address. It serves a limited Wi-Fi setup page in recovery mode. A home Wi-Fi connection adds another address to the base and leaves both local subnets intact.
 
-See [Link → Diagram](https://192.168.4.1/rtk#diagram) for both USB ports and their modes. Select **Pins & USB** on either board to change its mode. USB host status depends on bus activity. A suspended host can look unplugged. The UART bridge only reports input received within ten seconds.
+The [live diagram](https://192.168.4.1/rtk#diagram) shows one **ESP-NOW** link. The green arrow carries priority RTCM corrections from base to rover. The blue double arrow carries IP traffic both ways on that same radio. The speed next to the channel is the configured radio rate. **To rover** counts received ESP-NOW bytes and **To base** counts acknowledged sends at the rover between samples. These include RangePair headers, authentication and control traffic. They exclude Wi-Fi overhead and are not a measurement of spare capacity. Ping success counts confirmed round trips against expected pings since the pair last started. A failed link clears the live speed readings.
+
+The diagram also shows both USB ports and their modes. Select **Pins & USB** on either board to change its mode. USB host status depends on bus activity. A suspended host can look unplugged. The UART bridge only reports input received within ten seconds.
 
 ### Test internet sharing with one USB cable
 

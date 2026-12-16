@@ -28,7 +28,10 @@ err_t queueDatagram(netif*,pbuf* p,const ip4_addr_t*){
     Datagram *d=(Datagram*)(buffers::expanded?ps_malloc(sizeof(Datagram)):malloc(sizeof(Datagram)));
     if(!d){ipDrops++;return ERR_MEM;}
     d->size=p->tot_len;
+    // Reserve four queue entries on PSRAM boards for the board itself.
+    // Browsing on the USB host must not starve the management connection.
     if(pbuf_copy_partial(p,d->bytes,d->size,0)!=d->size||
+       (buffers::expanded&&d->bytes[master?19:15]!=1&&uxQueueSpacesAvailable(ipQueue)<=4)||
        (master&&!fromLan(d->bytes+16,4))||(!master&&!fromLan(d->bytes+12,4))||
        (!shared&&!fromLan(d->bytes+(master?12:16),5))||!xQueueSend(ipQueue,&d,0)){
         free(d);ipDrops++;return ERR_RTE;
@@ -76,7 +79,7 @@ bool enableTunnel(bool routeInternet){
         }
         return true;
     }
-    if(!ipQueue)ipQueue=xQueueCreate(buffers::ipSlots(),sizeof(Datagram*));
+    if(!ipQueue)ipQueue=xQueueCreate(buffers::ipSlots()+(buffers::expanded?4:0),sizeof(Datagram*));
     if(!ipQueue)return false;
     if(master&&!usbLan){
         if(!WiFi.enableAP(true)||!WiFi.softAPConfig(masterIP,masterIP,IPAddress(255,255,255,0))||

@@ -23,12 +23,15 @@
 <text class="b" text-anchor="end" x="390" y="87">192.168.5.1</text>
 <text class="b" text-anchor="end" x="1052" y="87">192.168.4.1</text>
 <g text-anchor="middle">
-<text class="cap" x="550" y="54">ONE RADIO LINK</text><text class="title" x="550" y="89">ESP-NOW</text>
-<text class="g" x="550" y="151">RTCM3 corrections</text>
-<path class="arrow" stroke="#45dfa0" d="M393 171H704" marker-end="url(#green)"/>
-<text class="sub" x="550" y="198">Priority traffic</text>
-<text class="b" x="550" y="266">IPv4 tunnel</text>
-<path class="arrow" stroke="#78b8ff" d="M395 286H704" marker-start="url(#blue)" marker-end="url(#blue)"/>
+<path class="arrow" stroke="#45dfa0" d="M417 187H683" marker-start="url(#green)" marker-end="url(#green)"/>
+<rect class="card" x="447" y="40" width="206" height="296" rx="18" style="stroke:#45dfa0"/>
+<text class="cap" x="550" y="73">ONE RADIO LINK</text><text class="title" x="550" y="108">ESP-NOW</text>
+<path stroke="#393b49" d="M447 133H653M447 232H653"/>
+<text class="g" x="550" y="166">RTCM3 corrections</text>
+<path class="arrow" stroke="#45dfa0" d="M487 184H613" marker-end="url(#green)"/>
+<text class="sub" x="550" y="213">Priority traffic</text>
+<text class="b" x="550" y="265">IPv4 tunnel</text>
+<path class="arrow" stroke="#78b8ff" d="M487 283H613" marker-start="url(#blue)" marker-end="url(#blue)"/>
 <text class="sub" x="550" y="314">Optional · TCP / UDP</text>
 <text class="cap" x="550" y="401">LOCAL NETWORK</text>
 <text class="sub" x="550" y="427">Choose per board</text>

@@ -81,6 +81,13 @@ struct {unsigned generation;} accessConfig{};
 #include "../src/uplink.h"
 
 int main(){
+    using forwards::viaRadio;
+    assert(viaRadio(false,true,192,168,10,24));
+    assert(!viaRadio(false,false,192,168,10,24));
+    assert(!viaRadio(true,true,192,168,10,24));
+    assert(viaRadio(true,false,192,168,4,1)&&viaRadio(false,false,192,168,5,1));
+    assert(!viaRadio(false,true,192,168,4,2)&&!viaRadio(false,true,192,168,4,255));
+    assert(!viaRadio(false,true,255,255,255,255)&&!viaRadio(false,true,224,0,0,1));
     using namespace wan;
     begin();
     Request rule{Forward,{},0};

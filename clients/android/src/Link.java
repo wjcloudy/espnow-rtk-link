@@ -58,15 +58,19 @@ final class Link {
             LinkProperties lp=cm.getLinkProperties(n);
             if(lp!=null)for(LinkAddress ip:lp.getLinkAddresses()){
                 if(ip.getAddress().getHostAddress().startsWith("192.168.4.")){
+                    // Isolated USB Ethernet deliberately supplies no default
+                    // gateway. The pinned rover HTTPS service is on-link.
+                    boolean local=ethernet&&ip.getPrefixLength()==24;
                     for(android.net.RouteInfo route:lp.getRoutes()){
-                        if(route.getGateway()==null||!"192.168.4.1".equals(route.getGateway().getHostAddress()))continue;
-                        if(net!=null&&!net.equals(n))throw new IOException("Disconnect the other network using the rover subnet.");
-                        net=n;
+                        if(route.getGateway()!=null&&"192.168.4.1".equals(route.getGateway().getHostAddress()))local=true;
                     }
+                    if(!local)continue;
+                    if(net!=null&&!net.equals(n))throw new IOException("Disconnect the other network using the rover subnet.");
+                    net=n;
                 }
             }
         }
-        if(net==null)throw new IOException("Join @SSID@");
+        if(net==null)throw new IOException("Connect rover USB Ethernet or join @SSID@");
         return net;
     }
     static String http(String path,String body)throws IOException{

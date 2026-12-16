@@ -214,6 +214,14 @@ void refresh(){
         ((base>>5)&1)|((rover>>4)&2),(base>>24)?(base>>24):8u,base&3,rover&3,(base>>8)&255,(rover>>8)&255,(rover>>16)&255,(base>>7)&1,(rover>>7)&1,
         (base>>2)&1,(rover>>2)&1,(base>>4)&1,(rover>>4)&1,
         unsigned(brightness),unsigned(localLamp),!master&&!accessConfig.generation&&!strcmp(PASS,setupWifi)?1u:0u);
+    // Dashboard is at the rover. Count both directions from that endpoint.
+    if(!master){
+        n=strlen(rtkJson)-1;
+        snprintf(rtkJson+n,sizeof(rtkJson)-n,
+          ",\"air\":[%u,%u,%u,%u,%u,%u,%u]}",
+          unsigned(bootId),unsigned(millis()),unsigned(radioReceived.load()),unsigned(radioDelivered),
+          unsigned(successes),unsigned(attempts+lost),lastOk&&millis()-lastOk<5000?unsigned(rtt):0u);
+    }
     appendGps(rtkJson,sizeof(rtkJson));
     stationJson(rtkJson,sizeof(rtkJson));
     xSemaphoreGive(rtkLock);
