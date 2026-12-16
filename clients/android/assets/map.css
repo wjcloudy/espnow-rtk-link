@@ -33,3 +33,10 @@ header{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:
 header strong{grid-area:1/1;line-height:1.15}
 header .appVersion{grid-area:2/1;margin-left:37px;font-size:12px;line-height:1.4;color:var(--dim)}
 header #link{grid-area:1/2/3/3;max-width:38vw;text-align:center}
+#satOptions{margin:12px 0}
+#satOptions p{font-size:14px;line-height:1.45}
+#satOptions button{margin-top:6px}
+#satCredit{position:absolute;bottom:0;left:0;right:0;background:white;color:#1f1f1f;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;font:normal 11px/1.25 system-ui;text-align:right;pointer-events:none}
+#satCredit[hidden]{display:none}
+#satCredit b{flex:none;font:500 14px/1.15 Roboto,Arial,sans-serif;white-space:nowrap}
+#mapFrame:has(#satCredit:not([hidden])) #scale{bottom:48px}

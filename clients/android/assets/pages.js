@@ -80,7 +80,7 @@ window.Pages=(()=>{
  accessLink.onclick=()=>{go('connect');passwords.open=true;passwords.scrollIntoView()};
  screens.setup.append(accessLink);
  add('gps',gps);
- add('layers',box('Signal display',el('layerControls')),box('Offline background',el('sourceControls')),make('button','primary wide','Show map'),mapHelp);
+ add('layers',box('Signal display',el('layerControls')),box('Map background',el('sourceControls')),make('button','primary wide','Show map'),mapHelp);
  screens.layers.querySelector('button.primary.wide').dataset.go='gps';
  add('tracks',box('Phone recordings',el('trackControls')),make('button','primary wide','Show map'));
  screens.tracks.querySelector('button.primary.wide').dataset.go='gps';
@@ -221,7 +221,7 @@ window.Pages=(()=>{
    note.hidden=shared||['gps','layers','tracks','menu','firmware'].includes(id);
    offline.classList.toggle('compact',id==='menu'||id==='firmware'||id==='layers'||id==='tracks');
    summary();window.scrollTo(0,0);
-   if(id==='gps')repaint();
+   if(id==='gps')repaint();else window.GoogleLayer?.clear();
    if(id==='live')plot()
  }
  function go(id){

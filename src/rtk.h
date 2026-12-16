@@ -479,6 +479,8 @@ esp_err_t correctionPost(httpd_req_t* r){
         if(len<=0)return ESP_FAIL;
         n+=len;
     }
+    if(management::cleartext(r)&&!strncmp(buf,"wifi join",9))
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Open HTTPS for Wi-Fi passwords");
     if(!strncmp(buf,"gp ",3)&&strlen(buf)==r->content_len){
         if(!gpsQueue(buf+3))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Receiver command rejected");
         return httpd_resp_sendstr(r,"Queued");

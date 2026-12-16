@@ -16,6 +16,15 @@ Use the rover hotspot for first setup. Use USB serial for commands and flashing.
 
 [Connections](#choose-a-connection) · [Join home Wi-Fi](#configure-the-base-from-either-end) · [IP addresses](#ip-addresses-and-dhcp) · [USB Ethernet](#s3-usb-modes-and-flashing) · [Troubleshooting](#check-one-hop-at-a-time)
 
+## Optional HTTP access
+
+HTTPS remains available on port 443. On an S3 N16R8 running v6.38 or later, open the HTTPS dashboard of the board you want to change. Go to **Connections → Allow HTTP on this board → Enable HTTP and save**. Confirm the warning. Both web listeners restart briefly. The radio, routing and walks continue running. Each board remembers its own setting.
+
+- On the rover use `http://192.168.4.1/` from its hotspot or USB Ethernet. Other rovers use their own subnet.
+- On the base use `http://192.168.5.1/` on its local network. From home use `http://<base-home-IP>/` if home dashboard access is enabled. This switch does not turn on home access or create a port forward.
+- The HTTP login uses the same admin password as HTTPS. Anyone observing the connection can read that password and your commands. Use HTTP only on a trusted, isolated network. Keep firmware transfers, new Wi-Fi credentials, caster credentials and password changes on HTTPS. The apps still use pinned HTTPS or USB serial.
+- To disable, select **Open HTTPS → Connections → Turn off HTTP and save**. Over USB serial, use `http on confirm` or `http off` on the chosen board. The setting defaults to off. Resetting the board to factory settings clears it.
+
 ## Switch dashboards and save routing
 
 On S3 N16R8 pairs running v6.28 or later, open the **Base** or **Rover** menu at the top of a dashboard page. The menu marks the current board. Selecting the other one opens the same page there. The browser may ask for the login again. Check the certificate for each address.

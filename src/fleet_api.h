@@ -60,7 +60,7 @@ esp_err_t api(httpd_req_t* r){
         n+=got;
     }
     Change j{};
-    bool ok=n==strlen(body)&&parseChange(body,j);
+    bool ok=n==strlen(body)&&!(management::cleartext(r)&&!strncmp(body,"caster ",7))&&parseChange(body,j);
     memset(body,0,sizeof(body));
     if(!ok||!xQueueSend(changes,&j,0))return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Check inputs or retry");
     return httpd_resp_sendstr(r,"Queued");

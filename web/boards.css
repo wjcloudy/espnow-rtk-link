@@ -43,3 +43,8 @@
 #fleetFeedback{margin:0 4px;font-weight:600}
 #fleetPanel summary{cursor:pointer;font-weight:650}
 @media(max-width:640px){#fleetPanel .form{display:grid;grid-template-columns:1fr}}
+#httpMode{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+#httpMode h3{margin:0}
+#httpMode .action{margin-top:10px}
+#plainNotice{background:#382a19;color:#ffdb9d;font-size:13px;border-radius:10px;padding:10px 14px;margin:10px 0;display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap}
+#plainNotice a{color:inherit;text-decoration:underline}

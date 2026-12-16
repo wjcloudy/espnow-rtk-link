@@ -142,7 +142,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":637,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":638,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
@@ -173,6 +173,9 @@ esp_err_t getState(httpd_req_t *r){
     uint32_t net=r?ntohl(management::socketIP(httpd_req_to_sockfd(r),true))>>8:0;
     n+=snprintf(json+n,5400-n,",\"routeFlags\":%u,\"subnet\":%u,\"wifiLink\":%u,\"wifiMax\":%u,\"viaPeer\":%u",routeFlags.load(),unsigned(roverNet),unsigned(fleet::wifi.load()),fleet::wifiMax.load(),
         unsigned(r&&(master?fieldNet(net):net!=(0xc0a800u+roverNet))));
+    if(buffers::expanded&&!setupAP)
+        n+=snprintf(json+n,5400-n,",\"httpSaved\":%u,\"httpActive\":%u",
+            unsigned(management::plainWanted.load()),unsigned(management::plainReady.load()));
     if(master){
         n+=snprintf(json+n,5400-n,",\"isBase\":1,\"roverRev\":%u,\"forward\":%u,\"roverWalk\":%u}",
           unsigned(roverStatus.revision),dashboardPort,unsigned(roverStatus.walking));
@@ -273,12 +276,27 @@ esp_err_t transferKey(httpd_req_t *r){
     return httpd_resp_send(r,(const char*)digest,sizeof(digest));
 }
 #include "access.h"
+#if RANGE_N16R8
+std::atomic<int> httpChange{0};
+esp_err_t changeHttp(httpd_req_t *r){
+    char header[8],mode;
+    if(!buffers::expanded||setupAP||updating()||r->content_len!=1||
+       httpd_req_get_hdr_value_str(r,"X-RangePair",header,sizeof(header))!=ESP_OK||
+       strcmp(header,"1")||httpd_req_recv(r,&mode,1)!=1||(mode!='0'&&mode!='1'))
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Check the dashboard setting");
+    int idle=0;
+    if(!httpChange.compare_exchange_strong(idle,mode=='1'?1:-1))
+        return httpd_resp_send_err(r,HTTPD_400_BAD_REQUEST,"Change in progress");
+    return httpd_resp_sendstr(r,"Queued");
+}
+#endif
 bool startHttp(){
     httpd_uri_t routes[]={
         {"/layout.css",HTTP_GET,stylesheet,nullptr},
         {"/access",HTTP_GET,accessPage,nullptr},{"/access",HTTP_POST,saveAccess,nullptr},
         {"/transfer",HTTP_POST,transferKey,nullptr},
 #if RANGE_N16R8
+        {"/http-mode",HTTP_POST,changeHttp,nullptr},
         {"/cancel",HTTP_POST,cancelRelay,nullptr},{"/identity",HTTP_GET,identityDigest,nullptr},
 #endif
         {"/rtk",HTTP_GET,correctionPage,nullptr},{"/rtk/state",HTTP_GET,correctionGet,nullptr},

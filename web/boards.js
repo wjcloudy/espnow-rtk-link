@@ -69,9 +69,68 @@
    if(host)el('roverPage').href='https://'+host+'/';
   }
  }
+ const insecure=location.protocol==='http:';
+ const secure='https://'+location.hostname;
+ if(insecure){
+  const banner=document.createElement('div');
+  banner.id='plainNotice';
+  banner.innerHTML='<strong>HTTP · Unencrypted</strong> <a>Open HTTPS ↗</a>';
+  banner.querySelector('a').href=secure+location.pathname+location.hash;
+  (document.querySelector('main')||el('rtkPanel')).prepend(banner);
+  document.addEventListener('DOMContentLoaded',()=>{
+   for(const id of ['rKey','rJoin','castPass','castSave','castStop','updatePanel']){
+    const node=el(id);if(!node)continue;
+    if(id==='updatePanel'){
+     const link=document.createElement('a');link.className='action';link.href=secure+'/#update';link.textContent='Open HTTPS for firmware updates ↗';
+     node.prepend(link);
+     for(const a of node.querySelectorAll('article'))a.hidden=true;
+    }else{
+     node.hidden=true;
+     if(id==='rKey'||id==='castPass'){
+      const link=document.createElement('a');link.href=secure+(id==='rKey'?'/rtk#wifi':'/#caster');
+      link.textContent='Use HTTPS for passwords ↗';node.after(link);
+     }
+    }
+   }
+  });
+  document.addEventListener('click',e=>{
+   if(e.target.closest('a[href="/access"]')){e.preventDefault();location.href=secure+'/access'}
+  },true);
+ }
+ let change=null;
+ if(el('routes')){
+  el('routes').insertAdjacentHTML('beforeend','<div id="httpMode" hidden><div class="row"><h3>Allow HTTP on this board</h3><span class="chip" id="httpLabel"></span></div><p>Optional port 80 for trusted networks. HTTP exposes the admin login and commands in transit. HTTPS stays available on port 443.</p><p id="httpScope"></p><button id="httpToggle" class="wide"></button><a id="httpLink" class="action"></a><p id="httpNote" role="status"></p></div>');
+  el('httpScope').textContent=base?'Includes the base home Wi-Fi address when dashboard access there is enabled.':'Available to devices directly on the rover hotspot or USB Ethernet.';
+  el('httpToggle').onclick=async()=>{
+   if(insecure||!snapshot||change)return;
+   const enable=!snapshot.httpSaved;
+   if(!confirm((enable?'Enable unencrypted HTTP on this board? Anyone observing the network may read your admin password.':'Disable HTTP on this board?')+' Dashboard connections restart briefly.'))return;
+   change={enable,until:Date.now()+13000};
+   el('httpToggle').disabled=true;el('httpNote').textContent='Waiting for the dashboard to reconnect…';
+   try{
+    const resp=await fetch('/http-mode',{method:'POST',headers:{'X-RangePair':'1'},body:enable?'1':'0'});
+    if(!resp.ok)throw Error();
+   }catch{change=null;el('httpNote').textContent='Check the connection and saved setting.'}
+  };
+ }
+ function updateMode(s){
+  if(!el('httpMode')||s?.httpSaved==null)return;
+  el('httpMode').hidden=false;
+  if(change&&(change.enable===!!s.httpSaved||Date.now()>change.until)){
+   el('httpNote').textContent=change.enable===!!s.httpSaved?'Saved on this board.':'Save unconfirmed. Check before retrying.';change=null;
+  }
+  el('httpLabel').textContent=s.httpActive?'On':s.httpSaved?'Unavailable':'Off';
+  const link=el('httpLink'),b=el('httpToggle');
+  b.hidden=insecure;b.disabled=!!change||!!s.busy||!!s.pending||[1,2,3,4,5,8].includes(s.ota);
+  b.textContent=s.httpSaved?'Turn off HTTP and save':'Enable HTTP and save';
+  if(!change&&b.disabled)el('httpNote').textContent='Wait for the current transfer or change to finish.';
+  link.hidden=!insecure&&(!s.httpActive||s.viaPeer);
+  link.href=(insecure?secure:'http://'+location.hostname)+'/#hotspot';
+  link.textContent=insecure?'Manage in HTTPS ↗':'Open HTTP ↗';
+ }
  const previous=window.showSecurity;
  window.showSecurity=s=>{
-  previous?.(s);
+  previous?.(s);updateMode(s);
   picker.hidden=!!s?.setup;
   render(s);
   clearTimeout(timer);

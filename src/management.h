@@ -60,7 +60,26 @@ inline uint32_t socketIP(int fd,bool remote){
     return 0;
 }
 #endif
+#if RANGE_N16R8
+// An optional second listener. Never accept the paired application token
+// over HTTP, or serve setup, credential changes or firmware on this port.
+inline httpd_handle_t plain=nullptr;
+inline std::atomic<bool> plainWanted{false},plainReady{false};
+inline bool cleartext(httpd_req_t* r){return r->handle==plain;}
+inline bool directPlain(int fd){
+    const uint32_t peer=socketIP(fd,true),local=socketIP(fd,false);
+    if(!peer||!local)return false;
+    if(homeIP&&local==homeIP)return homeMask&&!((peer^homeIP)&homeMask);
+    const uint32_t net=0xc0a800u+((localBase||homeIP)?5:roverNet);
+    return ntohl(local)==((net<<8)|1u)&&(ntohl(peer)>>8)==net;
+}
+#else
+inline bool cleartext(httpd_req_t*){return false;}
+#endif
 inline esp_err_t guard(httpd_req_t *r){
+#if RANGE_N16R8
+    if(cleartext(r)&&(!plainReady||!directPlain(httpd_req_to_sockfd(r))))return ESP_FAIL;
+#endif
 #if RANGE_USB_NCM
     if(homeIP||localBase){
         int fd=httpd_req_to_sockfd(r);
@@ -81,7 +100,7 @@ inline esp_err_t guard(httpd_req_t *r){
     httpd_resp_set_hdr(r,"Cache-Control","no-store");
     httpd_resp_set_hdr(r,"X-Content-Type-Options","nosniff");
     httpd_resp_set_hdr(r,"X-Frame-Options","DENY");
-    bool paired=httpd_req_get_hdr_value_str(r,"X-RangePair-Device",key,sizeof(key))==ESP_OK &&
+    bool paired=!cleartext(r)&&httpd_req_get_hdr_value_str(r,"X-RangePair-Device",key,sizeof(key))==ESP_OK &&
         !mbedtls_ct_memcmp(device,key,sizeof(key));
     if(!paired&&!browser(r)){
         httpd_resp_set_status(r,"401 Unauthorized");
@@ -94,6 +113,27 @@ inline esp_err_t guard(httpd_req_t *r){
 }
 
 #if RANGE_N16R8
+inline void stopPlain(){
+    plainReady=false;
+    if(plain){httpd_stop(plain);plain=nullptr;}
+}
+template<size_t N>
+bool startPlain(httpd_uri_t (&routes)[N]){
+    httpd_config_t cfg=HTTPD_DEFAULT_CONFIG();
+    cfg.ctrl_port=32766;cfg.server_port=80;
+    cfg.max_uri_handlers=N;cfg.max_open_sockets=2;cfg.stack_size=12288;
+    cfg.lru_purge_enable=true;cfg.recv_wait_timeout=4;cfg.send_wait_timeout=5;
+    if(httpd_start(&plain,&cfg)!=ESP_OK)return false;
+    for(auto &route:routes){
+        const char* path=route.uri;
+        if(strcmp(path,"/")&&strcmp(path,"/state")&&strcmp(path,"/cmd")&&
+           strcmp(path,"/rtk")&&strcmp(path,"/rtk/state")&&strcmp(path,"/walk.csv")&&
+           strcmp(path,"/fleet")&&strcmp(path,"/layout.css"))continue;
+        if(httpd_register_uri_handler(plain,&route)!=ESP_OK){stopPlain();return false;}
+    }
+    plainReady=true;
+    return true;
+}
 inline std::atomic<unsigned> tlsCapacity{0},tlsActive{0},tlsOpened{0};
 inline void sessionEvent(esp_https_server_user_cb_arg_t *event){
     if(event->user_cb_state==HTTPD_SSL_USER_CB_SESS_CREATE){
@@ -112,6 +152,11 @@ bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N],bool base){
     // Reserve enough sessions for polling alongside page loads and commands.
     cfg.httpd.max_open_sockets=buffers::tlsSlots();
 #if RANGE_N16R8
+    bool offerPlain=false;
+    if(plainWanted&&buffers::expanded)
+        for(auto &route:routes)if(!strcmp(route.uri,"/http-mode"))offerPlain=true;
+    // Leave descriptors for Wi-Fi, echo, GNSS and both server control sockets.
+    if(offerPlain&&cfg.httpd.max_open_sockets>2)cfg.httpd.max_open_sockets=2;
     cfg.user_cb=sessionEvent;
     tlsCapacity=cfg.httpd.max_open_sockets;
 #endif
@@ -131,7 +176,13 @@ bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N],bool base){
         }
     }
 #if RANGE_USB_NCM
-    if(homeIP||localBase)return true; // Direct base console is HTTPS only.
+#if RANGE_N16R8
+    if(offerPlain){
+        if(startPlain(routes))return true;
+        log_e("HTTP unavailable. HTTPS stays active.");
+    }
+#endif
+    if(homeIP||localBase)return true;
 #endif
     // Keep HTTPS reachable even if the optional redirect cannot bind.
     if(!redirector::start(base))log_e("HTTP redirect unavailable");
@@ -139,6 +190,9 @@ bool start(httpd_handle_t* handle,httpd_uri_t (&routes)[N],bool base){
 }
 inline void stop(httpd_handle_t *handle){
     redirector::stop();
+#if RANGE_N16R8
+    stopPlain();
+#endif
     if(*handle){httpd_ssl_stop(*handle);*handle=nullptr;}
 }
 

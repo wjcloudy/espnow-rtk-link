@@ -11,8 +11,8 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("6.37.0.0")]
-[assembly: AssemblyFileVersion("6.37.0.0")]
+[assembly: AssemblyVersion("6.38.0.0")]
+[assembly: AssemblyFileVersion("6.38.0.0")]
 sealed class ConsoleButton:Button {
     bool over,pressed;
     public ConsoleButton(){DoubleBuffered=true;}
@@ -169,7 +169,7 @@ partial class Dashboard:Form {
         return number;
     }
     public Dashboard() {
-        Text="RangePair 6.37  /  Radio field console";
+        Text="RangePair 6.38  /  Radio field console";
         BackColor=Style.bg;ForeColor=Style.ink;Font=Style.Font(13);AutoScaleMode=AutoScaleMode.None;
         ClientSize=new Size(1100,686);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         StartPosition=FormStartPosition.CenterScreen;
@@ -177,7 +177,7 @@ partial class Dashboard:Form {
         var bounds=Screen.PrimaryScreen.WorkingArea;
         ClientSize=new Size(Math.Min(1100,bounds.Width-22),Math.Min(686,bounds.Height-51));
         L(this,"RangePair",18,7,114,45,19,Style.ink,true);
-        L(this,"v6.37",135,17,38,24,12,Style.dim,true);
+        L(this,"v6.38",135,17,38,24,12,Style.dim,true);
         B(this,"Connection guide",508,14,136,()=>MessageBox.Show(this,
             "Use the base COM port for Windows control. The rover only needs power.\n\n"+
             ("@APP_TARGET@"=="s3-n16r8"?
@@ -724,7 +724,7 @@ partial class Dashboard:Form {
                 var g=Regex.Match(s,"\"gps"+i+"\":\\[([0-9,]+),").Groups[1].Value.Split(',');
                 var a=Regex.Match(s,"\"light"+i+"\":\\[([-0-9,]+)\\]").Groups[1].Value.Split(',');
                 if(g.Length!=7||g[0]=="0"||(a.Length!=11&&a.Length!=13)||!s.Contains("\"enc\":1")||s.Contains("\"io\":2")){
-                    saved=null;key=token="";controls();status.Text="Needs v6.37 on both boards, encryption on and USB injection off.";return;
+                    saved=null;key=token="";controls();status.Text="Needs v6.38 on both boards, encryption on and USB injection off.";return;
                 }
                 seen=DateTime.Now;token=g[0];
                 status.Text="PWM GPIO "+g[5]+"   /   "+(a[8]=="0"?"No ping":a[8]+" dBm")+"   /   GGA "+(a[6]=="-1"?"—":a[6]+" used")+"   /   MSM "+(a[7]=="-1"?"—":a[7]);

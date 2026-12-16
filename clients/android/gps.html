@@ -2,7 +2,8 @@
 <div class="row"><h2>Signal map</h2><small id="fix">Offline · GPS stopped</small></div>
 <div class="row bar"><div><small>Rover</small><br><strong class="mint" id="mapR">—</strong></div><div><small>Base</small><br><strong class="sky" id="mapM">—</strong></div><div><small>Plotted</small><br><strong id="mapped">0</strong></div><button id="full" class="mapact">Expand</button></div>
 <div id="rangeBar" class="row"><div><small id="rangeLabel">Distance to base</small><br><strong id="rangeValue">—</strong></div><button id="seeMaster" class="mapact" hidden>Show both</button><button id="setMaster" class="mapact">Set base</button></div>
-<div id="mapFrame"><canvas id="mapView"></canvas><div id="zoomControls"><button id="plus">+</button><button id="minus">−</button><button id="locate">◎</button></div><span id="scale"></span></div>
+<div id="mapFrame"><canvas id="mapView"></canvas><div id="zoomControls"><button id="plus">+</button><button id="minus">−</button><button id="locate">◎</button></div><span id="scale"></span>
+<div id="satCredit" hidden><b translate="no">Google Maps</b><span id="satAttribution"></span></div></div>
 <div id="stationPanel" hidden>
 <div class="row"><h3>Base position</h3><button class="mapact" id="cancelMaster">Cancel</button></div>
 <p id="stationHelp">Tap the map at the base, or stand beside it and use phone GPS.</p>
@@ -22,7 +23,12 @@
 </div><div id="trackControls"><label>Saved phone walks<select id="walks"></select></label>
 <button class="wide" id="exportGPS">Export GPS CSV</button>
 <div class="flex"><button id="fit">Fit walk</button><button id="home">Recenter</button></div>
-</div><div id="sourceControls"><div class="form"><label>Map source<select id="source"><option>GPS plot</option><option>My tiles</option></select></label><button style="align-self:end" id="import">Import MBTiles</button></div>
+</div><div id="sourceControls"><div class="form"><label>Map source<select id="source"><option>GPS plot</option><option>My tiles</option><option value="google">Google satellite · online</option></select></label><button style="align-self:end" id="import">Import MBTiles</button></div>
+<details id="satOptions"><summary>Google satellite · online</summary>
+<p id="satNote" role="status"></p>
+<p>Each view shares the visible map area with Google and may incur charges. Set a quota in Google Cloud. USB serial lets your phone use mobile data or normal Wi-Fi. For offline use, choose your own image or MBTiles.</p>
+<div class="flex"><button id="satKey">Add Google key</button><button id="satRetry" hidden>Retry imagery</button></div>
+<p>By using this layer you agree to the Google Maps terms. <button id="satTerms">Google terms</button> <button id="satPrivacy">Privacy policy</button></p></details>
 <div class="flex"><button class="primary" id="addPhoto">Add image</button><button id="editPhoto" disabled>Edit alignment</button></div>
 <button id="fitPhoto" class="wide" hidden>Fit image</button>
 <p>Choose a map image or screenshot. Match two landmarks to align it with GPS. Saved images appear under Map source.</p>

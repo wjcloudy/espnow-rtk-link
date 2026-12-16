@@ -505,7 +505,7 @@ indicator::Report lights::report(){
 int phaseCode(){return phase.load();}
 unsigned otaProgress(){return percent.load();}
 void status() {
-    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=637 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u routeflags=%u transport=%s wifimax=%u\n",
+    logfUSB("%s mac=%s peer=%02x:%02x:%02x:%02x:%02x:%02x ch=%u mode=%s power=%s cap=%.2fdBm led=IO%d OK=%lu/%lu fw=2 build=6 rev=638 netver=3 tunnel=%u uplink=%u setup=%u enc=%s ledpermil=%u interval=%u pwm=%luHz duty=%lu/1024 uptime=%lus heap=%u largest=%u %s lan=%s expanded=%u routeflags=%u transport=%s wifimax=%u\n",
         role,WiFi.macAddress().c_str(),peer[0],peer[1],peer[2],peer[3],peer[4],peer[5],
         CHANNEL,modes[mode].name,powers[powerIdx].name,cap*0.25,ledPin,successes,attempts,
         tunnelActive,uplink,setupAP,encName(),brightness,intervalMs,ledcReadFreq(ledPin),ledcRead(ledPin),millis()/1000,ESP.getFreeHeap(),ESP.getMaxAllocHeap(),boardTag,usbLan?"usb":"wifi",unsigned(buffers::expanded),
@@ -846,6 +846,11 @@ void command(char *line) {
         else {logLineUSB("Use wifimax 0, 11 or 54");return;}
         logfUSB("WIFIMAX %s\n",fleet::reason);return;
     }
+    if(!strcmp(line,"http on confirm")||!strcmp(line,"http off")){
+        if(!buffers::expanded||setupAP||updating())logLineUSB("HTTP unavailable");
+        else{httpChange=line[6]=='n'?1:-1;logLineUSB("HTTP change queued");}
+        return;
+    }
     if(!strcmp(line,"tlsstats")){
         logfUSB("TLS running=%u slots=%u active=%u opened=%u records_psram=%u fallbacks=%u heap=%u largest=%u\n",
             unsigned(server!=nullptr),management::tlsCapacity.load(),management::tlsActive.load(),
@@ -1161,6 +1166,9 @@ void setup() {
     pinMode(bootPin,INPUT_PULLUP);
     if(!checkButtonTiming()){logLineUSB("BOOT timing self-test failed");abort();}
     setupAP=master&&storage&&prefs.getBool("setup",false);
+#if RANGE_N16R8
+    management::plainWanted=!setupAP&&storage&&prefs.getBool("httpWeb",false);
+#endif
 #if RANGE_USB_NCM
     UsbLan::prepare();
     if(!setupAP && storage && prefs.getBool("wired",false)){
@@ -1226,6 +1234,23 @@ void loop() {
     bootCheck();otaTick();wan::tick();rtkTick();
 #if RANGE_N16R8
     fleet::tick();caster::tick();
+    // Rebind only dashboard listeners after the authenticated POST has
+    // replied. The radio, IP tunnel and in-memory walk stay up.
+    static uint32_t rebind=0;
+    if(httpChange&&!updating()&&!setupAP&&!runUntil){
+        if(!rebind)rebind=millis()+600;
+        else if(due(rebind)){
+            bool enabled=httpChange.exchange(0)>0;
+            rebind=0;
+            if(prefs.putBool("httpWeb",enabled)==1){
+                management::plainWanted=enabled;
+                if(server){
+                    management::stop(&server);
+                    if(!master&&!startHttp())logLineUSB("Dashboard restart failed");
+                }
+            }else logLineUSB("HTTP setting not saved");
+        }
+    }
 #endif
     if(!directProbe)tunnelTick();
 #if RANGE_USB_NCM

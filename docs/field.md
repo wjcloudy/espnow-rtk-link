@@ -77,6 +77,18 @@ We tested two S3 N16R8 boards at close range with v6.35, encryption on, channel 
 
 Use these results as a starting point. For outdoor range, repeat the walk with each mode on the same route.
 
+## Google satellite on Android
+
+For a walk with internet access, plug the phone into the rover’s **USB to Serial** port using a data cable. Allow the app to use USB. The phone can stay on 5G or Wi-Fi. Serial carries board telemetry independently of IP routing. The separate USB Ethernet port can change the phone's internet route when sharing is on.
+
+1. Enable [Google Map Tiles API](https://developers.google.com/maps/documentation/tile/get-api-key) in a Google Cloud project with billing. Restrict the key to the API, configure Android restrictions where supported and set a quota to limit usage. The key dialog shows the Android package and signing fingerprint.
+2. Open **Map → Layers → Google satellite · online → Add Google key**. Enter the key on the phone. Select **Google satellite · online** as the map source.
+3. Tap **Show map** and start a GPS walk outdoors or select a saved walk. Zoom in for more detail. The sensor overlay, distance and markers work on either map type.
+
+**Privacy and costs** — Selecting this layer requests the visible map area and zoom from Google via the phone's internet connection. Google receives the requests, network address and API credentials. The app does not upload walk files or signal readings. It encrypts the key on the phone using Android Keystore. Use **Manage Google key → Remove key** to delete it. Map requests may incur charges. See [Google Maps terms](https://www.google.com/help/terms_maps/), [privacy policy](https://policies.google.com/privacy) and [tile usage and billing](https://developers.google.com/maps/documentation/tile/usage-and-billing).
+
+This layer uses live imagery with provider attribution. It does not save Google imagery for offline use. Losing internet does not stop GPS recording. Switch to an imported image, MBTiles or the plain GPS plot if necessary.
+
 ## Map a walk offline on Android
 
 1. Open **Map → Layers**. Use the blank GPS plot, **Import MBTiles** for an offline tile pack, or **Add image** for a local overhead image. The public build has no preset location or bundled map.

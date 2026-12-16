@@ -18,6 +18,7 @@ The base sends GPS corrections (RTCM3) to the rover. The optional **IP tunnel** 
 | What you want to do | Where to start |
 | --- | --- |
 | Test the radio with two boards | **Live signal** shows automatic pings. |
+| Map signal strength on a phone | **Android → Map → Layers** for [online satellite imagery](docs/field.md#google-satellite-on-android) or [offline images](docs/field.md#map-a-walk-offline-on-android) |
 | Send corrections to a GPS receiver | **Link & corrections → Settings** |
 | Reach the rover from the base network | **IP routing** |
 | Give rover devices internet access | **Base Wi-Fi** first, then **IP routing** |
@@ -48,6 +49,8 @@ A new pair starts with one hotspot on the rover. Join it from a phone or laptop 
 Before signing in, [check the certificate fingerprint](docs/updates.md#dashboard-login-and-upgrades) against the one you saved.
 
 **Both default passwords are public.** Select **Change passwords** on the rover, set two different passwords and rejoin the hotspot.
+
+The S3 N16R8 also offers [optional HTTP access](docs/networking.md#optional-http-access) under **Connections**. Leave it off on shared networks.
 
 Check **Live signal**. If the confirmed ping count rises, the link is working. Choose **Setup wizard** for guided setup or **Link & corrections** for the live diagram.
 

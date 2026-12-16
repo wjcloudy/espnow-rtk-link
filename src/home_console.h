@@ -195,6 +195,7 @@ void tick(){
             {"/rtk",HTTP_POST,correctionPost,nullptr},
             {"/transfer",HTTP_POST,transferKey,nullptr},
 #if RANGE_N16R8
+        {"/http-mode",HTTP_POST,changeHttp,nullptr},
         {"/cancel",HTTP_POST,cancelRelay,nullptr},{"/identity",HTTP_GET,identityDigest,nullptr},
 #endif
 #else

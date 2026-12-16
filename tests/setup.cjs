@@ -3,7 +3,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 const read=f=>fs.readFileSync(f,'utf8');
 const unpack=require('./pages.cjs');
 const phone=process.env.RANGEPAIR_TEST_ASSETS;
-const state={fw:6,rev:637,boot:111,baseBoot:222,baseRev:637,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
+const state={fw:6,rev:638,boot:111,baseBoot:222,baseRev:638,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
 const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'lr250',ch:6,baseRSSI:-65,roverRSSI:-62,baud:0,roverBaud:115200,io:1,wan:1,wRows:[],gps0:[123,0,1,16,17,2,0,''],gps1:[124,0,1,16,17,2,0,'']};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
@@ -88,16 +88,41 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
    if(key==='menu'&&width===390)await capture('phone-menu');
   }
  }
+ if(app){
+  let views=0,images=0;
+  await page.route('**/gm/**',route=>{
+   const u=new URL(route.request().url());
+   assert.equal(u.host,'example.invalid');assert(!u.search.includes('key'));
+   if(u.pathname.startsWith('/gm/view/')){
+    views++;return route.fulfill({json:{copyright:'Test imagery',maxZoomRects:[{maxZoom:22,north:90,south:-90,east:180,west:-180}]}});
+   }
+   images++;return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="teal"/></svg>'});
+  });
+  await open('layers');
+  assert(await page.isVisible('#addPhoto'));
+  await page.selectOption('#source','google');
+  assert.match(await page.textContent('#satNote'),/Add a Google key/);
+  await page.evaluate(()=>{Phone.photoSelect=()=>{};Phone.satelliteReady=()=>true;GoogleLayer.reset();center=merc(1,2);});
+  await page.waitForTimeout(400);
+  assert.equal(views,0);
+  await open('gps');
+  await page.waitForSelector('#satCredit');
+  assert.equal(await page.textContent('#satAttribution'),'Test imagery');
+  assert(images>0);
+  await open('layers');await page.selectOption('#source','overview');await open('gps');
+  await page.waitForSelector('#satCredit',{state:'hidden'});
+  assert.equal(views,1);
+ }
  assert.equal(await page.locator('#linkHealth a').count(),6);
  if(!app)assert.match(await page.textContent('#crumb'),/Rover dashboard/);
  if(app&&await page.evaluate(()=>!!window.canPauseTask)){
   await open('walk');
-  await page.evaluate(()=>update({...last,rev:637,baseRev:637,tunnel:1,routeFlags:29,enc:1,age:40,logging:0,busy:0}));
+  await page.evaluate(()=>update({...last,rev:638,baseRev:638,tunnel:1,routeFlags:29,enc:1,age:40,logging:0,busy:0}));
   assert(await page.isEnabled('#record'));
   assert.match(await page.textContent('#walkWhy'),/resumes when you finish/);
   assert(await page.isHidden('.lockHint'));
  }
- await page.evaluate(()=>update({...last,rev:637,baseRev:637,tunnel:1}));
+ await page.evaluate(()=>update({...last,rev:638,baseRev:638,tunnel:1}));
  assert(await page.isEnabled('#apply'));
  assert(await page.isDisabled('#move'));
  await page.evaluate(()=>update({...last,tunnel:0}));
@@ -134,15 +159,15 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('transition'));
   assert(await page.isDisabled('#otaStart'));
   assert(await page.isEnabled('#updateFile'));
-  await page.evaluate(()=>update({...last,rev:637,baseRev:0}));
+  await page.evaluate(()=>update({...last,rev:638,baseRev:0}));
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('unknown'));
-  await page.evaluate(()=>update({...last,baseRev:637}));
+  await page.evaluate(()=>update({...last,baseRev:638}));
   await page.waitForFunction(()=>!document.querySelector('#otaStart').disabled);
  }
  if(!app){
   await open('update');
   await page.route('**/update',route=>route.fulfill({body:'ok'}));
-  const data=Buffer.alloc(1132);data.writeUInt32LE(637,4);data.writeUInt32LE(1024,8);
+  const data=Buffer.alloc(1132);data.writeUInt32LE(638,4);data.writeUInt32LE(1024,8);
   await page.setInputFiles('#file',{name:'mock.rpu',mimeType:'application/octet-stream',buffer:data});
   await click('#install');
   await page.waitForFunction(()=>document.querySelector('#report').textContent.includes('Waiting for the selected'));
@@ -444,7 +469,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  const appCode=read('flash/app.js').replace(/^import .*$/gm,'');
  await installer.route('**/app.js',route=>route.fulfill({contentType:'application/javascript',body:[
    'const createPair=async target=>({target,dashAuth:"Basic ",dashPin:"00"});',
-   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:637})});',
+   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:638})});',
    appCode,
    'window.identify=()=>{boards=["one","two"];draw()};'
  ].join('\n')}));

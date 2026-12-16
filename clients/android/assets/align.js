@@ -30,7 +30,7 @@ window.PhotoMaps=(()=>{
  }
  function refresh(id){
    library=JSON.parse(Phone.photoList());
-   while(src.options.length>2)src.remove(2);
+   while(src.options.length>3)src.remove(3);
    let i=0;
    for(const [key,d] of Object.entries(library)){
      i++;
@@ -44,7 +44,10 @@ window.PhotoMaps=(()=>{
    E('editPhoto').disabled=!d;E('fitPhoto').hidden=!d||!d.saved;
    active=null;
    if(d&&!d.saved){open(key);repaint();return}
-   Phone.photoSelect(key);
+   if(key==='google'){
+     E('satOptions').open=true;
+     if(!center[0]&&!center[1])home();
+   }else Phone.photoSelect(key);
    if(d){
      const img=new Image();
      active={img,t:solve(d),ready:false};

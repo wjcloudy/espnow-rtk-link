@@ -39,6 +39,12 @@ const dir=process.env.TEMPLATES;
     const view=base?(path==='/'?'baseHomePageFull':'baseRtkPage'):(path==='/'?'homePage':'rtkPage');
     return route.fulfill({contentType:'text/html',body:unpack(view)});
    }
+   if(path==='/http-mode'){
+    assert.equal(req.method(),'POST');assert.equal(req.headers()['x-rangepair'],'1');
+    assert.equal(u.protocol,'https:');
+    s.httpSaved=s.httpActive=Number(req.postData());
+    return route.fulfill({body:'Queued'});
+   }
    if(path==='/cmd'){
     actions.push(req.postData());
     if(req.postData().startsWith('3 '))s.logging=1;
@@ -172,6 +178,21 @@ const dir=process.env.TEMPLATES;
   s.tunnel=0;
   await p.waitForFunction(()=>!document.getElementById('otherBoard').hasAttribute('href'));
   assert.match(await p.textContent('#otherBoard'),/Unavailable/);
+  s.httpSaved=s.httpActive=0;
+  await p.goto('https://test.invalid/#hotspot');
+  await p.waitForSelector('#httpToggle');
+  assert.match(await p.textContent('#httpToggle'),/Enable HTTP/);
+  await p.click('#httpToggle');
+  await p.waitForFunction(()=>document.getElementById('httpLabel').textContent==='On');
+  assert.equal(await p.getAttribute('#httpLink','href'),'http://test.invalid/#hotspot');
+  await p.goto('http://test.invalid/#hotspot');
+  await p.waitForSelector('#plainNotice');
+  assert(await p.isHidden('#httpToggle'));
+  await p.evaluate(()=>location.hash='update');
+  assert(await p.isHidden('#file'));
+  await p.goto('http://test.invalid/rtk#wifi');
+  await p.waitForSelector('#plainNotice');
+  assert(await p.isHidden('#rKey'));
   assert.deepEqual(errors,[]);await p.close();
  }
  console.log('Full dashboard roles, release checks and responsive layouts passed'+(dir?' with private package parity, incorrect identity rejection and cancel':''));

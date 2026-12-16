@@ -19,6 +19,7 @@ import org.json.*;
 public class Main extends Activity {
     WebView view;
     PhotoMaps photos;
+    Satellite satellite;
     BoardUsb usb;
     static final String ORIGIN="https://field.rangepair.invalid/";
     SQLiteDatabase tiles;
@@ -28,7 +29,7 @@ public class Main extends Activity {
     int destination;
     void notice(String s){runOnUiThread(()->Toast.makeText(this,s,Toast.LENGTH_LONG).show());}
     @Override public void onCreate(Bundle bundle){
-        super.onCreate(bundle);Link.init(this);photos=new PhotoMaps(this);usb=new BoardUsb(this);
+        super.onCreate(bundle);Link.init(this);photos=new PhotoMaps(this);satellite=new Satellite(this);usb=new BoardUsb(this);
         if(new File(getFilesDir(),"sat.db").exists())try{openTiles();}catch(Exception e){notice("Import your satellite pack again.");}
         view=new WebView(this);setContentView(view);
         view.setKeepScreenOn(getSharedPreferences("display",MODE_PRIVATE).getBoolean("awake",false));
@@ -48,6 +49,7 @@ public class Main extends Activity {
                             String type=name.endsWith("html")?"text/html":name.endsWith("js")?"application/javascript":name.endsWith("css")?"text/css":"image/png";
                             return new WebResourceResponse(type,name.endsWith("png")?null:"UTF-8",getAssets().open(name));
                         }
+                        if(name.startsWith("gm/")&&"GET".equals(r.getMethod()))return satellite.read(r.getUrl());
                         if(name.startsWith("photo/")){
                             WebResourceResponse img=photos.image(name.substring(6));
                             if(img!=null)return img;
@@ -201,6 +203,16 @@ public class Main extends Activity {
         }
     }
     final class Bridge{
+        @JavascriptInterface public void satelliteInfo(int which){
+            runOnUiThread(()->{
+                String url=which==1?"https://policies.google.com/privacy":"https://www.google.com/help/terms_maps/";
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
+                catch(ActivityNotFoundException e){notice("Open "+url+" in a browser.");}
+            });
+        }
+        @JavascriptInterface public void configureSatellite(){runOnUiThread(()->satellite.configure());}
+        @JavascriptInterface public boolean satelliteReady(){return satellite.ready();}
+        @JavascriptInterface public String satelliteError(){return satellite.error();}
         @JavascriptInterface public void installer(){
             runOnUiThread(()->{
                 try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://wjcloudy.github.io/espnow-rtk-link/#update")));}
@@ -217,7 +229,7 @@ public class Main extends Activity {
         @JavascriptInterface public void wireless(int target){
             if(usb.busy()||target<1||target>3||Survey.current!=null)return;
             runOnUiThread(()->new AlertDialog.Builder(Main.this).setTitle("Wireless firmware update")
-                .setMessage("Install v6.37 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Export walks first. Keep both boards nearby and powered. Stay connected to the rover by Wi-Fi or USB Ethernet.")
+                .setMessage("Install v6.38 firmware on "+(target==1?"the master":target==2?"the rover":"both boards")+"? Export walks first. Keep both boards nearby and powered. Stay connected to the rover by Wi-Fi or USB Ethernet.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Update",(d,w)->Wireless.upload(Main.this,target,null)).show());
         }
