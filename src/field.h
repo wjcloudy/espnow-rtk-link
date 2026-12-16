@@ -105,16 +105,6 @@ void addPoint(Sample s){
 void responseHeaders(httpd_req_t *r,const char *type){
     httpd_resp_set_type(r,type);
 }
-#if CONFIG_IDF_TARGET_ESP32C3 || RANGE_USB_NCM
-esp_err_t shellScript(httpd_req_t *r){
-    responseHeaders(r,"text/javascript; charset=utf-8");
-    httpd_resp_set_hdr(r,"Content-Encoding","gzip");
-#if RANGE_N16R8
-    if(master&&!setupAP)return httpd_resp_send(r,(const char*)homeShellJS,sizeof(homeShellJS));
-#endif
-    return httpd_resp_send(r,(const char*)shellJS,sizeof(shellJS));
-}
-#endif
 esp_err_t stylesheet(httpd_req_t *r){
     responseHeaders(r,"text/css");
     httpd_resp_set_hdr(r,"Content-Encoding","gzip");
@@ -123,6 +113,9 @@ esp_err_t stylesheet(httpd_req_t *r){
 esp_err_t rootPage(httpd_req_t *r){
     responseHeaders(r,"text/html; charset=utf-8");
     httpd_resp_set_hdr(r,"Content-Encoding","gzip");
+#if RANGE_N16R8
+    if(master&&!setupAP)return httpd_resp_send(r,(const char*)baseHomePageFull,sizeof(baseHomePageFull));
+#endif
     return httpd_resp_send(r,(const char*)homePage,sizeof(homePage));
 }
 esp_err_t getState(httpd_req_t *r){
@@ -140,7 +133,7 @@ esp_err_t getState(httpd_req_t *r){
     char *json=(char*)malloc(5400);
     if(!json)return ESP_FAIL;
     int n=snprintf(json,5400,
-      "{\"fw\":6,\"rev\":631,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
+      "{\"fw\":6,\"rev\":632,\"board\":\"" RP_TARGET "\",\"netver\":3,\"wState\":%d,\"wShare\":%d,\"ota\":%d,\"bootPending\":%d,\"pct\":%u,\"tunnel\":%d,\"iptx\":%u,\"iprx\":%u,\"ipdrop\":%u,\"ledPin\":%d,\"localLamp\":%d,\"factoryAccess\":%d,\"ap\":%d,\"usbLan\":%d,\"ch\":%d,\"lamp\":%d,\"enc\":%d,\"testenc\":%d,\"boot\":%lu,\"seq\":%lu,\"ms\":%lu,\"age\":%lu,\"ok\":%lu,\"miss\":%lu,"
       "\"down\":%d,\"up\":%d,\"us\":%d,\"interval\":%d,\"mode\":%d,\"power\":%d,"
       "\"baseRev\":%u,\"baseBoot\":%lu,\"confirmedSeq\":%lu,\"rateRequest\":%lu,\"rateSaved\":%u,\"correcting\":%u,"
       "\"cap\":%d,\"clients\":%d,\"saved\":%d,\"busy\":%d,\"pending\":%d,\"heap\":%lu,"
@@ -268,9 +261,6 @@ esp_err_t transferKey(httpd_req_t *r){
 #include "access.h"
 bool startHttp(){
     httpd_uri_t routes[]={
-#if CONFIG_IDF_TARGET_ESP32C3 || RANGE_USB_NCM
-        {"/shell.js",HTTP_GET,shellScript,nullptr},
-#endif
         {"/layout.css",HTTP_GET,stylesheet,nullptr},
         {"/access",HTTP_GET,accessPage,nullptr},{"/access",HTTP_POST,saveAccess,nullptr},
         {"/transfer",HTTP_POST,transferKey,nullptr},

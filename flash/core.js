@@ -12,7 +12,7 @@ const sign={name:'ECDSA',hash:'SHA-256'};
 const keys=()=>crypto.subtle.generateKey(ec,true,['sign','verify']);
 const pem=async k=>'-----BEGIN '+'PRIVATE KEY-----\n'+b64(await crypto.subtle.exportKey('pkcs8',k)).match(/.{1,64}/g).join('\n')+'\n-----END PRIVATE KEY-----\n';
 export const sha=async a=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',a)));
-export const profiles={range:'ESP32',c3:'ESP32-C3',s3:'ESP32-S3','s3-n16r8':'ESP32-S3'};
+export const profiles={range:'ESP32',s3:'ESP32-S3','s3-n16r8':'ESP32-S3'};
 export function checkPair(p){
  if(!Object.hasOwn(profiles,p.target)||p.MASTER===p.ROVER)throw Error('Check profile and distinct boards');
  for(const m of [p.MASTER,p.ROVER])if(!/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(m)||!unhex(m).some(Boolean)||(unhex(m)[0]&1))throw Error('Invalid station address');

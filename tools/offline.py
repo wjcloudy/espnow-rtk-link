@@ -1,4 +1,4 @@
-"""Create a self-contained S3 installer using only an unprovisioned template."""
+"""Create an offline installer. Pass --all after the output path for all supported profiles."""
 import base64
 import hashlib
 import json
@@ -7,24 +7,27 @@ import sys
 root = Path(__file__).resolve().parents[1]
 site = root / "flash"
 source = Path(sys.argv[1])
-target = "s3-n16r8"
-meta = json.loads((source / (target + ".json")).read_bytes())
-raw = (source / (target + ".template.bin")).read_bytes()
-assert meta["target"] == target and meta["sha256"] == hashlib.sha256(raw).hexdigest()
-start = 65536 + meta["offset"]
-assert raw[start:start+27] == b"RangePairProvisioningAreaV1"
-assert not any(raw[start+32:start+32+sum(meta["fields"].values())])
+profiles = ("range", "s3", "s3-n16r8") if sys.argv[3:] == ["--all"] else ("s3-n16r8",)
+assets = {}
+for target in profiles:
+    meta = json.loads((source / (target + ".json")).read_bytes())
+    raw = (source / (target + ".template.bin")).read_bytes()
+    assert meta["target"] == target and meta["sha256"] == hashlib.sha256(raw).hexdigest()
+    start = 65536 + meta["offset"]
+    assert raw[start:start+27] == b"RangePairProvisioningAreaV1"
+    assert not any(raw[start+32:start+32+sum(meta["fields"].values())])
+    assets.update({target+".json": json.dumps(meta),target+".template.bin": base64.b64encode(raw).decode("ascii")})
 html = (site / "index.html").read_text(encoding="utf8")
-start = html.index('<select id="target"')
-i, j = html.index("<option", start), html.index("</select>", start)
-html = html[:i] + '<option value="s3-n16r8">ESP32-S3 N16R8 · offline</option>' + html[j:]
+if len(profiles) == 1:
+    start = html.index('<select id="target"')
+    i, j = html.index("<option", start), html.index("</select>", start)
+    html = html[:i] + '<option value="s3-n16r8">ESP32-S3 N16R8 · offline</option>' + html[j:]
 html = html.replace("Check for updates", "Reload bundled firmware")
 code = (site / "site/app.js").read_text(encoding="utf8")
-assets = {target+".json": json.dumps(meta),target+".template.bin": base64.b64encode(raw).decode("ascii")}
 script = """(()=>{
 const files=%s;
 window.fetch=async name=>{
- if(!Object.hasOwn(files,name))throw Error("Offline installer supports S3 N16R8 only.");
+ if(!Object.hasOwn(files,name))throw Error("This hardware profile is not in the offline installer.");
  return new Response(name.endsWith(".json")?files[name]:Uint8Array.from(atob(files[name]),c=>c.charCodeAt(0)));
 };
 })();

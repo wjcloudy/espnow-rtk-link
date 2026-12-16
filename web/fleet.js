@@ -32,7 +32,7 @@
  <p>A port makes its password-protected dashboard available on your home subnet. Return to ESP-NOW and pause IP routing first. Registration restarts the base. Renew your USB Ethernet lease afterwards.</p>
  <div class="row"><button id="register" class="primary">Save rover</button><button id="unregister">Remove rover</button></div></details></article>
  <article><div class="row"><h2>NTRIP caster</h2><span class="chip" id="castState"></span></div>
- <p>For MowgliNext or another NTRIP client. First set the <a href="/rtk">base GNSS input</a> to your receiver’s baud rate. Only valid RTCM3 from the UART is served. Simulation frames stay off this stream.</p>
+ <p>For MowgliNext or another NTRIP client. First set the <a href="/rtk#rtk">base GNSS input</a> to your receiver’s baud rate. Only valid RTCM3 from the UART is served. Simulation frames stay off this stream.</p>
  <p id="casterAddress"></p><p id="casterTraffic"></p>
  <div class="form"><label>Mountpoint<input id="castMount" maxlength="32" value="RTCM"></label><label>User<input id="castUser" maxlength="24" value="mower" autocomplete="off"></label><label>New password<input type="password" id="castPass" minlength="10" maxlength="63" autocomplete="new-password"></label></div>
  <p>Use a dedicated password of 10–63 printable characters without spaces. NTRIP uses plain TCP on port 2101. Only use on trusted networks. Leave TLS off in MowgliNext.</p>

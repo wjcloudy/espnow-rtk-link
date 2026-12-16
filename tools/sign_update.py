@@ -28,7 +28,7 @@ version = int(re.search(r"RELEASE_ID\s*=\s*(\d+)", (src / "air_update.h").read_t
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--key", type=Path, help="Existing private P-256 PEM file outside the project")
 parser.add_argument("--image", type=Path, help="Application-only firmware.bin")
-targets = {"range": (0, b"RPO1"), "c3": (5, b"RPC3"), "s3": (9, b"RPS3"),
+targets = {"range": (0, b"RPO1"), "s3": (9, b"RPS3"),
            "s3-n16r8": (9, b"R16W")}
 parser.add_argument("--target", choices=targets, default="range")
 args = parser.parse_args()

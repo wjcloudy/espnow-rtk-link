@@ -9,7 +9,7 @@ fields = dict(MASTER=6,ROVER=6,PMK=16,LMK=16,authKey=32,SSID=33,PASS=65,
               updateKey=65,dashAuth=47,dashCert=1100,dashKey=420,dashPin=32)
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--template',action='store_true')
-parser.add_argument('--pack')
+parser.add_argument('--pack',choices=('range','s3','s3-n16r8'))
 args=parser.parse_args()
 if args.template:
     files=[src/f for f in ('pair_config.h','management_key.h','update_key.h')]
@@ -43,7 +43,7 @@ elif args.pack:
     offset=app.index(marker)
     assert not any(app[offset+32:offset+32+sum(fields.values())])
     assert b'RANGEPAIR_BOARD='+target.encode()+b'\0' in app
-    magic={'range':'RPO1','c3':'RPC3','s3':'RPS3','s3-n16r8':'R16W'}[target]
+    magic={'range':'RPO1','s3':'RPS3','s3-n16r8':'R16W'}[target]
     rev=int(re.search(r"RELEASE_ID\s*=\s*(\d+)",(src/'air_update.h').read_text())[1])
     meta=dict(target=target,magic=magic,version=rev,offset=offset,fields=fields,sha256=hashlib.sha256(factory).hexdigest())
     (out/(target+'.json')).write_text(json.dumps(meta,indent=2)+'\n')

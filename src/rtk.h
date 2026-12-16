@@ -450,6 +450,9 @@ void rtkCommand(char* op,char* b,char* k){
 esp_err_t correctionPage(httpd_req_t* r){
     responseHeaders(r,"text/html; charset=utf-8");
     httpd_resp_set_hdr(r,"Content-Encoding","gzip");
+#if RANGE_N16R8
+    if(master&&!setupAP)return httpd_resp_send(r,(const char*)baseRtkPage,sizeof(baseRtkPage));
+#endif
     return httpd_resp_send(r,(const char*)rtkPage,sizeof(rtkPage));
 }
 esp_err_t correctionGet(httpd_req_t* r){

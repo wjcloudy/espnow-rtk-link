@@ -37,9 +37,15 @@ for(const [group,...pages] of groups){
   links+='<a data-key="'+key+'" href="'+(['rtk','receiver','pins','indicators','wifi'].includes(key)?'/rtk':'/')+'#'+key+'">'+icon(key)+label+'</a>';
  }
 }
-body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.31</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
-const theme=()=>document.documentElement.classList.toggle('light',localStorage.getItem('rpTheme')==='light');
-theme();el('theme').onclick=()=>{localStorage.setItem('rpTheme',document.documentElement.classList.contains('light')?'dark':'light');theme();window.dispatchEvent(new Event('resize'))};
+body.insertAdjacentHTML('afterbegin','<div id="shade"></div><aside aria-label="RangePair menu"><div class="brand">'+icon('diagnose')+'<div>RangePair<small>ESP-NOW · 6.32</small></div></div>'+links+'</aside><div class="topline"><button id="menuButton" aria-label="Open menu" aria-expanded="false">'+icon('menu')+'</button><div><div class="eyebrow" id="crumb"></div><h1 id="title"></h1></div><div class="tools"><button id="theme" aria-label="Switch light and dark theme">'+icon('theme')+'</button></div></div>');
+// A local HTTPS page must work even if the browser blocks site storage.
+const root=document.documentElement.classList;
+try{root.toggle('light',localStorage.getItem('rpTheme')==='light')}catch{}
+el('theme').onclick=()=>{
+ const light=root.toggle('light');
+ try{localStorage.setItem('rpTheme',light?'light':'dark')}catch{}
+ window.dispatchEvent(new Event('resize'));
+};
 if(el('link'))document.querySelector('.tools').prepend(el('link'));
 const menu=open=>{body.classList.toggle('open',open);el('menuButton').setAttribute('aria-expanded',open);if(open)document.querySelector('aside a[aria-current]')?.focus()};
 el('menuButton').onclick=()=>menu(true);

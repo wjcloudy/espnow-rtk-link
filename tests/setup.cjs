@@ -1,9 +1,9 @@
 // Run with Playwright from the repository root. All radio requests are intercepted.
 const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('playwright');
 const read=f=>fs.readFileSync(f,'utf8');
-const home=read('src/dashboard.h').split('R"RP(')[1].split(')RP";')[0];
+const unpack=require('./pages.cjs');
 const phone=process.env.RANGEPAIR_TEST_ASSETS;
-const state={fw:6,rev:631,boot:111,baseBoot:222,baseRev:631,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
+const state={fw:6,rev:632,boot:111,baseBoot:222,baseRev:632,rateRequest:10,confirmedSeq:91,ota:0,enc:1,interval:1000,power:1,cap:44,mode:4,lamp:5,ch:6,age:200,up:-61,down:-62,seq:91,history:Array.from({length:45},(_,i)=>[-64+Math.round(Math.sin(i/4)*6),-68+Math.round(Math.cos(i/5)*4),5000,0]),us:5000,ok:90,miss:1,clients:1,ms:68000,heap:176000,count:0,note:'Radio link confirmed'};
 const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'lr250',ch:6,baseRSSI:-65,roverRSSI:-62,baud:0,roverBaud:115200,io:1,wan:1,wRows:[],gps0:[123,0,1,16,17,2,0,''],gps1:[124,0,1,16,17,2,0,'']};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
@@ -23,8 +23,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   const path=new URL(route.request().url()).pathname;
   if(app&&/^\/[a-z]+\.(html|js|css)$/.test(path))return route.fulfill({path:phone+path});
   if(!app&&['/','/rtk'].includes(path)){
-   const html=path==='/'?home:read('web/rtk.html');
-   return route.fulfill({contentType:'text/html',body:html.replace('/*THEME*/',read('web/style.css')).replace('</head>','<style>'+read('web/layout.css')+'</style></head>').replace('</body>','<script>'+read('web/setup.js')+'\n'+read('web/status.js')+'\n'+read('web/shell.js')+'</script></body>')});
+   return route.fulfill({contentType:'text/html',body:unpack('homePage',1)});
   }
   if(path==='/state'||path==='/rtk/state')return route.fulfill({json:path==='/state'?state:rtk});
   return route.fulfill({status:404});
@@ -84,7 +83,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  }
  assert.equal(await page.locator('#linkHealth a').count(),6);
  if(!app)assert.match(await page.textContent('#crumb'),/Rover dashboard/);
- await page.evaluate(()=>update({...last,rev:631,baseRev:631,tunnel:1}));
+ await page.evaluate(()=>update({...last,rev:632,baseRev:632,tunnel:1}));
  assert(await page.isEnabled('#apply'));
  assert(await page.isDisabled('#move'));
  await page.evaluate(()=>update({...last,tunnel:0}));
@@ -121,15 +120,15 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('transition'));
   assert(await page.isDisabled('#otaStart'));
   assert(await page.isEnabled('#updateFile'));
-  await page.evaluate(()=>update({...last,rev:631,baseRev:0}));
+  await page.evaluate(()=>update({...last,rev:632,baseRev:0}));
   await page.waitForFunction(()=>document.querySelector('#otaNote').textContent.includes('unknown'));
-  await page.evaluate(()=>update({...last,baseRev:631}));
+  await page.evaluate(()=>update({...last,baseRev:632}));
   await page.waitForFunction(()=>!document.querySelector('#otaStart').disabled);
  }
  if(!app){
   await open('update');
   await page.route('**/update',route=>route.fulfill({body:'ok'}));
-  const data=Buffer.alloc(1132);data.writeUInt32LE(631,4);data.writeUInt32LE(1024,8);
+  const data=Buffer.alloc(1132);data.writeUInt32LE(632,4);data.writeUInt32LE(1024,8);
   await page.setInputFiles('#file',{name:'mock.rpu',mimeType:'application/octet-stream',buffer:data});
   await click('#install');
   await page.waitForFunction(()=>document.querySelector('#report').textContent.includes('Waiting for the selected'));
@@ -349,12 +348,12 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  accept=true;await click('#rSavePins');
  await page.waitForFunction(()=>document.querySelector('#rResult').textContent.includes('Board preset saved'));
  assert.equal(await page.evaluate(()=>settingsPosts.at(-1)),'gp 0 122 48 65532 16 17 2');
- await page.evaluate(()=>snapshot.gps1=[223,0,3,4,5,2,0,'']);
+ await page.evaluate(()=>snapshot.gps1=[223,0,1,13,14,2,0,'']);
  await page.selectOption('#rSide','1');
- await page.waitForFunction(()=>document.querySelector('#rPreset').textContent.includes('C3'));
+ await page.waitForFunction(()=>document.querySelector('#rPreset').textContent.includes('WROOM-32U'));
  await page.selectOption('#rPreset','0');
- assert.equal(await page.inputValue('#rPinRx'),'4');
- assert.equal(await page.inputValue('#rPinTx'),'5');
+ assert.equal(await page.inputValue('#rPinRx'),'16');
+ assert.equal(await page.inputValue('#rPinTx'),'17');
  if(app){
   await page.setViewportSize({width:1024,height:800});
   await page.click('.rail [data-go="live"]');
@@ -414,7 +413,7 @@ const rtk={logging:0,uartFrames:10,sync:1,age:80,tunnel:0,paired:1,enc:1,mode:'l
  const appCode=read('flash/app.js').replace(/^import .*$/gm,'');
  await installer.route('**/app.js',route=>route.fulfill({contentType:'application/javascript',body:[
    'const createPair=async target=>({target,dashAuth:"Basic ",dashPin:"00"});',
-   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:631})});',
+   'window.fetch=async name=>({ok:true,json:async()=>({target:name.split(".")[0],version:632})});',
    appCode,
    'window.identify=()=>{boards=["one","two"];draw()};'
  ].join('\n')}));

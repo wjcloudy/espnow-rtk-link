@@ -28,13 +28,6 @@ inline unsigned tlsSlots(){
 #error Native Ethernet requires the ESP32-S3 USB OTG peripheral
 #endif
 
-#if CONFIG_IDF_TARGET_ESP32C3
-constexpr int bootPin=9;
-int gpsRx=4,gpsTx=5;
-constexpr uart_port_t gpsPort=UART_NUM_1;
-#define RP_TARGET "c3"
-#define RP_MAGIC "RPC3"
-#else
 constexpr int bootPin=0;
 int gpsRx=16,gpsTx=17;
 constexpr uart_port_t gpsPort=UART_NUM_2;
@@ -49,6 +42,5 @@ constexpr uart_port_t gpsPort=UART_NUM_2;
 #define RP_MAGIC "RPO1"
 #else
 #error Define board pins and OTA identity before enabling this target
-#endif
 #endif
 constexpr char boardTag[]="RANGEPAIR_BOARD=" RP_TARGET;

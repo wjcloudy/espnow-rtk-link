@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       matrix:
-        board: [range, c3, s3, s3-n16r8]
+        board: [range, s3, s3-n16r8]
     env:
       TARGET: ${{ matrix.board }}
     steps:
@@ -58,13 +58,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Bundle and test all four profiles
+      - name: Bundle and test all three profiles
         working-directory: flash
         run: |
           npm ci --ignore-scripts
           npm run build
           cp index.html site/
-          test "$(find site -name '*.json' | wc -l)" -eq 4
+          test "$(find site -name '*.json' | wc -l)" -eq 3
           node test.mjs
           cd site
           sha256sum *.bin *.json *.js index.html > SHA256SUMS

@@ -42,7 +42,7 @@ header svg{stroke:currentColor}a,small,summary,output{color:#8fc2ff}
 <label>Additional rover <select id="newSlot"><option value="2">2 · 192.168.6.1</option><option value="3">3 · 192.168.7.1</option><option value="4">4 · 192.168.8.1</option></select></label>
 <button id="addRover">Identify new rover and create backup</button></details>
 <small>01 / Hardware</small><h2>Select a matching pair</h2>
-<select id="target" aria-label="Hardware profile"><option value="range">ESP32 WROOM · 4 MB · Wi-Fi</option><option value="s3-n16r8">ESP32-S3 N16R8 · 16 MB + 8 MB PSRAM</option><option value="s3">ESP32-S3 · 8 MB · standard</option><option value="c3">ESP32-C3 · Wi-Fi</option></select>
+<select id="target" aria-label="Hardware profile"><option value="range">ESP32 WROOM · 4 MB · Wi-Fi</option><option value="s3-n16r8">ESP32-S3 N16R8 · 16 MB + 8 MB PSRAM</option><option value="s3">ESP32-S3 · 8 MB · standard</option></select>
 <p>Choose the board printed on both modules. Check the flash and PSRAM sizes before continuing.</p><details><summary>Which USB connector should I use?</summary><p> The installer verifies chip type and flash capacity. It cannot identify every board layout or PSRAM variant. Both S3 profiles include USB serial. Enable USB Ethernet under RTK link → Pins on each S3. Use the UART connector to flash, or hold BOOT and tap RESET to enter download mode through the native port.</p></details></article>
 <div class="cols"><article><small>02 / Base</small><h2>Stationary board</h2><button id="read0">Identify base</button><output id="id0">Waiting for USB</output></article>
 <article><small>02 / Rover</small><h2>Mobile board</h2><button id="read1">Identify rover</button><output id="id1">Waiting for USB</output></article></div>

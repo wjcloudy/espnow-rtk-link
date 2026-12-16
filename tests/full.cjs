@@ -1,7 +1,7 @@
 // Test the N16R8 pages against fixture endpoints. Never contacts the LAN.
 const fs=require('fs'),assert=require('node:assert/strict'),{chromium}=require('playwright');
 const read=f=>fs.readFileSync(f,'utf8');
-const home=read('src/dashboard.h').split('R"RP(')[1].split(')RP";')[0];
+const unpack=require('./pages.cjs');
 const rev=+read('src/air_update.h').match(/RELEASE_ID=(\d+)/)[1],tag='v'+Math.floor(rev/100)+'.'+rev%100+'.0';
 const dir=process.env.TEMPLATES;
 (async()=>{
@@ -36,10 +36,9 @@ const dir=process.env.TEMPLATES;
     throw Error('Unexpected remote request');
    }
    if(path==='/'||path==='/rtk'){
-    const html=(path==='/'?home:read('web/rtk.html')).replace('/*THEME*/',read('web/style.css')).replace('</head>','<style>'+read('web/layout.css')+read('web/boards.css')+'</style></head>').replace('</body>','<script>'+read('web/setup.js')+'</script><script src="/shell.js"></script></body>');
-    return route.fulfill({contentType:'text/html',body:html});
+    const view=base?(path==='/'?'baseHomePageFull':'baseRtkPage'):(path==='/'?'homePage':'rtkPage');
+    return route.fulfill({contentType:'text/html',body:unpack(view)});
    }
-   if(path==='/shell.js')return route.fulfill({contentType:'text/javascript',body:['package.mjs','releases.js',...(base?['home.js']:[]),'status.js','shell.js','boards.js','routing.js',...(base?['fleet.js']:[])].map(f=>read('web/'+f).replace('export async function','async function')).join('\n')});
    if(path==='/cmd'){
     actions.push(req.postData());
     const v=+req.postData().split(' ')[1];

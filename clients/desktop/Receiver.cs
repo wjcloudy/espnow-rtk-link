@@ -7,7 +7,7 @@ using System.Windows.Forms;
 using System.Text.RegularExpressions;
 
 partial class Dashboard {
-    static string OutputPins(string profile){return profile=="3"?"0 1 3 4 5 6 7 10":profile=="2"?"1 2 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 21 38 39 40 41 42 47 48":"4 13 14 16 17 18 19 21 22 23 25 26 27 32 33";}
+    static string OutputPins(string profile){return profile=="2"?"1 2 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 21 38 39 40 41 42 47 48":"4 13 14 16 17 18 19 21 22 23 25 26 27 32 33";}
     Action<string> receiverUpdate;
     void Receiver(){
         using(var f=new Form())
@@ -50,7 +50,7 @@ partial class Dashboard {
             preset.SelectedIndexChanged+=(o,e)=>{
                 if(g==null||preset.SelectedIndex<0)return;
                 bool autoPins=preset.SelectedIndex>0;
-                string[] choices=g[2]=="3"?new[]{"4","5","2"}:new[]{"16","17","2"};
+                string[] choices=new[]{"16","17","2"};
                 for(int i=0;i<3;i++){
                     pins[i].Enabled=!autoPins;
                     pins[i].SelectedItem=autoPins?choices[i]:g[3+i];
@@ -94,7 +94,7 @@ partial class Dashboard {
                 wired=Regex.IsMatch(s,"\""+side+"Usb\":[12]");
                 native.Text=wired?"USB serial + Ethernet → Switch to Wi-Fi":"USB serial + Wi-Fi → Enable Ethernet";
                 var b=Regex.Match(s,"\""+(end.SelectedIndex==0?"baud":"roverBaud")+"\":(\\d+)").Groups[1].Value;
-                bool active=g[0]!="0"&&s.Contains("\"enc\":1")&&!s.Contains("\"io\":2");
+                bool active=(g[2]=="1"||g[2]=="2")&&g[0]!="0"&&s.Contains("\"enc\":1")&&!s.Contains("\"io\":2");
                 info.Text=active?end.Text+"   /   RX "+g[3]+"   TX "+g[4]+"   LED "+g[5]:"Check encryption, board connection and USB injection.";
                 var mask=Regex.Match(s,"\"presets\":([0-3])");
                 bool supports=mask.Success&&(int.Parse(mask.Groups[1].Value)&(1<<end.SelectedIndex))!=0;
@@ -110,7 +110,7 @@ partial class Dashboard {
                     preset.Items.Clear();preset.Items.Add("Custom pins");
                     if(supports){
                         if(g[2]=="2")preset.Items.AddRange(new[]{"DUBEUYEW S3 N16R8 · RGB 48","S3 DevKitC v1.1 · RGB 38"});
-                        preset.Items.Add(g[2]=="2"?"S3 · no RGB":g[2]=="3"?"C3 DevKitM · LED 2":"WROOM-32U · LED 2");
+                        preset.Items.Add(g[2]=="2"?"S3 · no RGB":"WROOM-32U · LED 2");
                     }
                     preset.SelectedIndex=0;
                     speed.Enabled=b=="0";if(!speed.Enabled)speed.SelectedItem=b;

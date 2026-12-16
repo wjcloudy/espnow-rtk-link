@@ -6,7 +6,7 @@
   <a href="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/ci.yml"><img src="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/ci.yml/badge.svg?branch=main" alt="Firmware and dashboard builds"></a>
   <a href="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/apps.yml"><img src="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/apps.yml/badge.svg?branch=main" alt="Android and Windows builds"></a>
   <a href="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/installer.yml"><img src="https://github.com/wjcloudy/espnow-rtk-link/actions/workflows/installer.yml/badge.svg?branch=main" alt="Installer and firmware packages"></a>
-  <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20C3%20%7C%20S3-107e70" alt="ESP32, C3 and S3">
+  <img src="https://img.shields.io/badge/targets-ESP32%20%7C%20S3-107e70" alt="ESP32 and S3">
 </p>
 
 <p align="center"><a href="https://wjcloudy.github.io/espnow-rtk-link/">Install from browser</a> · <a href="https://github.com/wjcloudy/espnow-rtk-link/releases/tag/v6.28.0">v6.28 release</a> · <a href="#choose-the-right-update-path">Update a pair</a> · <a href="#configuration-apps">Android and Windows</a> · <a href="#provision-a-new-pair">Build from source</a></p>
@@ -146,6 +146,10 @@ Broadcast saves airtime, especially at LR250. It has no per-rover radio acknowle
 **Sharing bandwidth and managing rovers**
 
 All rovers follow the base radio settings and global routing preference. Each has separate IP reassembly, send queues and correction deadlines. The scheduler rotates between active peers, gives corrections priority and discards correction frames older than 1.5 seconds. The configured IP limit is shared. A weak peer consumes airtime even with separate queues. More rovers reduce the available IP throughput, particularly at LR250. Under **Base Wi-Fi**, forward TCP or UDP to a registered rover device using its full IP, such as 192.168.6.20 for rover 2. Remove its rules before replacing or deleting that rover. The primary pair retains radio negotiation, remote control and coordinated OTA. Additional rovers have independent dashboard forwarding and use their own local update file or USB. The paired phone and Windows apps still target the primary pair. Use a browser for fleet settings. Removing a slot revokes that board's access. Factory reset of the base clears its roster.
+
+### Where to find RTCM settings
+
+Open **Network → Link & corrections** in the web dashboard or tap **Link** on Android. **Settings** controls the correction stream, **Diagram** shows the path through the radio, and **Statistics** shows delivery and errors. Bookmarks to `/rtk` still open this page. From v6.32, the menu and stylesheet travel with the page so they load together over a weak radio link.
 
 ### MowgliNext NTRIP caster
 
@@ -354,7 +358,7 @@ Starting with v6.10, updates use HMAC-SHA256 with the existing pair secret. Ther
 
 ### Use the installer offline
 
-To use a tagged installer offline, extract `RangePair-installer.zip`, open a terminal in the folder containing `index.html` and run `python -m http.server 8000 --bind 127.0.0.1`. Open [localhost](http://localhost:8000/) in Chrome or Edge. Use **Download update** and the rover’s file picker for wireless updates. The JavaScript and all four hardware templates are included.
+To use a tagged installer offline, extract `RangePair-installer.zip`, open a terminal in the folder containing `index.html` and run `python -m http.server 8000 --bind 127.0.0.1`. Open [localhost](http://localhost:8000/) in Chrome or Edge. Use **Download update** and the rover’s file picker for wireless updates. The JavaScript and all three hardware templates are included. To generate a single offline HTML file after building the installer and packing all three templates, run `python tools/offline.py dist/templates RangePair-Installer.html --all`.
 
 ## Board presets
 
@@ -371,7 +375,6 @@ First select the [correct flash target](#choose-a-platformio-target) for the chi
 | DUBEUYEW S3 N16R8 | 16 | 17 | 2 | GPIO 48 |
 | S3 DevKitC v1.1 | 16 | 17 | 2 | GPIO 38 |
 | S3 without a pixel | 16 | 17 | 2 | Disabled |
-| C3 DevKitM | 4 | 5 | 2 | Disabled |
 
 The numbers are ESP GPIOs. The single LED flashes on confirmed pings. An external LED is optional. The S3 pixel presets select GRB and signal strength. If the physical revision differs, verify the data pin before applying. Saved custom wiring survives an update. If the new pixel pin already drives PWM, move PWM first. If RGB occupies GPIO 2, disable the pixel before applying a preset.
 
@@ -473,10 +476,11 @@ For a pre-6.7 source build, restore the original pairing and signing material, g
 
 ## Choose a PlatformIO target
 
+Starting with v6.32, RangePair supports the original ESP32 and the two S3 profiles below. The C3 build was retired because its OTA slot had less than 1 KiB free. Each chip uses its own firmware. Keep the matching installer and private backup for any older device.
+
 | Environment | Board | GNSS RX / TX | BOOT | Local network |
 | --- | --- | --- | --- | --- |
 | range (default) | ESP32-WROOM-32U DevKitC | 16 / 17 | 0 | Wi-Fi |
-| c3 | ESP32-C3-DevKitM-1 | 4 / 5 on UART1 | 9 | Wi-Fi |
 | s3 | ESP32-S3-DevKitC-1, 8 MB | 16 / 17 | 0 | Wi-Fi or USB Ethernet |
 | s3-n16r8 | ESP32-S3, 16 MB QIO flash and 8 MB octal PSRAM | 16 / 17 | 0 | Wi-Fi or USB Ethernet |
 
@@ -565,7 +569,7 @@ Hold BOOT on a running board for 10 seconds and release after the LED starts fla
 
 ## Connect the receivers
 
-These are the default WROOM and S3 assignments. Use RX4 and TX5 on C3, or follow your saved **Pins & USB** assignments. Signal directions are from the ESP32’s perspective.
+These are the default WROOM and S3 assignments. Follow your saved **Pins & USB** assignments. Signal directions are from the ESP32’s perspective.
 
 Use a 3.3 V UART and a common ground at each end. Check the receiver's actual COM2 voltage and pinout before wiring. Attach antennas before powering the radios.
 
@@ -600,7 +604,7 @@ The live diagram shows the two endpoints, ESP-NOW signal, the one-way correction
 
 ## CI and verification
 
-GitHub Actions runs native C++ tests with AddressSanitizer and UndefinedBehaviorSanitizer, checks the dashboard and Android scripts, exercises the setup wizard and responsive navigation in Chrome, and builds all four firmware profiles in independent jobs. Each job creates disposable test credentials. It checks package authentication, wrong target rejection and tampering. The firmware workflow publishes no images. A separate Windows runner builds the two preview apps using disposable credentials and verifies the APK signature. The disposable preview inputs are retained for one day for the Windows build. The APK and EXE previews remain available for 14 days. Run the host tests on Linux with the commands in [ci.yml](.github/workflows/ci.yml). With Playwright and Chromium installed, run `node tests/setup.cjs` from the project root. Set `RANGEPAIR_TEST_ASSETS` to a built Android assets directory to repeat the checks against the app pages. The simulated uplink test uses the production scheduler with fake time, station, storage and peer responses.
+GitHub Actions runs native C++ tests with AddressSanitizer and UndefinedBehaviorSanitizer, checks the dashboard and Android scripts, exercises the setup wizard and responsive navigation in Chrome, and builds all three firmware profiles in independent jobs. Each job creates disposable test credentials. It checks package authentication, wrong target rejection and tampering. The firmware workflow publishes no images. A separate Windows runner builds the two preview apps using disposable credentials and verifies the APK signature. The disposable preview inputs are retained for one day for the Windows build. The APK and EXE previews remain available for 14 days. Run the host tests on Linux with the commands in [ci.yml](.github/workflows/ci.yml). Generate the embedded dashboard with `python tools/embed.py`. With Playwright and Chromium installed, run `node tests/setup.cjs` from the project root. Set `RANGEPAIR_TEST_ASSETS` to a built Android assets directory to repeat the checks against the app pages. The simulated uplink test uses the production scheduler with fake time, station, storage and peer responses.
 
 To regenerate the screenshots, install Playwright with Chromium and run `node tools/screenshots.cjs` from the repository root. Inspect both images before updating their SHA-256 entries in `tests/privacy.py`. The check rejects other binary files and unreviewed screenshots.
 

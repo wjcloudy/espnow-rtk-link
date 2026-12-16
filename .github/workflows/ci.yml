@@ -35,7 +35,9 @@ jobs:
         run: node tests/dashboard.cjs
       - name: Exercise setup and responsive navigation with simulated boards
         run: |
+          python3 tools/embed.py
           npm install --prefix "$RUNNER_TEMP/ui" --no-save --ignore-scripts playwright@1.56.1
+          NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_PATH="$(command -v google-chrome)" node tests/packed.cjs
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_PATH="$(command -v google-chrome)" node tests/setup.cjs
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_PATH="$(command -v google-chrome)" node tests/base.cjs
           NODE_PATH="$RUNNER_TEMP/ui/node_modules" CHROME_PATH="$(command -v google-chrome)" node tests/full.cjs
@@ -46,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [range, c3, s3, s3-n16r8]
+        board: [range, s3, s3-n16r8]
     env:
       TARGET: ${{ matrix.board }}
     steps:
@@ -69,7 +71,7 @@ jobs:
           image=".pio/build/$TARGET/firmware.bin"
           python tools/sign_update.py --target "$TARGET" --image "$image"
           python tools/sign_update.py --target "$TARGET"
-          for other in range c3 s3 s3-n16r8; do
+          for other in range s3 s3-n16r8; do
             if [ "$other" != "$TARGET" ]; then
               if python tools/sign_update.py --target "$other" --image "$image" 2> "$RUNNER_TEMP/reject"; then
                 echo "::error::Packaged $TARGET as $other"
