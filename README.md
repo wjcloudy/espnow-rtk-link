@@ -13,7 +13,10 @@
 
 The **base** ESP32 reads RTCM3 corrections from a fixed GNSS receiver and sends them over ESP-NOW to the **rover** ESP32. The rover delivers the corrections to a mobile GNSS receiver over serial, or to a local TCP client on port 2101.
 
-At the same time, the **TCP/IP tunnel** connects the networks at both ends. For example, a laptop on the rover hotspot can reach a device on the base network while the rover continues to receive corrections. RangePair gives corrections priority when both streams are busy.
+The **TCP/IP tunnel** shares the same ESP-NOW link, with priority given to RTK corrections.
+
+- **Monitor the rover from the base.** Connect a laptop to the base hotspot (`RangePair-Base`) and open the [rover’s web dashboard](https://192.168.4.1/) over ESP-NOW.
+- **Give the rover internet access.** Connect the base to a [Wi-Fi network with internet access](#configure-the-base-from-either-end). The rover and devices on its hotspot can then reach the internet through the base.
 
 ![RTK diagram showing the base and rover, radio path, UARTs, Wi-Fi uplink and tunnel](docs/screens/link.png)
 
@@ -44,7 +47,7 @@ On Windows, **Setup wizard** lets you select the base COM port, checks the rover
 
 ## Web dashboard
 
-The dashboard links below open on your own rover. Join its hotspot or connect to its S3 USB Ethernet interface first.
+Open the dashboard directly over the rover hotspot or S3 USB Ethernet. With the tunnel active, you can also view it from the base’s local network. To change the base Wi-Fi settings through the dashboard, connect directly to the rover.
 
 | Task | Where to go |
 | --- | --- |
